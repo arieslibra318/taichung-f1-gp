@@ -1,0 +1,1604 @@
+// TAICHUNG GP — Blender GLB Model Bank, Livery Rig, Arcade-Sim F1 Physics & AI
+import * as THREE from '../vendor/three.module.js';
+import { VEHICLES, TIRES } from './config.js?v=pro1';
+
+// ==================== PROCEDURAL AAA AUTOMOTIVE PBR MATERIAL LAB ====================
+// Generates high-resolution metallic micro-flake clearcoat normals, 2x2 diagonal twill carbon weave,
+// brushed billet metal grain, vulcanized tire rubber, cross-drilled brake rotors, grounding AO shadow & light flares!
+let _autoLab = null;
+function getAutoMaterialLab() {
+  if (_autoLab) return _autoLab;
+
+  // 1. Seamless 256x256 Metallic Micro-Flake Normal Map (breaks flat plastic sheen into automotive pearlescent paint!)
+  const makeFlakeNormal = () => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+    const g = c.getContext('2d');
+    const img = g.createImageData(256, 256);
+    const d = img.data;
+    let s = 4201;
+    const rnd = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+    for (let i = 0; i < 256 * 256; i++) {
+      const nx = (rnd() - 0.5) * 48;
+      const ny = (rnd() - 0.5) * 48;
+      d[i * 4 + 0] = Math.round(128 + nx);
+      d[i * 4 + 1] = Math.round(128 + ny);
+      d[i * 4 + 2] = 248;
+      d[i * 4 + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(14, 14);
+    return t;
+  };
+
+  // 2. Seamless 256x256 2x2 Diagonal Twill Carbon Fiber (Albedo + Embossed Normal + Roughness)
+  const makeCarbonMaps = () => {
+    const sz = 256;
+    const ca = document.createElement('canvas'); ca.width = ca.height = sz;
+    const ga = ca.getContext('2d');
+    const cn = document.createElement('canvas'); cn.width = cn.height = sz;
+    const gn = cn.getContext('2d');
+    const cr = document.createElement('canvas'); cr.width = cr.height = sz;
+    const gr = cr.getContext('2d');
+
+    const imgA = ga.createImageData(sz, sz);
+    const imgN = gn.createImageData(sz, sz);
+    const imgR = gr.createImageData(sz, sz);
+    const cell = 8; // 32 weaves across tile
+
+    for (let y = 0; y < sz; y++) {
+      for (let x = 0; x < sz; x++) {
+        const cx = Math.floor(x / cell);
+        const cy = Math.floor(y / cell);
+        const lx = (x % cell) / cell;
+        const ly = (y % cell) / cell;
+        // 2x2 diagonal twill rule: 2 warp over, 2 weft over shifted diagonally
+        const phase = (cx + cy) % 4;
+        const isWarp = phase < 2;
+        const arch = isWarp ? Math.sin(lx * Math.PI) : Math.sin(ly * Math.PI);
+        const cross = isWarp ? Math.sin(ly * Math.PI) : Math.sin(lx * Math.PI);
+        const shade = isWarp ? (26 + arch * 34 + cross * 8) : (16 + arch * 22 + cross * 6);
+        const idx = (y * sz + x) * 4;
+
+        imgA.data[idx + 0] = Math.round(shade * 0.96);
+        imgA.data[idx + 1] = Math.round(shade * 1.00);
+        imgA.data[idx + 2] = Math.round(shade * 1.12);
+        imgA.data[idx + 3] = 255;
+
+        const dnx = isWarp ? Math.cos(lx * Math.PI) * 52 : (Math.cos(lx * Math.PI) * 14);
+        const dny = isWarp ? (Math.cos(ly * Math.PI) * 14) : Math.cos(ly * Math.PI) * 52;
+        imgN.data[idx + 0] = Math.round(128 + dnx);
+        imgN.data[idx + 1] = Math.round(128 + dny);
+        imgN.data[idx + 2] = 236;
+        imgN.data[idx + 3] = 255;
+
+        const rVal = Math.round(isWarp ? (64 + (1 - arch) * 45) : (98 + (1 - arch) * 50));
+        imgR.data[idx + 0] = imgR.data[idx + 1] = imgR.data[idx + 2] = rVal;
+        imgR.data[idx + 3] = 255;
+      }
+    }
+    ga.putImageData(imgA, 0, 0);
+    gn.putImageData(imgN, 0, 0);
+    gr.putImageData(imgR, 0, 0);
+
+    const wrap = (cvs, srgb = false) => {
+      const t = new THREE.CanvasTexture(cvs);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(12, 12);
+      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    };
+    return { map: wrap(ca, true), normalMap: wrap(cn), roughnessMap: wrap(cr) };
+  };
+
+  // 3. Brushed Machined Alloy / Titanium Normal Map
+  const makeBrushedNormal = () => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgb(128,128,255)'; g.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y++) {
+      const v = 128 + Math.round((Math.sin(y * 1.9) * 14) + ((y * 37 % 19) - 9));
+      g.fillStyle = `rgb(128,${v},245)`;
+      g.fillRect(0, y, 256, 1);
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(6, 6);
+    return t;
+  };
+
+  // 4. Grained Matte Motorsport Tire Rubber Normal + Roughness
+  const makeTireMaps = () => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+    const g = c.getContext('2d');
+    const img = g.createImageData(256, 256);
+    let s = 9187;
+    const rnd = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+    for (let y = 0; y < 256; y++) {
+      const rib = (y % 16 < 2) ? -22 : 0;
+      for (let x = 0; x < 256; x++) {
+        const i = (y * 256 + x) * 4;
+        img.data[i + 0] = Math.round(128 + (rnd() - 0.5) * 44);
+        img.data[i + 1] = Math.round(128 + (rnd() - 0.5) * 44 + rib);
+        img.data[i + 2] = 240;
+        img.data[i + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(8, 8);
+    return t;
+  };
+
+  // 5. Cross-Drilled Carbon-Ceramic Brake Rotor Albedo
+  const makeBrakeDiscTex = () => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#5c6472'; g.fillRect(0, 0, 256, 256);
+    // Concentric brake pad wear scoring grooves
+    for (let r = 18; r < 126; r += 3) {
+      g.strokeStyle = r % 6 === 0 ? 'rgba(30,34,42,0.55)' : 'rgba(175,186,204,0.35)';
+      g.lineWidth = 1.4;
+      g.beginPath(); g.arc(128, 128, r, 0, Math.PI * 2); g.stroke();
+    }
+    // Cross-drilled ventilation holes
+    g.fillStyle = '#14171e';
+    for (let a = 0; a < 18; a++) {
+      const ang = (a / 18) * Math.PI * 2;
+      for (let k = 0; k < 4; k++) {
+        const rr = 58 + k * 14;
+        const aa = ang + k * 0.08;
+        g.beginPath();
+        g.arc(128 + Math.cos(aa) * rr, 128 + Math.sin(aa) * rr, 2.6, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+
+  // 6. Feathered Under-Car Grounding AO Contact Shadow Map (plants car firmly onto wet tarmac!)
+  const makeAOShadowTex = () => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 512;
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, 256, 512);
+    // Soft broad chassis shadow
+    const gr = g.createRadialGradient(128, 256, 26, 128, 256, 124);
+    gr.addColorStop(0.00, 'rgba(0,0,0,0.88)');
+    gr.addColorStop(0.55, 'rgba(0,0,0,0.62)');
+    gr.addColorStop(0.82, 'rgba(0,0,0,0.22)');
+    gr.addColorStop(1.00, 'rgba(0,0,0,0.00)');
+    g.save();
+    g.translate(128, 256);
+    g.scale(0.88, 1.85);
+    g.fillStyle = gr;
+    g.beginPath(); g.arc(0, 0, 124, 0, Math.PI * 2); g.fill();
+    g.restore();
+    // Deep contact shadows directly under the 4 tire footprints
+    for (const [tx, ty] of [[52, 120], [204, 120], [48, 392], [208, 392]]) {
+      const wg = g.createRadialGradient(tx, ty, 6, tx, ty, 38);
+      wg.addColorStop(0, 'rgba(0,0,0,0.92)');
+      wg.addColorStop(1, 'rgba(0,0,0,0.0)');
+      g.fillStyle = wg;
+      g.beginPath(); g.arc(tx, ty, 38, 0, Math.PI * 2); g.fill();
+    }
+    const t = new THREE.CanvasTexture(c);
+    return t;
+  };
+
+  // 7. Optical Red Brake-Light Flare Sprite, Warm Headlight Road Cone & Exhaust Blue-Orange Flame!
+  const makeRadialFlare = (stops) => {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 2, 64, 64, 62);
+    for (const [p, col] of stops) gr.addColorStop(p, col);
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+
+  const makeHeadlightBeam = () => {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+    const g = c.getContext('2d');
+    const gr = g.createLinearGradient(64, 256, 64, 0);
+    gr.addColorStop(0.00, 'rgba(235,246,255,0.44)');
+    gr.addColorStop(0.35, 'rgba(215,236,255,0.20)');
+    gr.addColorStop(0.78, 'rgba(180,215,255,0.05)');
+    gr.addColorStop(1.00, 'rgba(180,215,255,0.00)');
+    g.fillStyle = gr;
+    g.beginPath();
+    g.moveTo(46, 256); g.lineTo(82, 256);
+    g.lineTo(124, 0); g.lineTo(4, 0);
+    g.closePath(); g.fill();
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+
+  _autoLab = {
+    paintFlakeNormal: makeFlakeNormal(),
+    carbon: makeCarbonMaps(),
+    brushedNormal: makeBrushedNormal(),
+    tireNormal: makeTireMaps(),
+    brakeDiscMap: makeBrakeDiscTex(),
+    aoShadowTex: makeAOShadowTex(),
+    brakeFlareTex: makeRadialFlare([
+      [0.0, 'rgba(255,140,120,0.95)'],
+      [0.22, 'rgba(255,20,12,0.72)'],
+      [0.58, 'rgba(180,0,8,0.20)'],
+      [1.0, 'rgba(120,0,0,0.0)'],
+    ]),
+    exhaustFlameTex: makeRadialFlare([
+      [0.0, 'rgba(190,235,255,1.0)'],
+      [0.25, 'rgba(90,185,255,0.85)'],
+      [0.58, 'rgba(255,130,30,0.52)'],
+      [1.0, 'rgba(255,40,0,0.0)'],
+    ]),
+    headlightBeamTex: makeHeadlightBeam(),
+  };
+  return _autoLab;
+}
+
+function upgradeAutomotiveMaterial(orig, { liveryTargets, emissiveTargets, stripeTargets, liv, tire, lab }) {
+  const name = orig.name || '';
+  const hasTex = !!orig.map;
+  const isLivery = liveryTargets.includes(name);
+  const isEmissiveLivery = !!(liv.glow && emissiveTargets.includes(name));
+  const isTireStripe = stripeTargets.includes(name);
+
+  // 0. PRIORITY #1: Player-Selected Team Livery Paint (checked FIRST so no metal/rim/tex rule can ever override it!)
+  if (isLivery) {
+    const col = new THREE.Color(liv.color);
+    const isPearlOrSilver = /SilverPearl|Stealth/i.test(name);
+    const isPapaya = /Papaya/i.test(name);
+    return new THREE.MeshPhysicalMaterial({
+      name,
+      color: col,
+      metalness: isPearlOrSilver ? 0.76 : (isPapaya ? 0.56 : 0.48),
+      roughness: isPearlOrSilver ? 0.13 : 0.15,
+      normalMap: lab.paintFlakeNormal,
+      normalScale: new THREE.Vector2(0.04, 0.04),
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.025,
+      ior: 1.54,
+      reflectivity: 1.0,
+      envMapIntensity: 2.15,
+    });
+  }
+
+  // 0b. PRIORITY #2: Livery Emissive Neon Glow (e.g. NEON-X 2035 Cyan/Purple/Red/Lime energy strips!)
+  if (isEmissiveLivery) {
+    const cm = orig.clone();
+    cm.color.set(liv.glow);
+    if (cm.emissive) cm.emissive.set(liv.glow);
+    cm.roughness = 0.06;
+    cm.envMapIntensity = 2.0;
+    return cm;
+  }
+
+  // 0c. PRIORITY #3: Tire Compound Sidewall Stripe (Soft Red / Medium Yellow / Hard White!)
+  if (isTireStripe) {
+    const cm = orig.clone();
+    cm.color.set(tire.color);
+    cm.roughness = 0.42;
+    return cm;
+  }
+
+  // 1. Preserve packed image decals (JPS, #15, ELF, OLYMPUS, RECARO, GOODYEAR, Shields, Dash Screens) under glossy clearcoat!
+  if (/Dec|Shield|Dash|Screen|HUD/i.test(name)) {
+    const cm = orig.clone();
+    cm.envMapIntensity = 1.45;
+    if (cm.roughness !== undefined) cm.roughness = Math.min(cm.roughness, 0.22);
+    return cm;
+  }
+
+  // 2. Deep Ruby Crimson Taillights & Blinking FIA Rain Lights (NEVER wash out to yellow under ACESFilmic!)
+  if (/Taillight|TailLED|TailBar|PulseTail|TailCrimson|RainLight|RainLgt|RainLED|EndplateLED|CenterBrake|CenterRain|_Rain$/i.test(name)) {
+    const cm = new THREE.MeshPhysicalMaterial({
+      name,
+      color: new THREE.Color(0x6b0005),
+      emissive: new THREE.Color(0xe60008),
+      emissiveIntensity: 1.25,
+      roughness: 0.06,
+      metalness: 0.05,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.02,
+      envMapIntensity: 1.8,
+    });
+    cm.userData.role = /Rain|EndplateLED|CenterBrake|CenterRain/i.test(name) ? 'rainlight' : 'taillight';
+    return cm;
+  }
+
+  // 3. Headlights / Front LED DRLs / Accent Glows
+  if (/Headlight|LED_DRL|WhiteLED|CyanGlow|LED_Amber/i.test(name)) {
+    const cm = orig.clone();
+    cm.roughness = 0.05;
+    cm.envMapIntensity = 2.0;
+    return cm;
+  }
+
+  // 4. Genuine 2x2 Twill Woven Carbon Fiber (Wings, Splitters, Diffusers, Halo, Sidepods — even if GLB had an old texture!)
+  if (/Carbon|DarkCarbon/i.test(name)) {
+    return new THREE.MeshPhysicalMaterial({
+      name,
+      color: new THREE.Color(0xb8c0cc),
+      map: lab.carbon.map,
+      normalMap: lab.carbon.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughnessMap: lab.carbon.roughnessMap,
+      roughness: 0.44,
+      metalness: 0.26,
+      clearcoat: 0.78,
+      clearcoatRoughness: 0.13,
+      envMapIntensity: 1.65,
+    });
+  }
+
+  // Keep any other image-textured mesh intact
+  if (hasTex) {
+    const cm = orig.clone();
+    cm.envMapIntensity = 1.45;
+    return cm;
+  }
+
+  // 5. Cross-Drilled Carbon-Ceramic Brake Rotors (glows cherry-red on heavy braking!)
+  if (/BrakeDisc|_Brake$/i.test(name)) {
+    const cm = new THREE.MeshStandardMaterial({
+      name,
+      color: new THREE.Color(0x9aa4b4),
+      map: lab.brakeDiscMap,
+      normalMap: lab.brushedNormal,
+      normalScale: new THREE.Vector2(0.18, 0.18),
+      metalness: 0.88,
+      roughness: 0.30,
+      emissive: new THREE.Color(0xff2e00),
+      emissiveIntensity: 0.0,
+      envMapIntensity: 1.9,
+    });
+    cm.userData.role = 'brakedisc';
+    return cm;
+  }
+
+  // 6. Grained Matte Vulcanized Motorsport Slick Tires (NEVER shiny plastic!)
+  if ((/Tire|Skirt/i.test(name)) && !/TireWhite|TireRed/i.test(name)) {
+    return new THREE.MeshStandardMaterial({
+      name,
+      color: new THREE.Color(0x191b21),
+      normalMap: lab.tireNormal,
+      normalScale: new THREE.Vector2(0.24, 0.24),
+      roughness: 0.88,
+      metalness: 0.02,
+      envMapIntensity: 0.42,
+    });
+  }
+
+  // 7. Optical Dark-Tinted Glass, Canopies & Mirror Visors
+  if (/Glass|Canopy|Bubble|Visor|SmokedFin/i.test(name)) {
+    return new THREE.MeshPhysicalMaterial({
+      name,
+      color: orig.color ? orig.color.clone().multiplyScalar(0.55) : new THREE.Color(0x0c1420),
+      roughness: 0.025,
+      metalness: /Visor/i.test(name) ? 0.65 : 0.18,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.01,
+      ior: 1.52,
+      transparent: orig.transparent,
+      opacity: orig.transparent ? orig.opacity : 1.0,
+      envMapIntensity: 2.6,
+    });
+  }
+
+  // 8. Machined Billet Alloy, Forged Rims, Titanium, Chrome, Exhausts & Exposed Engine Blocks (word-safe Rim check!)
+  if (/Chrome|Alloy|(?:_|Forged|Gunmetal|Turbine)Rim|Titanium|TiTrim|BilletTi|HeatTi|Exhaust|Engine|Alu|Gold|Shock|Badge|_Ti$/i.test(name)) {
+    const isChrome = /Chrome|Badge|Alloy/i.test(name);
+    const isHeatTi = /HeatTi/i.test(name);
+    const baseCol = orig.color ? orig.color.clone() : new THREE.Color(0xcbd5e1);
+    return new THREE.MeshPhysicalMaterial({
+      name,
+      color: baseCol,
+      metalness: isChrome ? 0.99 : 0.93,
+      roughness: isChrome ? 0.07 : (isHeatTi ? 0.15 : 0.21),
+      normalMap: isChrome ? null : lab.brushedNormal,
+      normalScale: new THREE.Vector2(0.14, 0.14),
+      clearcoat: isChrome ? 0.4 : 0.25,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: isChrome ? 2.6 : 2.15,
+    });
+  }
+
+  // 9. Secondary Painted Accents, Helmets, Calipers & Trim
+  if (/Primary|Papaya|SilverPearl|Stealth|Secondary|Helmet|Caliper|TowRed|GlossBlack|Yellow|White/i.test(name)) {
+    const isTireBand = /TireWhite|TireRed/i.test(name);
+    if (isTireBand) {
+      const cm = orig.clone();
+      cm.roughness = 0.45;
+      return cm;
+    }
+    const col = orig.color ? orig.color.clone() : new THREE.Color(0xc40810);
+    return new THREE.MeshPhysicalMaterial({
+      name,
+      color: col,
+      metalness: 0.44,
+      roughness: 0.16,
+      normalMap: lab.paintFlakeNormal,
+      normalScale: new THREE.Vector2(0.04, 0.04),
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
+      ior: 1.54,
+      reflectivity: 1.0,
+      envMapIntensity: 2.05,
+    });
+  }
+
+  // 10. Dark Recesses, Grilles, Leather & Fallback Structural Parts
+  const cm = orig.clone();
+  cm.envMapIntensity = 1.25;
+  return cm;
+}
+
+export class ModelBank {
+  constructor(gltfLoader) {
+    this.loader = gltfLoader;
+    this.cache = new Map();
+  }
+
+  async load(vehicleId) {
+    if (this.cache.has(vehicleId)) return this.cache.get(vehicleId);
+    const spec = VEHICLES.find((v) => v.id === vehicleId) || VEHICLES[0];
+    const p = new Promise((resolve, reject) => {
+      this.loader.load(spec.modelUrl, (gltf) => resolve(gltf.scene), undefined, reject);
+    });
+    this.cache.set(vehicleId, p);
+    return p;
+  }
+
+  async preloadAll() {
+    await Promise.all(VEHICLES.map((v) => this.load(v.id)));
+  }
+
+  async instantiate(vehicleId, liveryIdx = 0, tireId = 'soft', isGhost = false, isShowroom = false) {
+    const spec = VEHICLES.find((v) => v.id === vehicleId) || VEHICLES[0];
+    const template = await this.load(vehicleId);
+    const clone = template.clone(true);
+    const lab = getAutoMaterialLab();
+
+    // Clone & upgrade materials to Photorealistic Automotive Physical PBR!
+    const liv = spec.liveries[liveryIdx % spec.liveries.length] || spec.liveries[0];
+    const tire = TIRES.find((t) => t.id === tireId) || TIRES[0];
+    const liveryTargets = spec.liveryTargets || [];
+    const emissiveTargets = spec.emissiveTargets || [];
+    const stripeTargets = spec.tireStripeTargets || [];
+
+    const rig = {
+      root: clone,
+      steerNodes: [],
+      spinNodes: [],
+      drsNode: null,
+      doorL: null,
+      doorR: null,
+      tailLightMats: [],
+      rainLightMats: [],
+      brakeDiscMats: [],
+      brakeFlares: [],
+      exhaustFlames: [],
+      headlightBeamMat: null,
+      baseBeamOpacity: 0.32,
+    };
+
+    clone.traverse((obj) => {
+      if (obj.name.includes('_Steer')) rig.steerNodes.push(obj);
+      if (obj.name.includes('_Spin')) rig.spinNodes.push(obj);
+      if (obj.name === 'EMPTY_DRS_Hinge') rig.drsNode = obj;
+      if (obj.name === 'EMPTY_Door_L') rig.doorL = obj;
+      if (obj.name === 'EMPTY_Door_R') rig.doorR = obj;
+
+      if (obj.isMesh && obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        const clonedMats = mats.map((m) => {
+          if (isGhost) {
+            const cm = m.clone();
+            cm.color.setHex(0x00e5ff);
+            if (cm.emissive) {
+              cm.emissive.setHex(0x00b8ff);
+              cm.emissiveIntensity = 0.65;
+            }
+            cm.transparent = true;
+            cm.opacity = 0.34;
+            cm.depthWrite = false;
+            return cm;
+          }
+          const upgraded = upgradeAutomotiveMaterial(m, { liveryTargets, emissiveTargets, stripeTargets, liv, tire, lab });
+          if (upgraded.userData.role === 'taillight') rig.tailLightMats.push(upgraded);
+          if (upgraded.userData.role === 'rainlight') rig.rainLightMats.push(upgraded);
+          if (upgraded.userData.role === 'brakedisc') rig.brakeDiscMats.push(upgraded);
+          return upgraded;
+        });
+        obj.material = Array.isArray(obj.material) ? clonedMats : clonedMats[0];
+        obj.castShadow = !isGhost;
+        obj.receiveShadow = !isGhost;
+      }
+    });
+
+    if (!isGhost) {
+      // 1. Feathered Under-Car Grounding AO Contact Shadow (eliminates floating-plastic-toy look on tarmac & turntable!)
+      const aoMat = new THREE.MeshBasicMaterial({
+        map: lab.aoShadowTex, transparent: true, opacity: isShowroom ? 0.86 : 0.90,
+        depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1,
+      });
+      const aoPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.65, 5.45), aoMat);
+      aoPlane.rotation.x = -Math.PI / 2;
+      aoPlane.position.set(0, 0.038, 0.04);
+      clone.add(aoPlane);
+
+      // 2. Race-only Optical Brake-Light Halos, Projected Headlight Road Beams & Exhaust Upshift Flames!
+      if (!isShowroom) {
+        const isGT = spec.id === 'ferrari550' || spec.id === 'mclaren720s' || spec.id === 'ffzero1';
+        const flarePositions = spec.id === 'ferrari550'
+          ? [[-0.64, 0.66, 2.34], [-0.44, 0.66, 2.34], [0.44, 0.66, 2.34], [0.64, 0.66, 2.34]]
+          : (spec.id === 'mclaren720s'
+            ? [[-0.68, 0.66, 2.30], [0.68, 0.66, 2.30]]
+            : [[0.0, 0.34, 2.34]]);
+
+        for (const [fx, fy, fz] of flarePositions) {
+          const fm = new THREE.SpriteMaterial({
+            map: lab.brakeFlareTex, transparent: true, opacity: 0.22,
+            blending: THREE.AdditiveBlending, depthWrite: false,
+          });
+          const sp = new THREE.Sprite(fm);
+          sp.position.set(fx, fy, fz);
+          sp.scale.set(isGT ? 0.58 : 0.48, isGT ? 0.58 : 0.48, 1);
+          clone.add(sp);
+          rig.brakeFlares.push(sp);
+        }
+
+        // Twin Front Headlight Road Beams projecting gently onto wet night tarmac ahead!
+        const baseBeamOp = isGT ? 0.52 : 0.34;
+        const beamMat = new THREE.MeshBasicMaterial({
+          map: lab.headlightBeamTex, transparent: true, opacity: baseBeamOp,
+          blending: THREE.AdditiveBlending, depthWrite: false,
+        });
+        rig.headlightBeamMat = beamMat;
+        rig.baseBeamOpacity = baseBeamOp;
+        for (const bx of [-0.62, 0.62]) {
+          const beam = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 14.5), beamMat);
+          beam.rotation.x = -Math.PI / 2;
+          beam.position.set(bx, 0.048, -9.2);
+          clone.add(beam);
+        }
+
+        // Titanium Exhaust Blue-Orange Upshift Backfire Flame Sprites!
+        const exhXs = (spec.id === 'ferrari550') ? [-0.46, 0.46]
+          : (spec.id === 'mclaren720s' || spec.id === 'lotus79' || spec.id === 'tyrrell_p34') ? [-0.18, 0.18]
+          : [0.0];
+        const exhY = spec.id === 'mclaren720s' ? 0.58 : (spec.id === 'ferrari550' ? 0.25 : 0.34);
+        for (const ex of exhXs) {
+          const em = new THREE.SpriteMaterial({
+            map: lab.exhaustFlameTex, transparent: true, opacity: 0.0,
+            blending: THREE.AdditiveBlending, depthWrite: false,
+          });
+          const fl = new THREE.Sprite(em);
+          fl.position.set(ex, exhY, 2.42);
+          fl.scale.set(0.42, 0.42, 1);
+          clone.add(fl);
+          rig.exhaustFlames.push(fl);
+        }
+      }
+    }
+
+    return rig;
+  }
+}
+
+// Reusable High-Intensity Titanium Spark Shower, Impact Flash & Soft Tire Smoke System
+export class RaceVFX {
+  constructor(scene) {
+    this.scene = scene;
+    this.maxSparks = 280;
+    this.sparks = [];
+    this.sparkIdx = 0;
+
+    // Razor-thin incandescent gold-white titanium spark needles (realistic F1 night rooster-tail, zero chunky sticks!)
+    const geo = new THREE.BoxGeometry(0.018, 0.018, 0.55);
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xffd978, transparent: true, opacity: 0.95,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    this.sparkMesh = new THREE.InstancedMesh(geo, mat, this.maxSparks);
+    this.sparkMesh.frustumCulled = false;
+    this.scene.add(this.sparkMesh);
+
+    // Secondary fine molten orange ember streaks!
+    this.maxEmbers = 140;
+    this.embers = [];
+    this.emberIdx = 0;
+    const eGeo = new THREE.BoxGeometry(0.015, 0.015, 0.36);
+    const eMat = new THREE.MeshBasicMaterial({
+      color: 0xff5e14, transparent: true, opacity: 0.92,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    this.emberMesh = new THREE.InstancedMesh(eGeo, eMat, this.maxEmbers);
+    this.emberMesh.frustumCulled = false;
+    this.scene.add(this.emberMesh);
+
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < this.maxSparks; i++) {
+      this.sparks.push({ life: 0, maxLife: 0.3, pos: new THREE.Vector3(), vel: new THREE.Vector3() });
+      this.sparkMesh.setMatrixAt(i, zero);
+    }
+    for (let i = 0; i < this.maxEmbers; i++) {
+      this.embers.push({ life: 0, maxLife: 0.4, pos: new THREE.Vector3(), vel: new THREE.Vector3() });
+      this.emberMesh.setMatrixAt(i, zero);
+    }
+    this.sparkMesh.instanceMatrix.needsUpdate = true;
+    this.emberMesh.instanceMatrix.needsUpdate = true;
+
+    // Transient Impact Flash Burst Sprite + Dynamic Spark Light (illuminates wet tarmac on crashes!)
+    const fc = document.createElement('canvas'); fc.width = 128; fc.height = 128;
+    const fg = fc.getContext('2d');
+    const fgr = fg.createRadialGradient(64, 64, 2, 64, 64, 60);
+    fgr.addColorStop(0.0, 'rgba(255,252,225,1.0)');
+    fgr.addColorStop(0.28, 'rgba(255,195,80,0.85)');
+    fgr.addColorStop(0.65, 'rgba(255,95,20,0.28)');
+    fgr.addColorStop(1.0, 'rgba(255,40,0,0.0)');
+    fg.fillStyle = fgr; fg.fillRect(0, 0, 128, 128);
+    const flashTex = new THREE.CanvasTexture(fc);
+    flashTex.colorSpace = THREE.SRGBColorSpace;
+
+    this.flashSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: flashTex, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    this.flashSprite.visible = false;
+    this.scene.add(this.flashSprite);
+
+    this.flashLight = new THREE.PointLight(0xffb44c, 0, 24, 1.5);
+    this.scene.add(this.flashLight);
+    this.flashLife = 0;
+
+    // Silky Feathered Motorsport Tire Lock-Up Smoke (Camera-Facing Radial-Gradient Sprites — zero blocky polygons!)
+    const sc = document.createElement('canvas');
+    sc.width = 128; sc.height = 128;
+    const sg = sc.getContext('2d');
+    const sGrad = sg.createRadialGradient(64, 64, 6, 64, 64, 60);
+    sGrad.addColorStop(0.0, 'rgba(235, 242, 252, 0.72)');
+    sGrad.addColorStop(0.45, 'rgba(205, 218, 236, 0.36)');
+    sGrad.addColorStop(1.0, 'rgba(180, 196, 220, 0.0)');
+    sg.fillStyle = sGrad;
+    sg.fillRect(0, 0, 128, 128);
+    const smokeTex = new THREE.CanvasTexture(sc);
+    smokeTex.colorSpace = THREE.SRGBColorSpace;
+
+    this.maxSmoke = 32;
+    this.smokes = [];
+    this.smokeIdx = 0;
+    for (let i = 0; i < this.maxSmoke; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: smokeTex, transparent: true, opacity: 0, depthWrite: false,
+      });
+      const spr = new THREE.Sprite(mat);
+      spr.visible = false;
+      this.scene.add(spr);
+      this.smokes.push({ life: 0, maxLife: 0.55, pos: new THREE.Vector3(), vel: new THREE.Vector3(), sprite: spr });
+    }
+
+    // Persistent Fading Rubber Tire Skid Marks (Instanced tarmac streaks during heavy braking & high-G understeer!)
+    this.maxSkids = 380;
+    this.skids = [];
+    this.skidIdx = 0;
+    const skidGeo = new THREE.PlaneGeometry(0.42, 1.45);
+    skidGeo.rotateX(-Math.PI / 2);
+    const skidMat = new THREE.MeshBasicMaterial({
+      color: 0x090b10, transparent: true, opacity: 0.52,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
+    });
+    this.skidMesh = new THREE.InstancedMesh(skidGeo, skidMat, this.maxSkids);
+    this.skidMesh.frustumCulled = false;
+    this.scene.add(this.skidMesh);
+    for (let i = 0; i < this.maxSkids; i++) {
+      this.skids.push({ life: -2, maxLife: 18.0 });
+      this.skidMesh.setMatrixAt(i, zero);
+    }
+    this.skidMesh.instanceMatrix.needsUpdate = true;
+
+    this._dummy = new THREE.Object3D();
+  }
+
+  emitSkid(pos, yaw, trackW = 1.44, rearOffset = 1.25) {
+    const fwdX = -Math.sin(yaw), fwdZ = -Math.cos(yaw);
+    const rgtX = Math.cos(yaw), rgtZ = -Math.sin(yaw);
+    for (const sgn of [-0.5, 0.5]) {
+      const idx = this.skidIdx;
+      this.skidIdx = (this.skidIdx + 1) % this.maxSkids;
+      this.skids[idx].life = 18.0;
+      this._dummy.position.set(
+        pos.x - fwdX * rearOffset + rgtX * (sgn * trackW),
+        0.044,
+        pos.z - fwdZ * rearOffset + rgtZ * (sgn * trackW)
+      );
+      this._dummy.rotation.set(0, yaw, 0);
+      this._dummy.scale.set(1, 1, 1);
+      this._dummy.updateMatrix();
+      this.skidMesh.setMatrixAt(idx, this._dummy.matrix);
+    }
+    this.skidMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  clearSkids() {
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < this.maxSkids; i++) {
+      this.skids[i].life = -2;
+      this.skidMesh.setMatrixAt(i, zero);
+    }
+    this.skidMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  emitSmoke(pos, vel, count = 2) {
+    for (let k = 0; k < count; k++) {
+      const sm = this.smokes[this.smokeIdx];
+      this.smokeIdx = (this.smokeIdx + 1) % this.maxSmoke;
+      sm.maxLife = 0.42 + Math.random() * 0.28;
+      sm.life = sm.maxLife;
+      sm.pos.copy(pos);
+      sm.pos.x += (Math.random() - 0.5) * 0.9;
+      sm.pos.y += 0.14 + Math.random() * 0.14;
+      sm.pos.z += (Math.random() - 0.5) * 0.9;
+      sm.vel.copy(vel).multiplyScalar(0.18);
+      sm.vel.x += (Math.random() - 0.5) * 2.4;
+      sm.vel.y += 1.4 + Math.random() * 1.6;
+      sm.vel.z += (Math.random() - 0.5) * 2.4;
+    }
+  }
+
+  emitSpark(pos, vel, count = 4, intensity = 1.0) {
+    const nMain = Math.min(48, Math.round(count * (0.9 + intensity * 0.6)));
+    for (let k = 0; k < nMain; k++) {
+      const sp = this.sparks[this.sparkIdx];
+      this.sparkIdx = (this.sparkIdx + 1) % this.maxSparks;
+      sp.maxLife = 0.22 + Math.random() * 0.26 * intensity;
+      sp.life = sp.maxLife;
+      sp.pos.copy(pos);
+      sp.pos.x += (Math.random() - 0.5) * 0.45;
+      sp.pos.y += 0.14 + Math.random() * 0.35;
+      sp.pos.z += (Math.random() - 0.5) * 0.45;
+      const spread = 4.2 + intensity * 3.8;
+      sp.vel.copy(vel).multiplyScalar(0.45 + Math.random() * 0.25);
+      sp.vel.x += (Math.random() - 0.5) * spread;
+      sp.vel.y = 0.7 + Math.random() * (2.4 + intensity * 1.6);
+      sp.vel.z += (Math.random() - 0.5) * spread;
+    }
+    const nEmb = Math.min(28, Math.max(2, Math.round(count * 0.65 * intensity)));
+    for (let k = 0; k < nEmb; k++) {
+      const em = this.embers[this.emberIdx];
+      this.emberIdx = (this.emberIdx + 1) % this.maxEmbers;
+      em.maxLife = 0.24 + Math.random() * 0.30;
+      em.life = em.maxLife;
+      em.pos.copy(pos);
+      em.pos.x += (Math.random() - 0.5) * 0.42;
+      em.pos.y += 0.10 + Math.random() * 0.28;
+      em.pos.z += (Math.random() - 0.5) * 0.42;
+      em.vel.copy(vel).multiplyScalar(0.32 + Math.random() * 0.22);
+      em.vel.x += (Math.random() - 0.5) * (5.2 + intensity * 3.5);
+      em.vel.y = 0.5 + Math.random() * 3.2;
+      em.vel.z += (Math.random() - 0.5) * (5.2 + intensity * 3.5);
+    }
+    if (intensity >= 1.15) {
+      this.flashLife = Math.max(this.flashLife, Math.min(0.22, 0.10 + intensity * 0.05));
+      this.flashSprite.position.set(pos.x, Math.max(0.35, pos.y + 0.32), pos.z);
+      const fs = 1.4 + intensity * 1.1;
+      this.flashSprite.scale.set(fs, fs, 1);
+      this.flashSprite.visible = true;
+      this.flashLight.position.set(pos.x, Math.max(0.6, pos.y + 0.6), pos.z);
+      this.flashLight.intensity = 28 * intensity;
+    }
+  }
+
+  update(dt) {
+    let any = false;
+    for (let i = 0; i < this.maxSparks; i++) {
+      const sp = this.sparks[i];
+      if (sp.life > 0) {
+        any = true;
+        sp.life -= dt;
+        sp.vel.y -= 16.5 * dt;
+        sp.pos.addScaledVector(sp.vel, dt);
+        if (sp.pos.y < 0.05) { sp.pos.y = 0.05; sp.vel.y = Math.abs(sp.vel.y) * 0.48; sp.vel.x *= 0.85; sp.vel.z *= 0.85; }
+        const ratio = Math.max(0.02, sp.life / sp.maxLife);
+        const spdLen = Math.min(2.4, 0.55 + sp.vel.length() * 0.065);
+        this._dummy.position.copy(sp.pos);
+        this._dummy.lookAt(sp.pos.x + sp.vel.x, sp.pos.y + sp.vel.y, sp.pos.z + sp.vel.z);
+        this._dummy.scale.set(ratio * 1.1, ratio * 1.1, spdLen * ratio);
+        this._dummy.updateMatrix();
+        this.sparkMesh.setMatrixAt(i, this._dummy.matrix);
+      } else if (sp.life > -1) {
+        sp.life = -2;
+        any = true;
+        this._dummy.scale.set(0, 0, 0);
+        this._dummy.updateMatrix();
+        this.sparkMesh.setMatrixAt(i, this._dummy.matrix);
+      }
+    }
+    if (any) this.sparkMesh.instanceMatrix.needsUpdate = true;
+
+    let anyE = false;
+    for (let i = 0; i < this.maxEmbers; i++) {
+      const em = this.embers[i];
+      if (em.life > 0) {
+        anyE = true;
+        em.life -= dt;
+        em.vel.y -= 15.0 * dt;
+        em.pos.addScaledVector(em.vel, dt);
+        if (em.pos.y < 0.05) { em.pos.y = 0.05; em.vel.y = Math.abs(em.vel.y) * 0.52; }
+        const ratio = Math.max(0.02, em.life / em.maxLife);
+        const spdLen = Math.min(2.0, 0.45 + em.vel.length() * 0.055);
+        this._dummy.position.copy(em.pos);
+        this._dummy.lookAt(em.pos.x + em.vel.x, em.pos.y + em.vel.y, em.pos.z + em.vel.z);
+        this._dummy.scale.set(ratio, ratio, spdLen * ratio);
+        this._dummy.updateMatrix();
+        this.emberMesh.setMatrixAt(i, this._dummy.matrix);
+      } else if (em.life > -1) {
+        em.life = -2;
+        anyE = true;
+        this._dummy.scale.set(0, 0, 0);
+        this._dummy.updateMatrix();
+        this.emberMesh.setMatrixAt(i, this._dummy.matrix);
+      }
+    }
+    if (anyE) this.emberMesh.instanceMatrix.needsUpdate = true;
+
+    if (this.flashLife > 0) {
+      this.flashLife -= dt;
+      const frac = Math.max(0, this.flashLife / 0.18);
+      this.flashSprite.material.opacity = frac;
+      this.flashLight.intensity = frac * 34;
+      if (this.flashLife <= 0) {
+        this.flashSprite.visible = false;
+        this.flashLight.intensity = 0;
+      }
+    }
+
+    let anySkidExpire = false;
+    for (let i = 0; i < this.maxSkids; i++) {
+      const sk = this.skids[i];
+      if (sk.life > 0) {
+        sk.life -= dt;
+        if (sk.life <= 0) {
+          sk.life = -2;
+          anySkidExpire = true;
+          this._dummy.scale.set(0, 0, 0);
+          this._dummy.updateMatrix();
+          this.skidMesh.setMatrixAt(i, this._dummy.matrix);
+        }
+      }
+    }
+    if (anySkidExpire) this.skidMesh.instanceMatrix.needsUpdate = true;
+
+    for (let i = 0; i < this.maxSmoke; i++) {
+      const sm = this.smokes[i];
+      if (sm.life > 0) {
+        sm.life -= dt;
+        sm.pos.addScaledVector(sm.vel, dt);
+        const prog = 1 - Math.max(0, sm.life / sm.maxLife);
+        const size = 0.75 + prog * 2.1;
+        sm.sprite.visible = true;
+        sm.sprite.position.copy(sm.pos);
+        sm.sprite.scale.set(size, size * 0.85, 1);
+        sm.sprite.material.opacity = Math.max(0, (1 - prog) * (1 - prog) * 0.52);
+      } else if (sm.sprite.visible) {
+        sm.sprite.visible = false;
+      }
+    }
+  }
+}
+
+// Individual Racing Car Entity (Player 1, Player 2, or AI Competitor)
+export class Racer {
+  constructor(opts) {
+    this.id = opts.id;
+    this.code = opts.code;
+    this.name = opts.name;
+    this.isPlayer = !!opts.isPlayer;
+    this.playerIndex = opts.playerIndex || 0; // 1 = P1, 2 = P2, 0 = AI
+    this.spec = opts.spec;
+    this.liveryIdx = opts.liveryIdx || 0;
+    this.livery = this.spec.liveries[this.liveryIdx % this.spec.liveries.length];
+    this.tire = TIRES.find((t) => t.id === (opts.tireId || 'medium')) || TIRES[1];
+    this.aiSkill = opts.aiSkill || 0.94;
+    this.rig = opts.rig;
+    this.mesh = opts.rig.root;
+
+    // Physics state
+    this.pos = new THREE.Vector3();
+    this.yaw = 0; // 0 = -Z forward
+    this.speed = 0; // m/s
+    this.prevSpeed = 0;
+    this.steerAngle = 0;
+    this.throttle = 0;
+    this.brake = 0;
+    this.gear = 1;
+    this.rpm = this.spec.idleRpm;
+    this.rpmRatio = 0.2;
+    this.pitchAnim = 0;
+    this.rollAnim = 0;
+    this.smokeTimer = 0;
+    this.brakeHeat = 0;
+    this.exhaustPop = 0;
+    this.prevGear = 1;
+    this.rainBlinkPhase = Math.random() * 6.28;
+
+    // Cinema G-Force, Centrifugal Understeer Resistance, Slipstream & Pit Stop State!
+    this.gLong = 0;
+    this.gLat = 0;
+    this.lateralSlip = 0;
+    this.tireLoad = 0;
+    this.slipstream = 0;
+    this.onKerb = false;
+    this.pitState = 'none'; // 'none' | 'servicing'
+    this.pitTimer = 0;
+    this.pitDuration = 2.2;
+    this.pitCooldown = 0;
+    this.pitStops = 0;
+    this.aiWantPit = false;
+    this.skidTimer = 0;
+    this.kerbPhase = 0;
+    this.tireWarned = false;
+    this.dmgWarned = false;
+    this.hitCooldown = 0;
+    this.scrapeTimer = 0;
+    this.impactShock = 0;
+    this.impactDir = new THREE.Vector3();
+
+    // F1 Systems
+    this.drsAvailable = false;
+    this.drsOpen = false;
+    this.drsAnim = 0;
+    this.ersEnergy = 100;
+    this.ersActive = false;
+    this.tireLife = 100;
+    this.wingHealth = 100;
+    this.wheelSpin = 0;
+
+    // Track & Timing State
+    this.s = 0;
+    this.prevU = 0;
+    this.lateral = 0;
+    this.lap = 1;
+    this.totalProgress = 0;
+    this.finished = false;
+    this.finishTime = 0;
+    this.lapStartTime = 0;
+    this.lastLapTime = null;
+    this.bestLapTime = null;
+    this.lastSector = 0;
+    this.sectorStartTime = 0;
+    this.sectorTimes = [null, null, null];
+    this.bestSectors = [Infinity, Infinity, Infinity];
+    this.penaltySec = 0;
+
+    // AI smooth lateral lane preference
+    this.aiTargetLat = (Math.random() - 0.5) * 7.0;
+    this.aiLaneTimer = 1.5 + Math.random() * 2.5;
+    this.sparkTimer = 0;
+  }
+
+  placeOnGrid(track, gridSlot) {
+    // Authentic F1 staggered 2-wide starting grid behind Start/Finish line!
+    const row = Math.floor(gridSlot / 2);
+    const col = gridSlot % 2 === 0 ? -1 : 1;
+    const distBack = 10 + row * 9.5 + (col > 0 ? 3.5 : 0);
+    const sStart = (track.totalLength - distBack) % track.totalLength;
+    const f = track.getFrameAtS(sStart);
+    const lat = col * 3.4;
+
+    this.pos.copy(f.pos).addScaledVector(f.right, lat);
+    this.pos.y = 0;
+    this.yaw = Math.atan2(-f.tan.x, -f.tan.z);
+    this.speed = 0;
+    this.steerAngle = 0;
+    this.s = sStart;
+    this.prevU = f.u;
+    this.lateral = lat;
+    this.lap = 1;
+    this.totalProgress = -distBack; // negative until crossing start line
+    this.finished = false;
+    this.finishTime = 0;
+    this.ersEnergy = 100;
+    this.tireLife = 100;
+    this.wingHealth = 100;
+    this.drsOpen = false;
+    this.drsAnim = 0;
+    this.lastSector = 0;
+    this.sectorTimes = [null, null, null];
+    this.gLong = 0;
+    this.gLat = 0;
+    this.lateralSlip = 0;
+    this.tireLoad = 0;
+    this.slipstream = 0;
+    this.pitState = 'none';
+    this.pitTimer = 0;
+    this.pitCooldown = 0;
+    this.pitStops = 0;
+    this.aiWantPit = false;
+    this.skidTimer = 0;
+    this.kerbPhase = 0;
+    this.tireWarned = false;
+    this.dmgWarned = false;
+    this.hitCooldown = 0;
+    this.scrapeTimer = 0;
+    this.impactShock = 0;
+    this.impactDir.set(0, 0, 0);
+    this.syncMesh();
+  }
+
+  applyDamage(amount, hitPos, bounceVel, impulseStrength, vfx, audio, onEvent, isWall = false) {
+    // Deduct vehicle durability (wingHealth) with physical shock, blazing spark burst & damage warning!
+    const prevHp = this.wingHealth;
+    this.wingHealth = Math.max(0, this.wingHealth - amount);
+    this.impactShock = Math.min(1.0, this.impactShock + Math.max(0.28, impulseStrength));
+    if (bounceVel) {
+      this.impactDir.copy(bounceVel).normalize();
+    }
+    if (vfx && hitPos) {
+      const cnt = Math.round(14 + impulseStrength * 28);
+      vfx.emitSpark(hitPos, bounceVel || new THREE.Vector3(0, 3, 0), cnt, 0.95 + impulseStrength * 1.15);
+    }
+    if (this.isPlayer && this.playerIndex === 1 && audio) {
+      if (isWall && impulseStrength < 0.38) audio.playMetalScrape(0.35 + impulseStrength);
+      else audio.playCollision(Math.min(1.0, 0.35 + impulseStrength * 0.85));
+    }
+    if (this.isPlayer && onEvent) {
+      onEvent('impact', this, { strength: impulseStrength, isWall, damage: amount });
+      if (!this.dmgWarned && prevHp >= 35 && this.wingHealth < 35) {
+        this.dmgWarned = true;
+        onEvent('damage_low', this);
+      }
+    }
+  }
+
+  stepPhysics(dt, input, track, raceTime, totalLaps, vfx, audio, onEvent, allRacers = []) {
+    const projBefore = track.project(this.pos, this.s);
+    this.pitCooldown = Math.max(0, this.pitCooldown - dt);
+    this.hitCooldown = Math.max(0, this.hitCooldown - dt);
+    this.scrapeTimer = Math.max(0, this.scrapeTimer - dt);
+    this.impactShock = Math.max(0, this.impactShock - dt * 3.4);
+
+    // 0. Real 3D Pit Box Quick 2.2s Tire Service Handling!
+    if (this.pitState === 'servicing') {
+      this.pitTimer += dt;
+      this.speed += (0 - this.speed) * Math.min(1, dt * 10);
+      this.gear = 1;
+      this.throttle = 0; this.brake = 1; this.drsOpen = false; this.ersActive = false;
+      this.gLong *= 0.85; this.gLat *= 0.85; this.tireLoad = 0; this.slipstream = 0;
+      // Gently align car centered inside the glowing Pit Box
+      const fBox = track.getFrameAtS(track.pitLane.boxCenter * track.totalLength);
+      const boxPos = fBox.pos.clone().addScaledVector(fBox.right, track.pitLane.laneCenterLat);
+      this.pos.lerp(boxPos, Math.min(1, dt * 4.5));
+      this.pos.y = 0;
+      const boxYaw = Math.atan2(-fBox.tan.x, -fBox.tan.z);
+      let dy = boxYaw - this.yaw;
+      while (dy > Math.PI) dy -= Math.PI * 2;
+      while (dy < -Math.PI) dy += Math.PI * 2;
+      this.yaw += dy * Math.min(1, dt * 7);
+      this.rpmRatio = 0.24 + Math.sin(this.pitTimer * 18) * 0.03;
+      this.syncMesh();
+
+      if (this.pitTimer >= this.pitDuration) {
+        this.pitState = 'none';
+        this.pitTimer = 0;
+        this.pitCooldown = 14.0;
+        this.pitStops += 1;
+        this.aiWantPit = false;
+        this.tireLife = 100;
+        this.wingHealth = 100;
+        this.ersEnergy = Math.max(this.ersEnergy, 65);
+        this.tireWarned = false;
+        this.dmgWarned = false;
+        this.speed = 20; // Crisp green-light pit launch!
+        if (onEvent) onEvent(this.isPlayer ? 'pit_done' : 'ai_pit_done', this);
+      }
+      return;
+    }
+
+    // Trigger Real Physical Pit Stop for Player OR Pit-Seeking AI entering the illuminated Pit Box!
+    const wantBox = this.isPlayer || this.aiWantPit;
+    if (wantBox && this.pitCooldown <= 0 && this.totalProgress > 60 && track.isInPitBox(projBefore.u, this.lateral)) {
+      this.pitState = 'servicing';
+      this.pitTimer = 0;
+      if (this.isPlayer && this.playerIndex === 1 && audio) audio.playPitStopSFX();
+      if (onEvent) onEvent(this.isPlayer ? 'pit_enter' : 'ai_pit_enter', this);
+      return;
+    }
+
+    // 1. Determine DRS availability (in DRS zone, not in pit lane, moving > 105 km/h)
+    const inPit = projBefore.u >= track.pitLane.entryStart && projBefore.u <= track.pitLane.exitEnd && this.lateral > track.halfWidth + 1.2;
+    const drsZone = track.isInDRS(projBefore.u);
+    this.drsAvailable = !!drsZone && !inPit && this.speed > 28;
+    const wantDrs = this.drsAvailable && input.drs && !input.brake;
+    if (wantDrs !== this.drsOpen) {
+      this.drsOpen = wantDrs;
+      if (this.isPlayer && this.playerIndex === 1 && audio) audio.playDRS(wantDrs);
+      if (wantDrs && onEvent) onEvent('drs_open', this);
+    }
+
+    // 1b. Aerodynamic Slipstream Draft Detection (tailgating 4m-36m behind another car cuts air wall!)
+    let targetSlip = 0;
+    if (this.speed > 42 && !inPit && allRacers && allRacers.length > 1) {
+      for (const other of allRacers) {
+        if (other === this) continue;
+        let dsAhead = other.s - this.s;
+        if (dsAhead < -track.totalLength * 0.5) dsAhead += track.totalLength;
+        if (dsAhead > 4.5 && dsAhead < 36 && Math.abs(other.lateral - this.lateral) < 2.8) {
+          targetSlip = Math.max(targetSlip, 1 - (dsAhead - 4.5) / 31.5);
+        }
+      }
+    }
+    this.slipstream += (targetSlip - this.slipstream) * Math.min(1, dt * 6);
+
+    // 2. ERS Battery Logic (depletes on Overtake boost, regens on braking + gentle passive MGU-H recovery)
+    const wantErs = input.ers && this.ersEnergy > 2 && input.throttle > 0.2;
+    if (wantErs && !this.ersActive && this.isPlayer && this.playerIndex === 1 && audio) {
+      audio.playERS();
+    }
+    this.ersActive = wantErs;
+    if (this.ersActive) {
+      this.ersEnergy = Math.max(0, this.ersEnergy - 24 * dt);
+    } else {
+      const regen = (input.brake > 0.1 && this.speed > 18 ? 18 : 2.8);
+      this.ersEnergy = Math.min(100, this.ersEnergy + regen * dt);
+    }
+
+    // 3. Longitudinal Speed with Realistic Tire Grip Curve, High-Speed Aero Drag Wall & Slipstream!
+    let wearGrip = 1.0;
+    if (this.tireLife >= 60) {
+      wearGrip = 0.94 + 0.06 * ((this.tireLife - 60) / 40);
+    } else if (this.tireLife >= 30) {
+      wearGrip = 0.76 + 0.18 * ((this.tireLife - 30) / 30);
+    } else {
+      wearGrip = 0.52 + 0.24 * (this.tireLife / 30);
+    }
+    // Durability Impact on Performance (100->65% full power; 65->35% slight drag; <35% noticeable fade; 0% Limp Mode 155km/h!)
+    let wingFactor = 1.0;
+    if (this.wingHealth <= 0.5) {
+      wingFactor = 0.46; // Limp mode until pit repair!
+    } else if (this.wingHealth < 35) {
+      wingFactor = 0.72 + 0.14 * (this.wingHealth / 35);
+    } else if (this.wingHealth < 65) {
+      wingFactor = 0.86 + 0.10 * ((this.wingHealth - 35) / 30);
+    } else {
+      wingFactor = 0.96 + 0.04 * ((this.wingHealth - 65) / 35);
+    }
+    let maxKmh = this.spec.maxSpeedKmh * wingFactor * (0.91 + 0.09 * wearGrip);
+    if (this.drsOpen) maxKmh += this.spec.drsBonusKmh;
+    if (this.ersActive) maxKmh += this.spec.ersBonusKmh;
+    if (this.slipstream > 0.1) maxKmh += 18 * this.slipstream;
+    const maxMs = maxKmh / 3.6;
+
+    this.throttle = Math.max(0, Math.min(1, input.throttle || 0));
+    this.brake = Math.max(0, Math.min(1, input.brake || 0));
+    this.prevSpeed = this.speed;
+
+    // Nonlinear high-speed aerodynamic drag wall (noticeable pushback past 260 km/h unless in DRS/Slipstream!)
+    const speedFrac = Math.min(1, Math.max(0, this.speed) / maxMs);
+    const accelBoost = (this.ersActive ? 1.26 : 1.0) * (this.drsOpen ? 1.14 : 1.0) * (1 + this.slipstream * 0.14);
+    const dragMul = (this.drsOpen ? 0.80 : 1.0) * (1 - this.slipstream * 0.36);
+    const absV = Math.abs(this.speed);
+    const drag = (0.0020 * absV * absV + 0.000016 * absV * absV * absV) * dragMul;
+
+    if (this.throttle > 0) {
+      const a = this.spec.accel * accelBoost * (1.16 - 0.72 * speedFrac) * this.tire.gripMul * wearGrip;
+      this.speed += (a * this.throttle - drag * 0.28) * dt;
+    } else if (Math.abs(this.speed) > 0.001) {
+      // Natural engine braking & aerodynamic drag ALWAYS decelerate cleanly toward 0 (never accelerate backwards!)
+      const decel = (6.8 + drag * 0.52) * dt;
+      if (Math.abs(this.speed) <= decel) this.speed = 0;
+      else this.speed -= Math.sign(this.speed) * decel;
+    }
+    if (this.brake > 0) {
+      if (this.speed > 1.0) {
+        // Authentic high-downforce carbon brakes (stronger aero braking at high speed, fades with worn tires!)
+        const aeroBrakeMul = 1.0 + Math.min(0.50, (this.speed / 82) * 0.50);
+        this.speed -= this.spec.brake * aeroBrakeMul * this.brake * (0.72 + 0.28 * wearGrip) * dt;
+      } else {
+        this.speed = Math.max(-12, this.speed - 16 * this.brake * dt);
+      }
+    }
+    if (this.speed > maxMs) this.speed += (maxMs - this.speed) * Math.min(1, dt * 4.5);
+    if (Math.abs(this.speed) < 0.08 && this.throttle === 0 && this.brake === 0) this.speed = 0;
+
+    // 4. High-Downforce F1 Steering WITH Real Centrifugal Understeer Resistance & Lateral Weight Shift!
+    const targetSteer = Math.max(-1, Math.min(1, input.steer || 0)); // +1 left, -1 right
+    this.steerAngle += (targetSteer - this.steerAngle) * Math.min(1, dt * 11.0);
+
+    const absSpd = Math.abs(this.speed);
+    let yawRate = 0;
+    let understeerOverload = 0;
+    if (absSpd > 0.2) {
+      const grip = this.spec.grip * this.tire.gripMul * wearGrip * wingFactor;
+      const highSpeedDamp = 1.0 / (1.0 + absSpd * 0.0185);
+      const lowSpeedRamp = Math.min(1.0, absSpd / 10.0);
+      const turnDir = this.speed >= 0 ? 1 : -1;
+      const desiredYaw = this.steerAngle * this.spec.turnRate * grip * highSpeedDamp * lowSpeedRamp * turnDir;
+
+      // Physical lateral G ceiling: charging into a sharp corner too fast triggers REAL understeer push & tire scrub!
+      const maxLatG = 3.55 * grip * (1.0 + Math.min(0.35, absSpd / 110)); // downforce raises G limit slightly with speed
+      const reqLatG = (absSpd * Math.abs(desiredYaw)) / 9.81;
+      if (reqLatG > maxLatG && absSpd > 22) {
+        const ratio = maxLatG / reqLatG;
+        understeerOverload = Math.min(1.0, (reqLatG - maxLatG) / 2.4);
+        // Saturate actual turn rate & scrub cornering speed when fighting centrifugal force!
+        yawRate = desiredYaw * (0.45 + 0.55 * ratio);
+        this.speed -= understeerOverload * 16.5 * dt;
+        // Outward centrifugal drift push (left turn -> +right push!)
+        const pushSign = Math.sign(desiredYaw);
+        this.lateralSlip += (pushSign * understeerOverload * 7.8 - this.lateralSlip) * Math.min(1, dt * 6.5);
+      } else {
+        yawRate = desiredYaw;
+        this.lateralSlip += (0 - this.lateralSlip) * Math.min(1, dt * 9.0);
+      }
+      this.yaw += yawRate * dt;
+
+      // Tire scrubbing speed bleed even under normal hard high-G cornering
+      const cornerLoad = Math.abs(this.steerAngle) * (absSpd / 74);
+      if (cornerLoad > 0.34 && this.speed > 24) {
+        this.speed -= cornerLoad * 9.8 * dt;
+      }
+    } else {
+      this.lateralSlip = 0;
+    }
+
+    // Cinema G-Force Telemetry (Longitudinal & Lateral G) + Punchy 3D Suspension Pitch/Roll!
+    const rawGLong = dt > 0.001 ? ((this.speed - this.prevSpeed) / dt) / 9.81 : 0;
+    const rawGLat = (absSpd * yawRate) / 9.81;
+    this.gLong += (Math.max(-5.5, Math.min(3.2, rawGLong)) - this.gLong) * Math.min(1, dt * 9.5);
+    this.gLat  += (Math.max(-4.8, Math.min(4.8, rawGLat))  - this.gLat)  * Math.min(1, dt * 9.5);
+
+    const targetPitch = Math.max(-0.075, Math.min(0.048, this.gLong * 0.015));
+    const targetRoll  = Math.max(-0.088, Math.min(0.088, -this.gLat * 0.019));
+    this.pitchAnim += (targetPitch - this.pitchAnim) * Math.min(1, dt * 11);
+    this.rollAnim  += (targetRoll - this.rollAnim) * Math.min(1, dt * 10);
+
+    // Tire Load (0..1) for audio tire howl & smoke
+    const latLoad = Math.max(0, (Math.abs(this.gLat) - 1.35) / 2.2);
+    const brakeLoad = this.brake > 0.45 && this.speed > 26 ? this.brake * 0.85 : 0;
+    this.tireLoad = Math.min(1, Math.max(understeerOverload, latLoad, brakeLoad));
+
+    // Calibrated Meaningful Tire Wear (Soft ~36%/lap -> MUST pit on Lap 2! Medium ~22%/lap, Hard ~12%/lap!)
+    if (absSpd > 8 && this.totalProgress > 0) {
+      const baseFriction = 0.62 * (absSpd / 76);
+      const cornerWear = Math.abs(this.gLat) * 0.44 + understeerOverload * 0.85;
+      const brakeWear = (this.brake > 0.25 && absSpd > 18) ? this.brake * 0.68 : 0;
+      const kerbWear = this.onKerb ? 0.35 : 0;
+      const wearPerSec = (baseFriction + cornerWear + brakeWear + kerbWear) * this.tire.wearRate;
+      this.tireLife = Math.max(5, this.tireLife - wearPerSec * dt);
+
+      if (this.isPlayer && !this.tireWarned && this.tireLife < 32) {
+        this.tireWarned = true;
+        if (onEvent) onEvent('tire_low', this);
+      }
+    }
+
+    // Tire lock-up, extreme understeer, persistent tarmac skid marks & damaged-engine vapor smoke!
+    const heavyBrake = this.brake > 0.52 && this.speed > 28;
+    const hardScrub = understeerOverload > 0.34 || (this.tireLife < 30 && Math.abs(this.gLat) > 1.8);
+    const dmgSmoking = this.wingHealth < 45 && this.speed > 6;
+    this.smokeTimer -= dt;
+    this.skidTimer = Math.max(0, (this.skidTimer || 0) - dt);
+    if (vfx && this.skidTimer <= 0 && (heavyBrake || hardScrub) && this.speed > 18) {
+      this.skidTimer = 0.032;
+      vfx.emitSkid(this.pos, this.yaw, 1.48, heavyBrake ? -0.95 : 1.25);
+    }
+    if (vfx && this.smokeTimer <= 0 && (heavyBrake || hardScrub || dmgSmoking)) {
+      this.smokeTimer = dmgSmoking && !heavyBrake ? 0.11 : 0.055;
+      const fwdX0 = -Math.sin(this.yaw), fwdZ0 = -Math.cos(this.yaw);
+      const smokePos = this.pos.clone().addScaledVector(new THREE.Vector3(fwdX0, 0, fwdZ0), heavyBrake ? 1.1 : -1.35);
+      vfx.emitSmoke(smokePos, new THREE.Vector3(-fwdX0 * this.speed * 0.2, 1.1, -fwdZ0 * this.speed * 0.2), dmgSmoking ? 1 : 2);
+      if (dmgSmoking && this.speed > 16 && Math.random() < 0.38) {
+        vfx.emitSpark(this.pos.clone().add(new THREE.Vector3(0, 0.22, 0)), new THREE.Vector3(-fwdX0 * this.speed * 0.45, 1.4, -fwdZ0 * this.speed * 0.45), 3, 0.72);
+      }
+      if ((heavyBrake || hardScrub) && this.isPlayer && this.playerIndex === 1 && audio && Math.random() < 0.35) {
+        audio.playTireScreech(heavyBrake ? 0.28 : 0.24);
+      }
+    }
+
+    // 5. Integrate Position (Forward Velocity + Centrifugal Lateral Slip) & Solid Barrier Impact + Spark Rooster-Tails!
+    const fwdX = -Math.sin(this.yaw);
+    const fwdZ = -Math.cos(this.yaw);
+    const rightX = Math.cos(this.yaw);
+    const rightZ = -Math.sin(this.yaw);
+    this.pos.x += (fwdX * this.speed + rightX * this.lateralSlip) * dt;
+    this.pos.z += (fwdZ * this.speed + rightZ * this.lateralSlip) * dt;
+
+    const proj = track.project(this.pos, this.s);
+    const bounds = track.getLateralBounds(proj.u, this.lateral);
+    if (proj.lateral < bounds.minLat || proj.lateral > bounds.maxLat) {
+      const hitRightWall = proj.lateral > bounds.maxLat;
+      const clampedLat = Math.max(bounds.minLat, Math.min(bounds.maxLat, proj.lateral));
+      this.pos.copy(proj.frame.pos).addScaledVector(proj.frame.right, clampedLat);
+      this.pos.y = 0;
+
+      // Measure actual angle & speed hitting the concrete barrier (glancing scrape vs heavy angled slam!)
+      const trackYaw = Math.atan2(-proj.frame.tan.x, -proj.frame.tan.z);
+      let diff = trackYaw - this.yaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      const hitAngle = Math.abs(diff);
+      const impactNormalSpd = Math.abs(this.speed * Math.sin(hitAngle)) + Math.abs(this.lateralSlip);
+
+      // Deflect yaw + genuine elastic wall rebound kick away from barrier (never stick or ghost-slide!)
+      this.yaw += diff * 0.52;
+      const pushAway = hitRightWall ? -1 : 1;
+      const reboundLat = Math.min(11.0, 3.2 + impactNormalSpd * 0.45);
+      this.lateralSlip = pushAway * reboundLat;
+
+      if (this.speed > 10) {
+        const contactSide = hitRightWall ? 1.02 : -1.02;
+        const contactPos = this.pos.clone()
+          .addScaledVector(proj.frame.right, contactSide)
+          .add(new THREE.Vector3(0, 0.35, 0));
+        const sparkVel = new THREE.Vector3(
+          -fwdX * this.speed * 0.65 + proj.frame.right.x * pushAway * 5.5,
+          2.6,
+          -fwdZ * this.speed * 0.65 + proj.frame.right.z * pushAway * 5.5
+        );
+
+        if (this.hitCooldown <= 0 && (impactNormalSpd > 6.5 || hitAngle > 0.22)) {
+          // Hard barrier slam: crisp speed loss, chassis pitch jolt, heavy sparks + durability loss!
+          const strength = Math.min(1.0, (impactNormalSpd / 28) + (this.speed / 120) * 0.35);
+          const dmg = Math.min(20, 4.5 + strength * 14.5);
+          this.speed *= (0.76 - strength * 0.24);
+          this.pitchAnim = -0.065 * strength;
+          this.hitCooldown = 0.28;
+          this.applyDamage(dmg, contactPos, sparkVel, strength, vfx, audio, onEvent, true);
+        } else if (this.scrapeTimer <= 0 && this.speed > 14) {
+          // Continuous high-speed barrier scraping: roaring spark shower + light durability grind!
+          this.scrapeTimer = 0.06;
+          this.speed *= 0.965;
+          const scrapeStrength = Math.min(0.55, this.speed / 115);
+          this.applyDamage(0.85 + scrapeStrength * 1.1, contactPos, sparkVel, scrapeStrength * 0.65, vfx, audio, onEvent, true);
+        }
+      }
+      this.lateral = clampedLat;
+    } else {
+      this.lateral = proj.lateral;
+    }
+
+    // Kerb titanium sparks, chassis chatter phase & high-speed floor plank sparks!
+    const onKerb = !bounds.inPitLane && Math.abs(this.lateral) > track.halfWidth - 0.85;
+    this.onKerb = onKerb;
+    if (onKerb && this.speed > 10) {
+      this.kerbPhase = (this.kerbPhase || 0) + dt * (28 + this.speed * 0.75);
+    }
+    this.sparkTimer -= dt;
+    if (vfx && this.sparkTimer <= 0 && (this.speed > 62 || (onKerb && this.speed > 36))) {
+      this.sparkTimer = onKerb ? 0.045 : 0.085;
+      const rearPos = this.pos.clone().addScaledVector(new THREE.Vector3(fwdX, 0, fwdZ), -2.2);
+      vfx.emitSpark(rearPos, new THREE.Vector3(-fwdX * this.speed * 0.5, 1.5, -fwdZ * this.speed * 0.5), onKerb ? 3 : 2);
+    }
+
+    // 6. Track Progress, Sector Splits & Lap Detection
+    const prevS = this.s;
+    const newS = proj.s;
+    let ds = newS - prevS;
+    if (ds < -track.totalLength * 0.5) {
+      // Crossed Start/Finish line forward!
+      ds += track.totalLength;
+      if (this.totalProgress > track.totalLength * 0.45) {
+        const lapTime = raceTime - this.lapStartTime;
+        this.lastLapTime = lapTime;
+        // Finalize S3
+        this._recordSector(2, raceTime - this.sectorStartTime, onEvent);
+        this.sectorStartTime = raceTime;
+        this.lastSector = 0;
+
+        const isBest = this.bestLapTime === null || lapTime < this.bestLapTime;
+        if (isBest) this.bestLapTime = lapTime;
+
+        if (this.lap >= totalLaps) {
+          this.finished = true;
+          this.finishTime = raceTime + this.penaltySec;
+          if (onEvent) onEvent('finish', this);
+        } else {
+          this.lap += 1;
+          this.lapStartTime = raceTime;
+          if (onEvent) onEvent('lap', this, { lapTime, isBest });
+        }
+      } else {
+        // Initial crossing from grid at race start
+        this.lapStartTime = raceTime;
+        this.sectorStartTime = raceTime;
+      }
+    } else if (ds > track.totalLength * 0.5) {
+      ds -= track.totalLength;
+    }
+    this.s = newS;
+    this.prevU = proj.u;
+    this.totalProgress += ds;
+
+    // Detect S1->S2 and S2->S3 sector transitions
+    const curSec = track.getSector(proj.u);
+    if (curSec !== this.lastSector && this.totalProgress > 150) {
+      if (curSec === 1 && this.lastSector === 0) {
+        this._recordSector(0, raceTime - this.sectorStartTime, onEvent);
+        this.sectorStartTime = raceTime;
+      } else if (curSec === 2 && this.lastSector === 1) {
+        this._recordSector(1, raceTime - this.sectorStartTime, onEvent);
+        this.sectorStartTime = raceTime;
+      }
+      this.lastSector = curSec;
+    }
+
+    // 7. Smooth Automatic 8-Speed F1 Gearbox & RPM Calculation
+    const gearMax = [0, 95, 145, 190, 232, 272, 308, 342, 390];
+    const kmh = Math.max(0, this.speed * 3.6);
+    let g = 1;
+    while (g < 8 && kmh > gearMax[g]) g++;
+    this.gear = this.speed < -0.5 ? 0 : g; // 0 = R
+    if (this.gear !== this.prevGear && kmh > 90 && this.spec.audioProfile !== 'ev_hyper') {
+      this.exhaustPop = 1.0; // Dramatic titanium upshift / downshift exhaust flame pop!
+    }
+    this.prevGear = this.gear;
+    this.exhaustPop = Math.max(0, this.exhaustPop - dt * 6.5);
+
+    // Carbon-ceramic brake rotor thermal glow (0 -> 1) + FIA 4Hz rain light blink!
+    if (this.brake > 0.25 && this.speed > 18) {
+      this.brakeHeat = Math.min(1, this.brakeHeat + this.brake * dt * 2.4);
+    } else {
+      this.brakeHeat = Math.max(0, this.brakeHeat - dt * 0.65);
+    }
+    this.rainBlinkPhase += dt * 16.0;
+
+    const gUse = Math.max(1, this.gear);
+    const gMin = gUse === 1 ? 0 : gearMax[gUse - 1] * 0.72;
+    const gSpan = Math.max(30, gearMax[gUse] - gMin);
+    this.rpmRatio = Math.max(0.18, Math.min(1.04, (kmh - gMin) / gSpan));
+    this.rpm = Math.round(this.spec.idleRpm + this.rpmRatio * (this.spec.maxRpm - this.spec.idleRpm));
+
+    // 8. Animate 3D Blender Rig (Wheels spin, Front wheels steer, DRS flap pivots!)
+    this.wheelSpin -= (this.speed * dt) / 0.35;
+    this.drsAnim += ((this.drsOpen ? 1 : 0) - this.drsAnim) * Math.min(1, dt * 12);
+    this.syncMesh();
+  }
+
+  _recordSector(idx, dur, onEvent) {
+    if (dur < 4) return;
+    const isBest = dur < this.bestSectors[idx];
+    if (isBest) this.bestSectors[idx] = dur;
+    this.sectorTimes[idx] = { time: dur, isBest };
+    if (onEvent) onEvent('sector', this, { idx, dur, isBest });
+  }
+
+  computeAIInput(dt, track, difficulty, leaderProgress, allRacers, totalLaps = 3) {
+    // AI Pit Strategy: on multi-lap races, AI genuinely peels into the 3D Pit Lane when tires/chassis fade!
+    if (!this.aiWantPit && this.pitCooldown <= 0 && this.lap < totalLaps && (this.tireLife < 32 || this.wingHealth < 30)) {
+      this.aiWantPit = true;
+    }
+
+    const pl = track.pitLane;
+    const inPitApproach = this.aiWantPit && pl && (this.prevU > 0.90 || this.prevU <= pl.exitEnd);
+
+    // Look ahead along track spline & dynamically brake for upcoming curves!
+    this.aiLaneTimer -= dt;
+    if (inPitApproach) {
+      this.aiTargetLat = this.prevU >= pl.entryStart && this.prevU <= pl.laneEnd
+        ? pl.laneCenterLat
+        : (track.halfWidth - 2.2);
+    } else if (this.aiLaneTimer <= 0) {
+      this.aiLaneTimer = 2.0 + Math.random() * 3.0;
+      this.aiTargetLat = (Math.random() - 0.5) * 8.0;
+    }
+
+    // Overtaking avoidance against slower car directly ahead (disabled while carefully lining up Pit Box!)
+    if (!inPitApproach) {
+      for (const other of allRacers) {
+        if (other === this) continue;
+        const ds = other.s - this.s;
+        if (ds > 2 && ds < 22 && Math.abs(other.lateral - this.lateral) < 3.2) {
+          this.aiTargetLat = other.lateral > 0 ? -4.5 : 4.5;
+          break;
+        }
+      }
+    }
+
+    const lookDist = inPitApproach ? 14 : (20 + Math.min(34, this.speed * 0.35));
+    const fAhead = track.getFrameAtS(this.s + lookDist);
+    const fFar = track.getFrameAtS(this.s + lookDist * 1.9);
+    const targetPos = fAhead.pos.clone().addScaledVector(fAhead.right, this.aiTargetLat);
+
+    const dx = targetPos.x - this.pos.x;
+    const dz = targetPos.z - this.pos.z;
+    const desiredYaw = Math.atan2(-dx, -dz);
+    let err = desiredYaw - this.yaw;
+    while (err > Math.PI) err -= Math.PI * 2;
+    while (err < -Math.PI) err += Math.PI * 2;
+    const steer = Math.max(-1, Math.min(1, err * (inPitApproach ? 3.2 : 2.6)));
+
+    // Curvature-based target cornering speed (or controlled 72 km/h Pit Entry speed!)
+    const maxCurv = Math.max(Math.abs(fAhead.curvature), Math.abs(fFar.curvature));
+    let targetKmh = this.spec.maxSpeedKmh * difficulty.pace * this.aiSkill;
+    if (inPitApproach && this.prevU >= pl.entryStart - 0.02 && this.prevU <= pl.boxEnd + 0.01) {
+      targetKmh = 68;
+    } else if (maxCurv > 0.003) {
+      const cornerLimit = Math.max(108, 335 - maxCurv * 16500);
+      targetKmh = Math.min(targetKmh, cornerLimit * difficulty.pace);
+    }
+
+    // Subtle rubber-banding to keep races tense and exciting!
+    const gapToLead = leaderProgress - this.totalProgress;
+    if (!inPitApproach) {
+      if (gapToLead > 90) targetKmh *= (1 + difficulty.rubberBand);
+      else if (gapToLead < -120) targetKmh *= (1 - difficulty.rubberBand * 0.7);
+    }
+
+    const curKmh = this.speed * 3.6;
+    const throttle = curKmh < targetKmh ? 1 : 0;
+    const brake = curKmh > targetKmh + 14 ? Math.min(1, (curKmh - targetKmh) / 52) : 0;
+    const drs = !inPitApproach && track.isInDRS(this.prevU) && Math.abs(err) < 0.14;
+    const ers = !inPitApproach && this.ersEnergy > 45 && maxCurv < 0.0025 && curKmh > 140;
+
+    return { throttle, brake, steer, drs, ers };
+  }
+
+  syncMesh() {
+    // Visual Chassis/Aero Damage Tilt (< 45% durability) + Tactile Kerb Vibration Chatter!
+    const dmgFrac = this.wingHealth < 45 ? (45 - this.wingHealth) / 45 : 0;
+    const kerbVibY = (this.onKerb && this.speed > 10) ? Math.abs(Math.sin(this.kerbPhase || 0)) * 0.026 : 0;
+    const kerbRoll = (this.onKerb && this.speed > 10) ? Math.sin((this.kerbPhase || 0) * 1.4) * 0.018 : 0;
+
+    this.mesh.position.set(this.pos.x, this.pos.y + kerbVibY, this.pos.z);
+    this.mesh.rotation.order = 'YXZ';
+    this.mesh.rotation.set(
+      (this.pitchAnim || 0) - dmgFrac * 0.024,
+      this.yaw,
+      (this.rollAnim || 0) + kerbRoll + dmgFrac * 0.042
+    );
+
+    for (const sNode of this.rig.steerNodes) {
+      // Tyrrell P34 6-wheeler: ALL 4 tiny front wheels (FL1/FR1/FL2/FR2) steer smoothly in unison!
+      const isSecondAxle = sNode.name.includes('FL2') || sNode.name.includes('FR2');
+      sNode.rotation.y = this.steerAngle * (isSecondAxle ? 0.30 : 0.38);
+    }
+    for (const spNode of this.rig.spinNodes) {
+      // Physically accurate higher angular speed for Tyrrell P34's tiny 10-inch front tires!
+      const isTinyFront = spNode.name.includes('FL1') || spNode.name.includes('FR1') || spNode.name.includes('FL2') || spNode.name.includes('FR2');
+      spNode.rotation.x = this.wheelSpin * (isTinyFront ? 1.62 : 1.0);
+    }
+    if (this.rig.drsNode) {
+      this.rig.drsNode.rotation.x = this.drsAnim * (this.spec.drsOpenAngle || -0.42);
+    }
+
+    // Live Automotive Lighting: Reactive Crimson Brake Lights, FIA Blinking Rain Light, Glowing Brake Discs & Exhaust Flames!
+    const braking = this.brake > 0.12;
+    if (this.rig.tailLightMats && this.rig.tailLightMats.length) {
+      const tlInt = braking ? 3.2 : 1.15;
+      for (const m of this.rig.tailLightMats) m.emissiveIntensity = tlInt;
+    }
+    if (this.rig.rainLightMats && this.rig.rainLightMats.length) {
+      const blinkOn = (Math.sin(this.rainBlinkPhase) > 0) || braking;
+      const rlInt = braking ? 3.4 : (blinkOn ? 2.1 : 0.25);
+      for (const m of this.rig.rainLightMats) m.emissiveIntensity = rlInt;
+    }
+    if (this.rig.brakeFlares && this.rig.brakeFlares.length) {
+      const op = braking ? (0.72 + this.brake * 0.28) : 0.20;
+      const sc = braking ? 0.82 : 0.46;
+      for (const sp of this.rig.brakeFlares) {
+        sp.material.opacity = op;
+        sp.scale.set(sc, sc, 1);
+      }
+    }
+    if (this.rig.brakeDiscMats && this.rig.brakeDiscMats.length) {
+      const heatGlow = Math.pow(this.brakeHeat, 1.4) * 3.8;
+      for (const m of this.rig.brakeDiscMats) m.emissiveIntensity = heatGlow;
+    }
+    if (this.rig.exhaustFlames && this.rig.exhaustFlames.length) {
+      const fOp = this.exhaustPop * 0.92;
+      const fSc = 0.28 + this.exhaustPop * 0.42;
+      for (const fl of this.rig.exhaustFlames) {
+        fl.material.opacity = fOp;
+        fl.scale.set(fSc, fSc * 1.15, 1);
+      }
+    }
+  }
+}

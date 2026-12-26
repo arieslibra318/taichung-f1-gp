@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="daySky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1358b5"/>
+      <stop offset="55%" stop-color="#4ba6f2"/>
+      <stop offset="100%" stop-color="#cce9ff"/>
+    </linearGradient>
+    <linearGradient id="pacSea" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#073a7d"/>
+      <stop offset="48%" stop-color="#0a78b0"/>
+      <stop offset="100%" stop-color="#22d6d4"/>
+    </linearGradient>
+    <linearGradient id="marble" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#96a3b3"/>
+      <stop offset="48%" stop-color="#5d6a78"/>
+      <stop offset="100%" stop-color="#35404d"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="softGlow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="7"/></filter>
+  </defs>
+  <rect width="640" height="360" fill="url(#daySky)"/>
+  <!-- Bright Hualien Coastal Clouds -->
+  <ellipse cx="145" cy="112" rx="68" ry="16" fill="#ffffff" opacity="0.58" filter="url(#softGlow)"/>
+  <ellipse cx="290" cy="84" rx="85" ry="18" fill="#ffffff" opacity="0.52" filter="url(#softGlow)"/>
+  <!-- Bright Hualien Two-Tone Pacific Ocean (Left) -->
+  <rect x="0" y="178" width="320" height="182" fill="url(#pacSea)"/>
+  <path d="M16,206 Q40,202 64,206" fill="none" stroke="#c8fbff" stroke-width="2" opacity="0.58"/>
+<path d="M78,224 Q102,220 126,224" fill="none" stroke="#c8fbff" stroke-width="2" opacity="0.58"/>
+<path d="M12,242 Q36,238 60,242" fill="none" stroke="#c8fbff" stroke-width="2" opacity="0.58"/>
+<path d="M124,238 Q148,234 172,238" fill="none" stroke="#c8fbff" stroke-width="2" opacity="0.58"/>
+<path d="M44,272 Q68,268 92,272" fill="none" stroke="#c8fbff" stroke-width="2" opacity="0.58"/>
+<path d="M108,294 Q132,290 156,294" fill="none" stroke="#c8fbff" stroke-width="2" opacity="0.58"/>
+  <path d="M0,252 Q115,240 218,262 L218,272 Q115,250 0,262 Z" fill="#e6fdff" opacity="0.82"/>
+  <!-- Towering Taroko Veined Marble Gorge Cliffs (Right & Center Backdrop) -->
+  <polygon points="262,216 355,58 465,108 562,20 640,42 640,360 262,360" fill="url(#marble)"/>
+  <polygon points="355,58 418,145 465,108 524,186 562,20 640,120 640,360 320,360" fill="#465260" opacity="0.55"/>
+  <!-- Sweeping White Marble Strata Veins -->
+  <path d="M312,170 Q412,114 514,132 M372,216 Q492,160 624,174 M438,82 Q536,58 634,86 M410,254 Q525,212 638,228" fill="none" stroke="#e4edf5" stroke-width="3.5" opacity="0.48"/>
+  <ellipse cx="350" cy="96" rx="26" ry="12" fill="#1f6138" opacity="0.9"/>
+<ellipse cx="468" cy="128" rx="34" ry="15" fill="#267342" opacity="0.9"/>
+<ellipse cx="552" cy="68" rx="40" ry="18" fill="#1b5431" opacity="0.9"/>
+<ellipse cx="596" cy="148" rx="44" ry="18" fill="#297a45" opacity="0.9"/>
+<ellipse cx="496" cy="206" rx="36" ry="16" fill="#1d5c35" opacity="0.9"/>
+<ellipse cx="332" cy="168" rx="24" ry="11" fill="#2a7e48" opacity="0.9"/>
+  <!-- Eternal Spring Shrine Red Pavilion & Multi-Stream Cascading White Waterfall -->
+  <g transform="translate(384, 122)">
+    <rect x="10" y="18" width="28" height="14" fill="#d41818" stroke="#ffe08a" stroke-width="0.9"/>
+    <polygon points="2,18 24,5 46,18" fill="#f0b429"/>
+    <polygon points="8,9 24,0 40,9" fill="#fcd34d"/>
+    <rect x="18" y="32" width="12" height="68" fill="#e6fdff" opacity="0.92" filter="url(#glow)"/>
+    <rect x="21" y="32" width="4" height="68" fill="#ffffff" opacity="0.95"/>
+    <ellipse cx="24" cy="100" rx="18" ry="6" fill="#d8fcff" opacity="0.72" filter="url(#softGlow)"/>
+  </g>
+  <!-- Crimson Taroko Steel Arch Bridge with Hanger Cables -->
+  <g>
+    <line x1="256" y1="209" x2="256" y2="220" stroke="#ffd4d4" stroke-width="1" opacity="0.8"/>
+<line x1="268" y1="199" x2="268" y2="220" stroke="#ffd4d4" stroke-width="1" opacity="0.8"/>
+<line x1="280" y1="191" x2="280" y2="220" stroke="#ffd4d4" stroke-width="1" opacity="0.8"/>
+<line x1="292" y1="187" x2="292" y2="220" stroke="#ffd4d4" stroke-width="1" opacity="0.8"/>
+<line x1="304" y1="187" x2="304" y2="220" stroke="#ffd4d4" stroke-width="1" opacity="0.8"/>
+<line x1="316" y1="191" x2="316" y2="220" stroke="#ffd4d4" stroke-width="1" opacity="0.8"/>
+<line x1="328" y1="199" x2="328" y2="220" stroke="#ffd4d4" stroke-width="1" opacity="0.8"/>
+<line x1="340" y1="209" x2="340" y2="220" stroke="#ffd4d4" stroke-width="1" opacity="0.8"/>
+    <path d="M242,220 A56,36 0 0,1 354,220" fill="none" stroke="#e81e1e" stroke-width="5"/>
+    <line x1="238" y1="220" x2="358" y2="220" stroke="#e81e1e" stroke-width="3"/>
+  </g>
+  <!-- Iconic Red-Pillar Gold-Roof Taroko Gorge Archway Spanning Road -->
+  <g transform="translate(212, 136)">
+    <rect x="6" y="26" width="9" height="64" fill="#cf1515"/>
+    <rect x="109" y="26" width="9" height="64" fill="#cf1515"/>
+    <rect x="26" y="26" width="5" height="64" fill="#b81212"/>
+    <rect x="93" y="26" width="5" height="64" fill="#b81212"/>
+    <rect x="0" y="20" width="124" height="12" fill="#cf1515"/>
+    <polygon points="-10,20 134,20 122,10 2,10" fill="#eab308"/>
+    <polygon points="24,10 100,10 92,0 32,0" fill="#fde047"/>
+    <rect x="35" y="21" width="54" height="9" fill="#0d694b" stroke="#fde047" stroke-width="0.9"/>
+  </g>
+  <!-- Smooth Coastal Canyon F1 Road Sweeping Out of Qingshui Gallery Tunnel -->
+  <polygon points="48,360 224,220 324,220 532,360" fill="#202a38"/>
+  <line x1="274" y1="220" x2="292" y2="360" stroke="#ffd016" stroke-width="3.2" stroke-dasharray="16 14"/>
+  <line x1="224" y1="220" x2="48" y2="360" stroke="#e10600" stroke-width="7"/>
+  <line x1="224" y1="220" x2="48" y2="360" stroke="#ffffff" stroke-width="7" stroke-dasharray="16 16"/>
+  <line x1="324" y1="220" x2="532" y2="360" stroke="#00e5ff" stroke-width="3.2" opacity="0.82" filter="url(#glow)"/>
+  <path d="M168,360 L256,226" stroke="#ff2a2a" stroke-width="4.5" opacity="0.88" filter="url(#glow)"/>
+  <!-- Sunlight Shafts Streaming Through Qingshui Cliff Gallery Tunnel -->
+  <polygon points="80.0,50.0 104.0,60.0 210.0,333.0 154.0,333.0" fill="#fff6d4" opacity="0.16"/><polygon points="113.2,75.5 137.2,85.5 243.2,316.0 187.2,316.0" fill="#fff6d4" opacity="0.16"/><polygon points="146.5,101.0 170.5,111.0 276.5,299.0 220.5,299.0" fill="#fff6d4" opacity="0.16"/><polygon points="179.8,126.5 203.8,136.5 309.8,282.0 253.8,282.0" fill="#fff6d4" opacity="0.16"/>
+  <!-- Qingshui Cliff Semi-Open Concrete Gallery Tunnel Roof & Ocean-View Pillars! -->
+  <polygon points="0,0 640,0 640,68 220,148 0,54" fill="#374352" opacity="0.96"/>
+  <rect x="54.0" y="36.0" width="24.0" height="279.0" fill="#536172" stroke="#8ea0b8" stroke-width="1.2"/><rect x="68.9" y="36.0" width="9.1" height="279.0" fill="#394452" opacity="0.65"/><rect x="90.0" y="61.5" width="21.2" height="236.5" fill="#536172" stroke="#8ea0b8" stroke-width="1.2"/><rect x="103.2" y="61.5" width="8.1" height="236.5" fill="#394452" opacity="0.65"/><rect x="126.0" y="87.0" width="18.5" height="194.0" fill="#536172" stroke="#8ea0b8" stroke-width="1.2"/><rect x="137.5" y="87.0" width="7.0" height="194.0" fill="#394452" opacity="0.65"/><rect x="162.0" y="112.5" width="15.8" height="151.5" fill="#536172" stroke="#8ea0b8" stroke-width="1.2"/><rect x="171.8" y="112.5" width="6.0" height="151.5" fill="#394452" opacity="0.65"/><rect x="198.0" y="138.0" width="13.0" height="109.0" fill="#536172" stroke="#8ea0b8" stroke-width="1.2"/><rect x="206.1" y="138.0" width="4.9" height="109.0" fill="#394452" opacity="0.65"/>
+  <!-- Warm Tunnel Ceiling Lights -->
+  <rect x="264" y="38" width="13" height="28" rx="3" fill="#ffebad" filter="url(#glow)"/>
+  <rect x="267" y="92" width="9" height="18" rx="2" fill="#ffebad" filter="url(#glow)"/>
+</svg>
