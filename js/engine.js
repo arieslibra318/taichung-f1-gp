@@ -2,9 +2,9 @@
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=pro1';
+import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=glass3';
 import { TaichungCircuit } from './track.js?v=pro2';
-import { ModelBank, RaceVFX, Racer } from './car.js?v=pro1';
+import { ModelBank, RaceVFX, Racer } from './car.js?v=glass3';
 import { RaceAudio } from './audio.js?v=pro1';
 
 const PB_KEY = 'taichung_gp_pb_v1';

@@ -1,6 +1,6 @@
 // TAICHUNG GP — Blender GLB Model Bank, Livery Rig, Arcade-Sim F1 Physics & AI
 import * as THREE from '../vendor/three.module.js';
-import { VEHICLES, TIRES } from './config.js?v=pro1';
+import { VEHICLES, TIRES } from './config.js?v=glass3';
 
 // ==================== PROCEDURAL AAA AUTOMOTIVE PBR MATERIAL LAB ====================
 // Generates high-resolution metallic micro-flake clearcoat normals, 2x2 diagonal twill carbon weave,
@@ -313,11 +313,34 @@ function upgradeAutomotiveMaterial(orig, { liveryTargets, emissiveTargets, strip
     return cm;
   }
 
-  // 3. Headlights / Front LED DRLs / Accent Glows
+  // 2b. Crystal Clear Polycarbonate Headlight Cover Lenses (curved glossy glass glazing over 3D chrome projector bowls!)
+  if (/ClearLens/i.test(name)) {
+    return new THREE.MeshPhysicalMaterial({
+      name,
+      color: new THREE.Color(0xe6f4ff),
+      roughness: 0.015,
+      metalness: 0.04,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.01,
+      ior: 1.56,
+      reflectivity: 1.0,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      envMapIntensity: 3.4,
+    });
+  }
+
+  // 3. Headlights / Front LED DRLs / Accent Glows (crisp glowing xenon/LED optics inside chrome bowls!)
   if (/Headlight|LED_DRL|WhiteLED|CyanGlow|LED_Amber/i.test(name)) {
     const cm = orig.clone();
-    cm.roughness = 0.05;
-    cm.envMapIntensity = 2.0;
+    cm.roughness = 0.03;
+    cm.metalness = 0.05;
+    if (cm.emissive && cm.emissiveIntensity !== undefined) {
+      cm.emissiveIntensity = Math.max(cm.emissiveIntensity || 1.0, 2.4);
+    }
+    cm.envMapIntensity = 2.2;
     return cm;
   }
 
@@ -376,19 +399,26 @@ function upgradeAutomotiveMaterial(orig, { liveryTargets, emissiveTargets, strip
     });
   }
 
-  // 7. Optical Dark-Tinted Glass, Canopies & Mirror Visors
+  // 7. Optical Translucent Automotive Glass, Windshields, Canopies & Mirror Visors
   if (/Glass|Canopy|Bubble|Visor|SmokedFin/i.test(name)) {
+    const isVisor = /Visor/i.test(name);
+    const isFin = /SmokedFin/i.test(name);
     return new THREE.MeshPhysicalMaterial({
       name,
-      color: orig.color ? orig.color.clone().multiplyScalar(0.55) : new THREE.Color(0x0c1420),
-      roughness: 0.025,
-      metalness: /Visor/i.test(name) ? 0.65 : 0.18,
+      color: isVisor
+        ? (orig.color ? orig.color.clone().multiplyScalar(0.6) : new THREE.Color(0x0c1420))
+        : new THREE.Color(0x162638),
+      roughness: 0.02,
+      metalness: isVisor ? 0.72 : 0.14,
       clearcoat: 1.0,
       clearcoatRoughness: 0.01,
       ior: 1.52,
-      transparent: orig.transparent,
-      opacity: orig.transparent ? orig.opacity : 1.0,
-      envMapIntensity: 2.6,
+      reflectivity: 1.0,
+      transparent: !isVisor,
+      opacity: isVisor ? 1.0 : (isFin ? 0.56 : 0.42),
+      depthWrite: isVisor,
+      side: THREE.DoubleSide,
+      envMapIntensity: 3.0,
     });
   }
 
