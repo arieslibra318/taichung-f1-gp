@@ -1,9 +1,10 @@
 # 🏎️ TAICHUNG GP — 台灣 F1 實景大獎賽
 
-純靜態 HTML5 / Three.js 3D 網頁賽車遊戲，結合 **Blender 5.2 精細 3D 實車建模**、**台灣北中南東 6 大實景賽道與 5 座連續中空 3D 隧道**、**🏆 環台 6 站接力賽與總成績系統**，以及內嵌 **Google Flow 30 秒全明星電影宣傳片**。
+[![立即線上遊玩](https://img.shields.io/badge/🏁_立即線上遊玩-TAICHUNG_GP-e10600?style=for-the-badge)](https://arieslibra318.github.io/taichung-f1-gp/)
 
-> 🌐 **線上遊玩（啟用 GitHub Pages 後即可直接開玩）**：  
-> `https://arieslibra318.github.io/taichung-f1-gp/`
+🌐 **線上試玩網址**：[https://arieslibra318.github.io/taichung-f1-gp/](https://arieslibra318.github.io/taichung-f1-gp/)
+
+純靜態 HTML5 / Three.js 3D 網頁賽車遊戲，結合 **Blender 5.2 精細 3D 實車建模**、**台灣北中南東 6 大實景賽道與 5 座連續中空 3D 隧道**、**🏆 環台 6 站接力賽與總成績系統**，以及內嵌 **Google Flow 30 秒全明星電影宣傳片**。
 
 ---
 
