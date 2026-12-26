@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=glass3';
-import { TaichungCircuit } from './track.js?v=pro2';
+import { TaichungCircuit } from './track.js?v=pit3';
 import { ModelBank, RaceVFX, Racer } from './car.js?v=audio2';
 import { RaceAudio } from './audio.js?v=audio3';
 
@@ -942,12 +942,19 @@ class TaichungGPGame {
 
   exitToGarage() {
     this.audio.stopEngine();
+    if (this.track && this.track.setPitGuidance) this.track.setPitGuidance(false);
     for (const r of this.racers) this.scene.remove(r.mesh);
     if (this.ghostRig) { this.scene.remove(this.ghostRig.root); this.ghostRig = null; }
     this.racers = [];
     document.getElementById('modal-pause').classList.remove('show');
     document.getElementById('modal-results').classList.remove('show');
     document.getElementById('start-lights').classList.remove('show');
+    const pa = document.getElementById('pit-call-alert');
+    if (pa) pa.classList.remove('show', 'imminent', 'critical');
+    const po = document.getElementById('pit-overlay');
+    if (po) po.classList.remove('show');
+    const hd = document.getElementById('hud-dash');
+    if (hd) hd.classList.remove('pit-urgent');
     this.showScreen('garage');
   }
 
@@ -1483,10 +1490,52 @@ class TaichungGPGame {
       }
     }
 
-    // Upcoming Corner Guidance, Slipstream & Pit Entry Prompt!
+    // High-Visibility F1 BOX BOX Pit-Stop Alert + Live Meter Countdown + 3D Track Entry Chevrons!
     const cb = document.getElementById('corner-banner');
-    const needPit = this.p1.tireLife < 40 || this.p1.wingHealth < 40;
-    const approachingPit = needPit && (this.p1.prevU > 0.90 || this.p1.prevU < 0.06);
+    const needPit = (this.p1.tireLife < 38 || this.p1.wingHealth < 38) && this.p1.pitState !== 'servicing' && !this.p1.finished;
+    if (this.track && this.track.setPitGuidance) this.track.setPitGuidance(needPit);
+
+    const pitAlert = document.getElementById('pit-call-alert');
+    const hudDashEl = document.getElementById('hud-dash');
+    if (hudDashEl) hudDashEl.classList.toggle('pit-urgent', needPit);
+    if (pitAlert) {
+      pitAlert.classList.toggle('show', needPit);
+      if (needPit) {
+        const pl = this.track.pitLane;
+        const uNow = this.p1.prevU;
+        const inEntryWindow = uNow >= pl.entryStart - 0.012 && uNow <= pl.boxEnd;
+        let du = pl.entryStart - uNow;
+        if (du < 0) du += 1.0;
+        const distM = inEntryWindow ? 0 : Math.max(0, Math.round(du * this.track.totalLength));
+        const imminent = inEntryWindow || distM <= 380;
+        const critical = this.p1.tireLife < 22 || this.p1.wingHealth < 25;
+
+        pitAlert.classList.toggle('imminent', imminent);
+        pitAlert.classList.toggle('critical', critical);
+
+        const tagEl = document.getElementById('pit-call-tag');
+        const mainEl = document.getElementById('pit-call-main');
+        const distEl = document.getElementById('pit-call-dist');
+        const tireLow = this.p1.tireLife <= this.p1.wingHealth;
+        if (tagEl) tagEl.textContent = inEntryWindow ? 'PIT IN ↘↘' : (imminent ? 'BOX NOW ↘' : 'BOX BOX ↘');
+        if (mainEl) {
+          mainEl.textContent = tireLow
+            ? `輪胎耗損僅剩 ${Math.round(this.p1.tireLife)}% · 建議進站換胎`
+            : `車體耐久僅剩 ${Math.round(this.p1.wingHealth)}% · 建議進站修復`;
+        }
+        if (distEl) {
+          if (inEntryWindow) {
+            distEl.textContent = '⚡ 立刻靠右切入發光綠色維修道（2.2秒換胎）↘↘';
+          } else if (distM <= 380) {
+            distEl.textContent = `⚡ 前方 ${distM}m 向右切入綠光箭頭維修站 ↘↘`;
+          } else {
+            distEl.textContent = `距離右側維修站入口 ${distM}m（進入主直道時靠右進站）`;
+          }
+        }
+      }
+    }
+
+    const approachingPit = needPit && (this.p1.prevU > 0.88 || this.p1.prevU < 0.07);
     if (this.p1.pitState === 'servicing') {
       cb.style.opacity = '1';
       document.getElementById('corner-arrow').textContent = 'PIT';
@@ -1664,9 +1713,26 @@ class TaichungGPGame {
       ctx.stroke();
       const fb = this.track.getFrameAtS(pl.boxCenter * this.track.totalLength);
       const bp = fb.pos.clone().addScaledVector(fb.right, pl.laneCenterLat + 8);
-      ctx.fillStyle = '#00ff88';
-      ctx.font = 'bold 8px Orbitron, sans-serif';
-      ctx.fillText('PIT', mapX(bp.x), mapY(bp.z) + 7);
+      const bpx = mapX(bp.x), bpy = mapY(bp.z);
+      const needPitNow = this.p1 && (this.p1.tireLife < 38 || this.p1.wingHealth < 38) && this.p1.pitState !== 'servicing' && !this.p1.finished;
+      if (needPitNow) {
+        const pulse = (performance.now() * 0.004) % 1;
+        ctx.strokeStyle = `rgba(0, 255, 136, ${(1 - pulse).toFixed(2)})`;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(bpx, bpy, 5 + pulse * 15, 0, Math.PI * 2);
+        ctx.stroke();
+        // High-contrast glowing PIT badge pill on minimap when pitting is needed
+        ctx.fillStyle = '#00ff88';
+        ctx.fillRect(bpx - 12, bpy + 1, 24, 11);
+        ctx.fillStyle = '#04120a';
+        ctx.font = '900 8px Orbitron, sans-serif';
+        ctx.fillText('PIT', bpx, bpy + 9.5);
+      } else {
+        ctx.fillStyle = '#00ff88';
+        ctx.font = 'bold 8px Orbitron, sans-serif';
+        ctx.fillText('PIT', bpx, bpy + 7);
+      }
     }
 
     // Draw real Taichung landmark pins (歌劇院 / 市政府 / 秋紅谷 / 新光遠百 / 夏綠地)

@@ -47,6 +47,10 @@ export class TaichungCircuit {
     this.skyMat = null;
     this.pitBoxMat = null;
     this.pitPulse = 0;
+    this.pitGuideGroup = null;
+    this.pitGuideChevrons = [];
+    this.pitBeaconMat = null;
+    this.pitGuideActive = false;
     this.animTime = 0;
     this.customUpdater = null;
     this.tunnelZones = [];
@@ -950,7 +954,7 @@ export class TaichungCircuit {
       col.position.set(3.8, 2.9, cz);
       boxGroup.add(col);
     }
-    const pitBackTex = this._makeSignTexture('TAICHUNG GP · PIT BOX', 'RAPID 2.2s TIRE SERVICE', '#b80f24', '進格自動閃電換胎');
+    const pitBackTex = this._makeSignTexture('F1 PIT BOX · 維修換胎區', 'RAPID 2.2s TIRE & REPAIR', '#b80f24', '進格自動閃電換胎修復');
     const pitSign = new THREE.Mesh(new THREE.PlaneGeometry(14, 3.2), new THREE.MeshBasicMaterial({ map: pitBackTex, side: THREE.DoubleSide }));
     pitSign.position.set(3.45, 3.6, 0);
     pitSign.rotation.y = -Math.PI / 2;
@@ -1002,7 +1006,7 @@ export class TaichungCircuit {
     // 5. Pit Exit Portal Sign
     const fExit = this.getFrameAtS((p.laneEnd + 0.004) * this.totalLength);
     const exP = fExit.pos.clone().addScaledVector(fExit.right, p.laneCenterLat);
-    const exitSignTex = this._makeSignTexture('PIT EXIT ↗', 'MERGE TO TAIWAN BLVD', '#0b5394', '全油門匯入賽道');
+    const exitSignTex = this._makeSignTexture('PIT EXIT ↗', 'MERGE TO MAIN CIRCUIT', '#0b5394', '全油門匯入賽道');
     const exitSign = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 2.0), new THREE.MeshBasicMaterial({ map: exitSignTex, side: THREE.DoubleSide }));
     exitSign.position.set(exP.x, 4.6, exP.z);
     exitSign.rotation.y = Math.atan2(-fExit.tan.x, -fExit.tan.z);
@@ -1012,7 +1016,100 @@ export class TaichungCircuit {
     exitGlow.rotation.y = Math.atan2(-fExit.tan.x, -fExit.tan.z);
     g.add(exitGlow);
 
+    // 6. HIGH-VISIBILITY ANIMATED 3D PIT ENTRY GUIDANCE (lights up dynamically when tire/durability < 38%!)
+    const guideGroup = new THREE.Group();
+    guideGroup.visible = false;
+    this.pitGuideGroup = guideGroup;
+    this.pitGuideChevrons = [];
+
+    // Crisp high-contrast glowing neon-emerald double-chevron arrow painted on tarmac funnel!
+    const cc = document.createElement('canvas'); cc.width = 256; cc.height = 256;
+    const cg = cc.getContext('2d');
+    cg.clearRect(0, 0, 256, 256);
+    for (const cy of [162, 74]) {
+      cg.beginPath();
+      cg.moveTo(128, cy - 54);
+      cg.lineTo(228, cy + 36);
+      cg.lineTo(190, cy + 60);
+      cg.lineTo(128, cy + 2);
+      cg.lineTo(66, cy + 60);
+      cg.lineTo(28, cy + 36);
+      cg.closePath();
+      cg.lineWidth = 14;
+      cg.strokeStyle = 'rgba(3, 24, 14, 0.92)';
+      cg.stroke();
+      cg.fillStyle = '#00ff88';
+      cg.shadowColor = '#00ff88'; cg.shadowBlur = 16;
+      cg.fill();
+      cg.shadowBlur = 0;
+    }
+    const chevTex = new THREE.CanvasTexture(cc);
+    chevTex.colorSpace = THREE.SRGBColorSpace;
+    const chevGeo = new THREE.PlaneGeometry(4.2, 5.0);
+    chevGeo.rotateX(-Math.PI / 2);
+
+    // 14 animated chasing arrows starting ~220m before PIT IN, centered in right lane then curving cleanly into Pit Box!
+    const arrowCount = 14;
+    const uSpanStart = -0.055; // wraps smoothly across u=1.0 -> u=0.0
+    const uSpanEnd = p.boxStart - 0.004;
+    for (let k = 0; k < arrowCount; k++) {
+      const frac = k / (arrowCount - 1);
+      const uRaw = uSpanStart + frac * (uSpanEnd - uSpanStart);
+      const u = uRaw < 0 ? uRaw + 1.0 : uRaw;
+      const f = this.getFrameAtS(u * this.totalLength);
+      // Stay cleanly inside right lane until the pit wall opens at entryStart, then peel right into Pit Lane!
+      const rightLaneLat = this.halfWidth - 3.8;
+      let lat = rightLaneLat;
+      let diagBias = 0;
+      if (uRaw > p.entryStart - 0.004) {
+        const mergeT = Math.min(1, (uRaw - (p.entryStart - 0.004)) / (p.laneStart - p.entryStart + 0.008));
+        lat = rightLaneLat + (p.laneCenterLat - rightLaneLat) * mergeT;
+        if (mergeT > 0.05 && mergeT < 0.92) diagBias = -0.26;
+      }
+      const ap = f.pos.clone().addScaledVector(f.right, lat);
+      const mat = new THREE.MeshBasicMaterial({
+        map: chevTex, color: 0xffffff, transparent: true, opacity: 0.96,
+        depthWrite: false, side: THREE.DoubleSide,
+      });
+      const m = new THREE.Mesh(chevGeo, mat);
+      m.position.set(ap.x, 0.09, ap.z);
+      m.rotation.y = Math.atan2(-f.tan.x, -f.tan.z) + diagBias;
+      guideGroup.add(m);
+      this.pitGuideChevrons.push({ mat, idx: k });
+    }
+
+    // Tall Illuminated Neon-Green Pit Entry Beacon Arch right at PIT IN (legs aligned cleanly to Pit Island & Outer Wall!)
+    const fIn = this.getFrameAtS((p.entryStart + 0.004) * this.totalLength);
+    const inYaw = Math.atan2(-fIn.tan.x, -fIn.tan.z);
+    const beaconGroup = new THREE.Group();
+    const inMid = fIn.pos.clone().addScaledVector(fIn.right, p.laneCenterLat - 0.3);
+    beaconGroup.position.set(inMid.x, 0, inMid.z);
+    beaconGroup.rotation.y = inYaw;
+
+    this.pitBeaconMat = new THREE.MeshBasicMaterial({
+      color: 0x00ff88, transparent: true, opacity: 0.95,
+    });
+    for (const bx of [-4.0, 4.0]) {
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(0.42, 9.2, 0.42), this.pitBeaconMat);
+      tower.position.set(bx, 4.6, 0);
+      beaconGroup.add(tower);
+    }
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.48, 0.48), this.pitBeaconMat);
+    topBar.position.set(0, 9.0, 0);
+    beaconGroup.add(topBar);
+    const callTex = this._makeSignTexture('BOX BOX ↘ 維修站入口', 'TURN RIGHT FOR 2.2s PIT STOP', '#058c48', '立即右切換胎修復');
+    const callBoard = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 2.3), new THREE.MeshBasicMaterial({ map: callTex, side: THREE.DoubleSide }));
+    callBoard.position.set(0, 7.3, 0.2);
+    beaconGroup.add(callBoard);
+    guideGroup.add(beaconGroup);
+    g.add(guideGroup);
+
     this.group.add(g);
+  }
+
+  setPitGuidance(active) {
+    this.pitGuideActive = !!active;
+    if (this.pitGuideGroup) this.pitGuideGroup.visible = this.pitGuideActive;
   }
 
   _buildBrakingBoardsAndChevrons() {
@@ -1650,6 +1747,19 @@ export class TaichungCircuit {
     if (this.pitBoxMat) {
       this.pitPulse += dt * 3.8;
       this.pitBoxMat.opacity = 0.65 + Math.sin(this.pitPulse) * 0.30;
+    }
+    if (this.pitGuideActive && this.pitGuideChevrons.length) {
+      // Dramatic chasing neon-green wave sweeping smoothly forward into the Pit Box!
+      const waveHead = (this.animTime * 9.5) % this.pitGuideChevrons.length;
+      for (const ch of this.pitGuideChevrons) {
+        let d = Math.abs(ch.idx - waveHead);
+        d = Math.min(d, this.pitGuideChevrons.length - d);
+        const boost = Math.max(0, 1 - d / 2.8);
+        ch.mat.opacity = 0.44 + boost * 0.56;
+      }
+      if (this.pitBeaconMat) {
+        this.pitBeaconMat.opacity = 0.58 + Math.sin(this.animTime * 11.0) * 0.42;
+      }
     }
     if (this.customUpdater) {
       this.customUpdater(dt, this.animTime);

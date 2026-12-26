@@ -456,6 +456,58 @@ html, body {
 .team-radio.show { opacity: 1; transform: translateY(0); }
 .team-radio strong { color: var(--cyan); font-family: var(--font-display); margin-right: 6px; }
 
+.pit-call-alert {
+  display: none; align-items: center; gap: 12px; min-width: 345px; max-width: 470px;
+  background: linear-gradient(95deg, rgba(16, 20, 32, 0.94), rgba(10, 28, 24, 0.94));
+  border: 2px solid #ffb800; border-radius: 9px; padding: 8px 14px;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 0 26px rgba(255, 184, 0, 0.42), 0 8px 24px rgba(0, 0, 0, 0.58);
+  animation: pitAlertPulse 1.1s ease-in-out infinite;
+}
+.pit-call-alert.show { display: flex; }
+.pit-call-alert.imminent {
+  border-color: #00ff88;
+  background: linear-gradient(95deg, rgba(6, 32, 22, 0.96), rgba(6, 46, 32, 0.95));
+  box-shadow: 0 0 34px rgba(0, 255, 136, 0.62), 0 8px 26px rgba(0, 0, 0, 0.65);
+  animation: pitAlertFast 0.55s ease-in-out infinite;
+}
+.pit-call-alert.critical:not(.imminent) {
+  border-color: #ff2e24;
+  background: linear-gradient(95deg, rgba(44, 8, 10, 0.96), rgba(20, 12, 18, 0.95));
+  box-shadow: 0 0 34px rgba(255, 46, 36, 0.62), 0 8px 26px rgba(0, 0, 0, 0.65);
+  animation: pitAlertFast 0.58s ease-in-out infinite;
+}
+.pit-call-tag {
+  flex-shrink: 0; font-family: var(--font-display); font-size: 13px; font-weight: 900;
+  letter-spacing: 0.06em; padding: 6px 10px; border-radius: 6px;
+  background: #ffb800; color: #090d14; white-space: nowrap;
+  box-shadow: 0 0 14px rgba(255, 184, 0, 0.55);
+}
+.pit-call-alert.imminent .pit-call-tag {
+  background: #00ff88; color: #03160d;
+  box-shadow: 0 0 16px rgba(0, 255, 136, 0.8);
+}
+.pit-call-alert.critical:not(.imminent) .pit-call-tag {
+  background: #ff2e24; color: #fff;
+  box-shadow: 0 0 16px rgba(255, 46, 36, 0.85);
+}
+.pit-call-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pit-call-main {
+  font-size: 13px; font-weight: 900; color: #fff; letter-spacing: 0.02em; white-space: nowrap;
+}
+.pit-call-dist {
+  font-size: 11.5px; font-weight: 800; color: #9effcc; letter-spacing: 0.02em; white-space: nowrap;
+}
+.pit-call-alert.critical:not(.imminent) .pit-call-dist { color: #ffd180; }
+@keyframes pitAlertPulse {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.022); }
+}
+@keyframes pitAlertFast {
+  0%, 100% { transform: scale(1); filter: brightness(1); }
+  50%      { transform: scale(1.036); filter: brightness(1.16); }
+}
+
 .pit-overlay {
   display: none; flex-direction: column; gap: 6px; width: 310px;
   background: rgba(6, 16, 26, 0.92); border: 1.5px solid var(--green);
@@ -583,7 +635,11 @@ html, body {
   position: fixed; bottom: 14px; right: 16px;
   background: rgba(8, 12, 22, 0.82); border: 1px solid rgba(255,255,255,0.12);
   border-radius: 12px; padding: 11px 15px; width: 284px; backdrop-filter: blur(12px);
-  box-shadow: 0 10px 28px rgba(0,0,0,0.5);
+  box-shadow: 0 10px 28px rgba(0,0,0,0.5); transition: border-color 0.2s, box-shadow 0.2s;
+}
+.hud-dash.pit-urgent {
+  border-color: rgba(255, 62, 50, 0.85);
+  box-shadow: 0 0 24px rgba(255, 46, 36, 0.42), 0 10px 28px rgba(0,0,0,0.55);
 }
 .rpm-leds { display: grid; grid-template-columns: repeat(15, 1fr); gap: 3px; margin-bottom: 8px; }
 .rpm-led { height: 7px; border-radius: 2px; background: rgba(255,255,255,0.1); transition: background 0.04s; }
