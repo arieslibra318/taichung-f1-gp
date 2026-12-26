@@ -1460,17 +1460,27 @@ export class Racer {
       this.lastSector = curSec;
     }
 
-    // 7. Smooth Automatic 8-Speed F1 Gearbox & RPM Calculation
-    const gearMax = [0, 95, 145, 190, 232, 272, 308, 342, 390];
+    // 7. Authentic 7/8-Speed Sequential F1 Gearbox, Real Upshift Cut & Rapid Downshift Auto-Blips!
+    const gearMax = [0, 92, 136, 178, 218, 256, 294, 334, 390];
     const kmh = Math.max(0, this.speed * 3.6);
     let g = 1;
     while (g < 8 && kmh > gearMax[g]) g++;
     this.gear = this.speed < -0.5 ? 0 : g; // 0 = R
-    if (this.gear !== this.prevGear && kmh > 90 && this.spec.audioProfile !== 'ev_hyper') {
-      this.exhaustPop = 1.0; // Dramatic titanium upshift / downshift exhaust flame pop!
+    if (this.gear !== this.prevGear && this.gear > 0 && this.prevGear > 0) {
+      const shiftedUp = this.gear > this.prevGear;
+      if (kmh > 45 && this.spec.audioProfile !== 'ev_hyper') {
+        this.exhaustPop = shiftedUp ? 1.0 : 0.72; // Dramatic titanium upshift / downshift exhaust flame pop!
+      }
+      if (!shiftedUp) {
+        this.shiftBlip = 0.28; // Sharp visual + audio rev-match downshift blip spike!
+      }
+      if (this.isPlayer && this.playerIndex === 1 && audio) {
+        audio.playShift(shiftedUp, this.rpmRatio);
+      }
     }
     this.prevGear = this.gear;
     this.exhaustPop = Math.max(0, this.exhaustPop - dt * 6.5);
+    this.shiftBlip = Math.max(0, (this.shiftBlip || 0) - dt * 2.8);
 
     // Carbon-ceramic brake rotor thermal glow (0 -> 1) + FIA 4Hz rain light blink!
     if (this.brake > 0.25 && this.speed > 18) {
@@ -1481,9 +1491,10 @@ export class Racer {
     this.rainBlinkPhase += dt * 16.0;
 
     const gUse = Math.max(1, this.gear);
-    const gMin = gUse === 1 ? 0 : gearMax[gUse - 1] * 0.72;
-    const gSpan = Math.max(30, gearMax[gUse] - gMin);
-    this.rpmRatio = Math.max(0.18, Math.min(1.04, (kmh - gMin) / gSpan));
+    const gMin = gUse === 1 ? 0 : gearMax[gUse - 1] * 0.74;
+    const gSpan = Math.max(28, gearMax[gUse] - gMin);
+    const baseRatio = Math.max(0.14, Math.min(1.03, (kmh - gMin) / gSpan));
+    this.rpmRatio = Math.min(1.04, baseRatio + (this.shiftBlip || 0));
     this.rpm = Math.round(this.spec.idleRpm + this.rpmRatio * (this.spec.maxRpm - this.spec.idleRpm));
 
     // 8. Animate 3D Blender Rig (Wheels spin, Front wheels steer, DRS flap pivots!)

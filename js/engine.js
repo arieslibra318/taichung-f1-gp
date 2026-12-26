@@ -4,8 +4,8 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=glass3';
 import { TaichungCircuit } from './track.js?v=pro2';
-import { ModelBank, RaceVFX, Racer } from './car.js?v=glass3';
-import { RaceAudio } from './audio.js?v=pro1';
+import { ModelBank, RaceVFX, Racer } from './car.js?v=audio2';
+import { RaceAudio } from './audio.js?v=audio2';
 
 const PB_KEY = 'taichung_gp_pb_v1';
 const RELAY_PB_KEY = 'taichung_gp_relay_pb_v1';
