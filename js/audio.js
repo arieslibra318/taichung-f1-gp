@@ -584,19 +584,66 @@ export class RaceAudio {
     }
   }
 
+  fadeOutAndStopEngine(fadeSec = 0.32) {
+    // Smoothly silence engine, wind, tire, kerb & tunnel buses so ZERO lingering drone remains on Finish!
+    this.running = false;
+    this.stopBGM();
+    if (!this.nodes) return;
+    const n = this.nodes;
+    this.nodes = null;
+    if (this.ctx) {
+      const now = this.ctx.currentTime;
+      for (const gn of [n.outGain, n.windGain, n.tireGain, n.kerbGain, n.tunnelGain]) {
+        if (!gn) continue;
+        try {
+          gn.gain.cancelScheduledValues(now);
+          gn.gain.setValueAtTime(Math.max(0.0001, gn.gain.value), now);
+          gn.gain.exponentialRampToValueAtTime(0.0001, now + fadeSec);
+        } catch (_) {}
+      }
+    }
+    setTimeout(() => {
+      try {
+        for (const s of [n.oscA, n.oscB, n.oscSub, n.oscTop, n.jitSrc, n.intakeSrc, n.gearOsc, n.turboOsc, n.windSrc, n.tireSrc, n.kerbOsc]) {
+          if (s) s.stop();
+        }
+        for (const gn of [n.outGain, n.windGain, n.tireGain, n.kerbGain, n.tunnelGain]) {
+          if (gn) gn.disconnect();
+        }
+      } catch (_) {}
+    }, Math.round((fadeSec + 0.06) * 1000));
+  }
+
+  setPaused(paused) {
+    if (!this.ctx || !this.nodes) return;
+    const now = this.ctx.currentTime;
+    const n = this.nodes;
+    if (paused) {
+      for (const gn of [n.outGain, n.windGain, n.tireGain, n.kerbGain, n.tunnelGain]) {
+        if (!gn) continue;
+        try { gn.gain.setTargetAtTime(0.0001, now, 0.03); } catch (_) {}
+      }
+      this.stopBGM();
+    } else if (this.running) {
+      if (this.flags.engine && n.outGain) n.outGain.gain.setTargetAtTime(0.24, now, 0.05);
+      if (this.flags.bgm) this.startBGM();
+    }
+  }
+
   stopEngine() {
     this.running = false;
     this.stopBGM();
     if (!this.nodes) return;
     const n = this.nodes;
+    this.nodes = null;
     try {
       for (const s of [n.oscA, n.oscB, n.oscSub, n.oscTop, n.jitSrc, n.intakeSrc, n.gearOsc, n.turboOsc, n.windSrc, n.tireSrc, n.kerbOsc]) {
         if (s) s.stop();
       }
-      if (n.tunnelGain) n.tunnelGain.disconnect();
-      if (n.outGain) n.outGain.disconnect();
+      for (const gn of [n.outGain, n.windGain, n.tireGain, n.kerbGain, n.tunnelGain]) {
+        if (gn) gn.disconnect();
+      }
     } catch (_) {}
-    this.nodes = null;
   }
 
   playPitStopSFX() {
@@ -627,7 +674,7 @@ export class RaceAudio {
     setTimeout(() => this.playStartBeep(true), 2150);
   }
 
-  playTone(freq, dur, type = 'sine', gainVal = 0.22, slideTo = null) {
+  playTone(freq, dur, type = 'sine', gainVal = 0.14, slideTo = null) {
     if (!this.flags.sfx) return;
     const ctx = this.ensure();
     if (!ctx) return;
@@ -637,29 +684,32 @@ export class RaceAudio {
     o.type = type;
     o.frequency.setValueAtTime(freq, now);
     if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
-    g.gain.setValueAtTime(gainVal, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    // Soft 8ms attack prevents harsh piercing digital click!
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(gainVal, now + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     o.connect(g); g.connect(this.master);
     o.start(now); o.stop(now + dur + 0.02);
   }
 
   playStartBeep(isGo = false) {
+    // Gentle, comfortable F1 broadcast start-light tones (~10 dB softer so never jarring!)
     if (isGo) {
-      this.playTone(987.77, 0.34, 'triangle', 0.26);
-      setTimeout(() => this.playTone(1318.5, 0.26, 'sine', 0.20), 55);
+      this.playTone(880, 0.24, 'sine', 0.070);
+      setTimeout(() => this.playTone(1174.66, 0.20, 'sine', 0.048), 55);
     } else {
-      this.playTone(440, 0.14, 'triangle', 0.16);
+      this.playTone(440, 0.11, 'sine', 0.052);
     }
   }
 
   playDRS(opening) {
     // Crisp pneumatic hydraulic DRS flap actuator click + subtle airflow shift (not arcade laser!)
     if (!this.flags.sfx) return;
-    this.playTone(opening ? 760 : 540, 0.06, 'triangle', 0.09, opening ? 1120 : 380);
+    this.playTone(opening ? 760 : 540, 0.055, 'triangle', 0.055, opening ? 1120 : 380);
   }
 
   playERS() {
-    this.playTone(420, 0.18, 'sine', 0.12, 1380);
+    this.playTone(420, 0.15, 'sine', 0.065, 1280);
   }
 
   playTireScreech(intensity = 0.25) {
@@ -738,7 +788,7 @@ export class RaceAudio {
   playLapChime(isBest = false) {
     const notes = isBest ? [523.25, 659.25, 783.99, 1046.5] : [440, 554.37, 659.25];
     notes.forEach((f, idx) => {
-      setTimeout(() => this.playTone(f, 0.16, 'triangle', 0.13), idx * 75);
+      setTimeout(() => this.playTone(f, 0.15, 'sine', 0.065), idx * 75);
     });
   }
 

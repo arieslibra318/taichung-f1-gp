@@ -5,7 +5,7 @@ import { OrbitControls } from '../vendor/OrbitControls.js';
 import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=glass3';
 import { TaichungCircuit } from './track.js?v=pro2';
 import { ModelBank, RaceVFX, Racer } from './car.js?v=audio2';
-import { RaceAudio } from './audio.js?v=audio2';
+import { RaceAudio } from './audio.js?v=audio3';
 
 const PB_KEY = 'taichung_gp_pb_v1';
 const RELAY_PB_KEY = 'taichung_gp_relay_pb_v1';
@@ -954,9 +954,11 @@ class TaichungGPGame {
   togglePause() {
     if (this.screen === 'racing') {
       this.screen = 'paused';
+      this.audio.setPaused(true);
       document.getElementById('modal-pause').classList.add('show');
     } else if (this.screen === 'paused') {
       this.screen = 'racing';
+      this.audio.setPaused(false);
       document.getElementById('modal-pause').classList.remove('show');
       this.clock.getDelta();
     }
@@ -1091,6 +1093,8 @@ class TaichungGPGame {
 
   _showResults() {
     this.screen = 'finished';
+    // Smoothly fade out and stop engine/wind/tire/kerb audio so ZERO lingering drone remains on Results screen!
+    this.audio.fadeOutAndStopEngine(0.35);
     const sorted = this._getStandings();
     const ct = CIRCUITS.find((c) => c.id === this.selectedCircuitId) || CIRCUITS[0];
     const thead = document.getElementById('results-thead');
