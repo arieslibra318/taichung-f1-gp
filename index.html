@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Orbitron:wght@700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/style.css?v=pro2" />
+  <link rel="stylesheet" href="./css/style.css?v=v8relay" />
   <script type="importmap">
     {
       "imports": {
@@ -32,7 +32,7 @@
     <div class="splash-center">
       <div class="splash-kicker">TAIWAN GRAND PRIX · 6 CIRCUITS · 8 CARS</div>
       <h1 class="splash-title">TAICHUNG <span>GP</span></h1>
-      <p class="splash-sub">北中南東 6 大台灣實景賽道 · 環台 6 站接力賽 · 8 款跨世代 F1 與傳奇超跑</p>
+      <p class="splash-sub">全台 8 大實景賽道（含九彎十八拐・澎湖跨海大橋） · 環台 8 站接力賽 · 8 款跨世代傳奇超跑</p>
       <div class="splash-actions">
         <button id="btn-enter-garage" class="btn-f1 primary"><span>進入 PADDOCK 車庫</span></button>
         <button id="btn-open-promo" class="btn-f1 promo"><span>▶ 觀看 30 秒宣傳片</span></button>
@@ -105,14 +105,14 @@
           <div class="section-lbl"><span>賽事模式</span></div>
           <div class="pill-group two">
             <button class="pill-opt active" data-group="mode" data-val="gp">AI 大獎賽</button>
-            <button class="pill-opt" data-group="mode" data-val="relay">🏆 環台 6 站接力</button>
+            <button class="pill-opt" data-group="mode" data-val="relay">🏆 環台 8 站接力</button>
             <button class="pill-opt" data-group="mode" data-val="tt">單人計時</button>
             <button class="pill-opt" data-group="mode" data-val="split">雙人分割 PK</button>
           </div>
         </div>
 
         <div id="relay-info-box" class="relay-info-box">
-          <strong>環台 6 站順序：</strong>台北 101 → 北宜 → 太魯閣 → 台東 → 高雄港 → 台中七期。每站可換車，6 站完賽自動統整總積分與總時間！
+          <strong>環台 8 站順序：</strong>台北 101 → 北宜 → 宜蘭九彎 → 太魯閣 → 台東 → 高雄港 → 澎湖跨海大橋 → 台中七期。每站可換車，8 站完賽自動統整總積分與總時間！
           <div id="relay-resume-row" class="relay-resume-row"></div>
         </div>
 
@@ -250,6 +250,20 @@
       <div id="p2-meta" style="margin-top:6px;font-size:11.5px;color:#00e5ff;font-weight:700;">P2 · LAP 1/3</div>
     </div>
 
+    <!-- Post-Race Live Spectator & Scenic Drone Floating Bar -->
+    <div id="spectate-bar" class="spectate-bar">
+      <div class="spec-badge">
+        <span id="spec-finish-pos" class="spec-pos">🏁 P1</span>
+        <span id="spec-cam-label" class="spec-label">正在觀戰：你 (P1) · 榮譽巡航中</span>
+      </div>
+      <div class="spec-actions">
+        <button id="btn-spec-prev" class="spec-btn" title="上一位車手">◀</button>
+        <button id="btn-spec-next" class="spec-btn">🏎️ 切換觀戰車手</button>
+        <button id="btn-spec-scenic" class="spec-btn">🌄 高空風景欣賞</button>
+        <button id="btn-spec-results" class="spec-btn primary">📊 查看成績單</button>
+      </div>
+    </div>
+
     <!-- Bottom-Center Quick Actions (Minimalist) -->
     <div class="hud-quickbar">
       <button id="btn-cam-cycle" class="hud-btn">視角: T-CAM 轉播 (C)</button>
@@ -362,12 +376,12 @@
       <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;">
         <div class="vol-sliders">
           <div class="vol-row">
-            <label for="vol-master"><span>🔊 主音量</span><span id="vol-master-val">80%</span></label>
-            <input id="vol-master" type="range" min="0" max="100" step="1" value="80" />
+            <label for="vol-master"><span>🔊 主音量</span><span id="vol-master-val">68%</span></label>
+            <input id="vol-master" type="range" min="0" max="100" step="1" value="68" />
           </div>
           <div class="vol-row">
-            <label for="vol-engine"><span>🏎️ 引擎聲浪音量</span><span id="vol-engine-val">85%</span></label>
-            <input id="vol-engine" type="range" min="0" max="100" step="1" value="85" />
+            <label for="vol-engine"><span>🏎️ 引擎聲浪音量</span><span id="vol-engine-val">72%</span></label>
+            <input id="vol-engine" type="range" min="0" max="100" step="1" value="72" />
           </div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:13px;">
@@ -391,13 +405,13 @@
       <div class="modal-body" style="overflow-y:auto;">
         <div id="relay-summary-banner" class="relay-summary-banner"></div>
         <div id="relay-breakdown-wrap" style="display:none;margin-bottom:10px;">
-          <div class="relay-section-hdr">🏆 台灣 6 站環島接力 · 分站戰績統整</div>
+          <div class="relay-section-hdr">🏆 台灣 8 站環島接力 · 分站戰績統整</div>
           <table class="results-table">
             <thead><tr><th>站次</th><th>台灣賽道</th><th>戰車</th><th>名次</th><th>完賽時間</th><th>最速單圈</th><th>積分</th></tr></thead>
             <tbody id="relay-breakdown-tbody"></tbody>
           </table>
         </div>
-        <div id="results-table-hdr" class="relay-section-hdr" style="display:none;">🏆 全場車手 6 站總成績排行榜</div>
+        <div id="results-table-hdr" class="relay-section-hdr" style="display:none;">🏆 全場車手 8 站總成績排行榜</div>
         <table class="results-table">
           <thead id="results-thead"><tr><th>名次</th><th>車手</th><th>車款</th><th>最速單圈</th><th>成績 / 秒差</th></tr></thead>
           <tbody id="results-tbody"></tbody>
@@ -406,8 +420,9 @@
           <label for="relay-next-car">🔄 下一站接力換車：</label>
           <select id="relay-next-car"></select>
         </div>
-        <div style="display:flex;gap:10px;margin-top:6px;">
+        <div style="display:flex;gap:10px;margin-top:6px;flex-wrap:wrap;">
           <button id="btn-res-next-stage" class="start-race-btn" style="flex:1.5;display:none;">下一站接力 🏁</button>
+          <button id="btn-res-spectate" class="tool-btn" style="flex:1;padding:12px;border-color:rgba(0,229,255,0.45);color:#7ceeff;">🎬 返回觀戰／賞景</button>
           <button id="btn-res-restart" class="start-race-btn" style="flex:1;">再跑一場 🏁</button>
           <button id="btn-res-garage" class="tool-btn" style="flex:0.85;padding:12px;">回車庫</button>
         </div>
@@ -444,6 +459,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/engine.js?v=penghu1"></script>
+  <script type="module" src="./js/engine.js?v=v8relay"></script>
 </body>
 </html>

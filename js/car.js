@@ -1147,10 +1147,10 @@ export class Racer {
       return;
     }
 
-    // 1. Determine DRS availability & Automatic F1 Pit Lane Speed Limiter (80 KM/H!)
+    // 1. Determine DRS availability & Smooth Pit Lane Cruise Limiter (110 KM/H — engages cleanly inside separated Pit Lane!)
     const pl = track.pitLane;
     const inPit = projBefore.u >= pl.entryStart && projBefore.u <= pl.exitEnd && this.lateral > track.halfWidth + 1.2;
-    const inPitLimiter = this.isPlayer && projBefore.u >= pl.entryStart && projBefore.u <= pl.laneEnd && this.lateral > track.halfWidth + 0.9;
+    const inPitLimiter = this.isPlayer && projBefore.u >= pl.laneStart - 0.005 && projBefore.u <= pl.laneEnd && this.lateral > track.halfWidth + 1.35;
     this.pitLimiterActive = inPitLimiter;
     const drsZone = track.isInDRS(projBefore.u);
     this.drsAvailable = !!drsZone && !inPit && !inPitLimiter && this.speed > 28;
@@ -1212,7 +1212,7 @@ export class Racer {
     if (this.drsOpen) maxKmh += this.spec.drsBonusKmh;
     if (this.ersActive && !inPitLimiter) maxKmh += this.spec.ersBonusKmh;
     if (this.slipstream > 0.1 && !inPitLimiter) maxKmh += 18 * this.slipstream;
-    if (inPitLimiter) maxKmh = Math.min(maxKmh, 80); // Authentic F1 80 km/h Pit Lane Speed Limiter!
+    if (inPitLimiter) maxKmh = Math.min(maxKmh, 110); // Smooth, natural 110 km/h Pit Lane cruise limit!
     const maxMs = maxKmh / 3.6;
 
     this.throttle = Math.max(0, Math.min(1, input.throttle || 0));
@@ -1250,8 +1250,8 @@ export class Racer {
     }
     if (this.speed > maxMs) {
       if (inPitLimiter) {
-        // Smooth, strong automatic Pit Limiter deceleration down to 80 km/h (never overshoots Pit Box!)
-        this.speed = Math.max(maxMs, this.speed - 44.0 * dt);
+        // Silky gradual cruise-control ease down to 110 km/h (zero abrupt braking jolt!)
+        this.speed += (maxMs - this.speed) * Math.min(1, dt * 3.4);
       } else {
         this.speed += (maxMs - this.speed) * Math.min(1, dt * 4.5);
       }

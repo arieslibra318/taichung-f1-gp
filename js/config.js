@@ -473,13 +473,15 @@ export const CIRCUITS = [
   },
 ];
 
-// Clockwise 6-Stage Island-Wide Taiwan Relay Championship Order & Official F1 Points Table
+// Clockwise 8-Stage All-Taiwan + Offshore Penghu Relay Championship Order & Official F1 Points Table
 export const RELAY_ORDER = [
   'taipei101',
   'beiyi_coast',
+  'yilan_9bends',
   'taroko_cliff',
   'taitung_coast',
   'kaohsiung_bay',
+  'penghu_bridge',
   'taichung',
 ];
 export const RELAY_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];

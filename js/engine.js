@@ -2,16 +2,16 @@
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=penghu1';
+import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=v8relay';
 import { TaichungCircuit } from './track.js?v=penghu1';
-import { ModelBank, RaceVFX, Racer } from './car.js?v=touge1';
-import { RaceAudio } from './audio.js?v=pro2';
+import { ModelBank, RaceVFX, Racer } from './car.js?v=v8relay';
+import { RaceAudio } from './audio.js?v=v8relay';
 
 const PB_KEY = 'taichung_gp_pb_v1';
-const RELAY_PB_KEY = 'taichung_gp_relay_pb_v1';
-const RELAY_SAVE_KEY = 'taichung_gp_relay_save_v1';
+const RELAY_PB_KEY = 'taichung_gp_relay_pb_v2';
+const RELAY_SAVE_KEY = 'taichung_gp_relay_save_v2';
 const RACING_LINE_KEY = 'taichung_gp_racing_line_v1';
-const VOL_KEY = 'taichung_gp_vol_v1';
+const VOL_KEY = 'taichung_gp_vol_v2';
 const DELTA_KEY = 'taichung_gp_delta_v1';
 const DELTA_BUCKETS = 200;
 
@@ -486,7 +486,7 @@ class TaichungGPGame {
       if (relayBox) relayBox.classList.toggle('show', v === 'relay');
       const startBtn = document.getElementById('btn-start-race');
       if (startBtn) {
-        startBtn.textContent = v === 'relay' ? '啟動台灣 6 站接力賽 🏁' : 'LIGHTS OUT · 立即發車 🏁';
+        startBtn.textContent = v === 'relay' ? `啟動台灣 ${RELAY_ORDER.length} 站接力賽 🏁` : 'LIGHTS OUT · 立即發車 🏁';
       }
       if (v === 'relay') {
         this.selectCircuit(RELAY_ORDER[0]);
@@ -571,6 +571,18 @@ class TaichungGPGame {
       e.currentTarget.blur();
     };
     document.getElementById('btn-res-garage').onclick = (e) => { this.exitToGarage(); e.currentTarget.blur(); };
+    const resSpecBtn = document.getElementById('btn-res-spectate');
+    if (resSpecBtn) resSpecBtn.onclick = (e) => { this._returnToSpectate(); e.currentTarget.blur(); };
+
+    // Post-Race Spectator & Scenic Drone Bar controls
+    const specPrev = document.getElementById('btn-spec-prev');
+    const specNext = document.getElementById('btn-spec-next');
+    const specScenic = document.getElementById('btn-spec-scenic');
+    const specResults = document.getElementById('btn-spec-results');
+    if (specPrev) specPrev.onclick = (e) => { this._cycleSpectateDriver(-1); e.currentTarget.blur(); };
+    if (specNext) specNext.onclick = (e) => { this._cycleSpectateDriver(1); e.currentTarget.blur(); };
+    if (specScenic) specScenic.onclick = (e) => { this._toggleScenicSpectate(); e.currentTarget.blur(); };
+    if (specResults) specResults.onclick = (e) => { this._openResultsModal(); e.currentTarget.blur(); };
 
     // Audio toggles, Volume Sliders & Dynamic Braking Racing Line toggle inside Pause modal
     ['engine', 'sfx', 'bgm', 'radio'].forEach((k) => {
@@ -581,7 +593,7 @@ class TaichungGPGame {
     const volEngineEl = document.getElementById('vol-engine');
     const volMasterVal = document.getElementById('vol-master-val');
     const volEngineVal = document.getElementById('vol-engine-val');
-    let savedVol = { master: 80, engine: 85 };
+    let savedVol = { master: 68, engine: 72 };
     try {
       const raw = JSON.parse(localStorage.getItem(VOL_KEY) || 'null');
       if (raw && typeof raw.master === 'number') savedVol.master = Math.max(0, Math.min(100, Math.round(raw.master)));
@@ -804,8 +816,14 @@ class TaichungGPGame {
       this.racers.forEach((r, slot) => r.placeOnGrid(this.track, slot));
     }
 
-    // Configure Split-Screen HUD visibility & clean non-overlapping left(P1)/right(P2) layout!
+    // Configure Split-Screen HUD visibility & reset post-race spectator bar!
     const isSplit = this.selectedMode === 'split';
+    document.getElementById('hud').classList.remove('spectate-active');
+    const specBar = document.getElementById('spectate-bar');
+    if (specBar) specBar.classList.remove('show');
+    this.spectateMode = 'driver';
+    this.spectateIdx = 0;
+    this._scenicAngle = 0;
     document.getElementById('hud').classList.toggle('split-active', isSplit);
     document.getElementById('split-divider').classList.toggle('show', isSplit);
     document.getElementById('hud-p2').classList.toggle('show', isSplit);
@@ -848,14 +866,14 @@ class TaichungGPGame {
     const towerTitle = document.getElementById('tower-title');
     if (towerTitle) {
       towerTitle.textContent = (this.selectedMode === 'relay' && this.relay)
-        ? `STAGE ${this.relay.stageIdx + 1}/6 · ${ct.towerTitle}`
+        ? `STAGE ${this.relay.stageIdx + 1}/${RELAY_ORDER.length} · ${ct.towerTitle}`
         : ct.towerTitle;
     }
 
     this.showScreen('countdown');
     // Note: Keep initial 3-2-1 completely quiet; engine starts softly only when F1 5 Red Lights appear!
     const welcomeText = (this.selectedMode === 'relay' && this.relay)
-      ? `🏆 環台 6 站接力 第 ${this.relay.stageIdx + 1}/6 站：${ct.name}（${ct.region}）！全力衝刺！`
+      ? `🏆 環台 ${RELAY_ORDER.length} 站接力 第 ${this.relay.stageIdx + 1}/${RELAY_ORDER.length} 站：${ct.name}（${ct.region}）！全力衝刺！`
       : ct.radioWelcome;
     this.showTeamRadio('RACE CONTROL', welcomeText);
   }
@@ -915,7 +933,7 @@ class TaichungGPGame {
     const nextCt = CIRCUITS.find((c) => c.id === RELAY_ORDER[saved.nextStageIdx]) || CIRCUITS[0];
     row.classList.add('show');
     row.innerHTML = `
-      <button id="btn-resume-relay" class="relay-resume-btn">▶ 繼續第 ${saved.nextStageIdx + 1}/6 站 · ${nextCt.region}（${pts} 分）</button>
+      <button id="btn-resume-relay" class="relay-resume-btn">▶ 繼續第 ${saved.nextStageIdx + 1}/${RELAY_ORDER.length} 站 · ${nextCt.region}（${pts} 分）</button>
       <button id="btn-clear-relay" class="relay-clear-btn">重來</button>
     `;
     const rBtn = document.getElementById('btn-resume-relay');
@@ -940,45 +958,49 @@ class TaichungGPGame {
   }
 
   _buildTaiwanProgressSVG(completedCount, isFinal) {
-    // Iconic Minimalist Glowing Taiwan Island Silhouette with 6 Real Geographic Relay City Pins!
+    // Iconic Minimalist Glowing Taiwan + Penghu Archipelago Silhouette with ALL 8 Real Geographic Relay Pins!
     const pins = [
-      { id: 'taipei101',     label: '北', x: 64, y: 20 },
-      { id: 'beiyi_coast',   label: '宜', x: 80, y: 31 },
-      { id: 'taroko_cliff',  label: '花', x: 76, y: 62 },
-      { id: 'taitung_coast', label: '東', x: 66, y: 102 },
-      { id: 'kaohsiung_bay', label: '高', x: 35, y: 112 },
-      { id: 'taichung',      label: '中', x: 40, y: 62 },
+      { id: 'taipei101',     label: '北', x: 66, y: 18 },
+      { id: 'beiyi_coast',   label: '海', x: 82, y: 26 },
+      { id: 'yilan_9bends',  label: '宜', x: 84, y: 40 },
+      { id: 'taroko_cliff',  label: '花', x: 78, y: 66 },
+      { id: 'taitung_coast', label: '東', x: 68, y: 102 },
+      { id: 'kaohsiung_bay', label: '高', x: 38, y: 112 },
+      { id: 'penghu_bridge', label: '澎', x: 16, y: 84 },
+      { id: 'taichung',      label: '中', x: 42, y: 60 },
     ];
-    // Route segments connecting clockwise around Taiwan
+    // Route segments connecting clockwise around Taiwan + sea crossing to Penghu!
     const segs = [];
     for (let i = 0; i < pins.length; i++) {
       const a = pins[i], b = pins[(i + 1) % pins.length];
       if (!isFinal && i >= completedCount) continue;
       const done = isFinal || i < completedCount - 1;
       const col = isFinal ? '#ffd016' : (done ? '#00f5b8' : '#38bdf8');
-      segs.push(`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="${done ? 2.6 : 1.8}" stroke-dasharray="${done ? '' : '3 2'}" opacity="0.92"/>`);
+      segs.push(`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="${done ? 2.4 : 1.7}" stroke-dasharray="${done ? '' : '3 2'}" opacity="0.92"/>`);
     }
     const dots = pins.map((p, idx) => {
       const done = idx < completedCount;
       const next = !isFinal && idx === completedCount;
       const fill = done ? (isFinal ? '#ffd016' : '#00f5b8') : (next ? '#ff3b30' : '#475569');
-      const r = done || next ? 4.2 : 3.0;
+      const r = done || next ? 3.8 : 2.7;
+      const rightSide = p.x > 55;
       return `
-        <circle cx="${p.x}" cy="${p.y}" r="${r + 2.2}" fill="${fill}" opacity="${done || next ? 0.28 : 0}"/>
+        <circle cx="${p.x}" cy="${p.y}" r="${r + 2.0}" fill="${fill}" opacity="${done || next ? 0.28 : 0}"/>
         <circle cx="${p.x}" cy="${p.y}" r="${r}" fill="${fill}" stroke="#060c18" stroke-width="1"/>
-        <text x="${p.x + (p.x > 55 ? 8 : -8)}" y="${p.y + 3}" font-size="7.5" font-weight="900" fill="${done || next ? '#fff' : '#8094b2'}" text-anchor="${p.x > 55 ? 'start' : 'end'}">${p.label}</text>
+        <text x="${p.x + (rightSide ? 7.5 : -7.5)}" y="${p.y + 2.8}" font-size="7.2" font-weight="900" fill="${done || next ? '#fff' : '#8094b2'}" text-anchor="${rightSide ? 'start' : 'end'}">${p.label}</text>
       `;
     }).join('');
 
     return `
       <div class="relay-map-card">
         <svg viewBox="0 0 112 138" width="84" height="106" xmlns="http://www.w3.org/2000/svg">
-          <path d="M62,10 C72,11 84,21 86,33 C87,44 82,57 79,72 C75,88 68,108 58,125 C52,133 45,131 40,122 C31,108 26,90 28,72 C30,52 40,34 50,19 C54,13 58,10 62,10 Z"
+          <path d="M64,10 C74,11 86,21 88,33 C89,44 84,57 81,72 C77,88 70,108 60,125 C54,133 47,131 42,122 C33,108 28,90 30,72 C32,52 42,34 52,19 C56,13 60,10 64,10 Z"
                 fill="rgba(22, 46, 78, 0.85)" stroke="rgba(56, 232, 255, 0.55)" stroke-width="1.6"/>
+          <ellipse cx="16" cy="84" rx="5.5" ry="7.5" fill="rgba(22, 46, 78, 0.85)" stroke="rgba(0, 245, 184, 0.65)" stroke-width="1.2"/>
           ${segs.join('')}
           ${dots}
         </svg>
-        <div class="relay-map-cap">${completedCount} / 6 STAGES</div>
+        <div class="relay-map-cap">${completedCount} / ${RELAY_ORDER.length} STAGES</div>
       </div>
     `;
   }
@@ -992,6 +1014,9 @@ class TaichungGPGame {
     document.getElementById('modal-pause').classList.remove('show');
     document.getElementById('modal-results').classList.remove('show');
     document.getElementById('start-lights').classList.remove('show');
+    document.getElementById('hud').classList.remove('spectate-active');
+    const specBar = document.getElementById('spectate-bar');
+    if (specBar) specBar.classList.remove('show');
     const preEl = document.getElementById('pre-countdown');
     if (preEl) preEl.classList.remove('show');
     const pa = document.getElementById('pit-call-alert');
@@ -1145,14 +1170,85 @@ class TaichungGPGame {
           this._savePB({ bestLap: racer.bestLapTime, car: racer.spec.name, samples: this.curGhostRec.slice() });
         }
       }
-      this._showResults();
+      this._enterFinishSpectate();
     }
   }
 
-  _showResults() {
-    this.screen = 'finished';
-    // Smoothly fade out and stop engine/wind/tire/kerb audio so ZERO lingering drone remains on Results screen!
-    this.audio.fadeOutAndStopEngine(0.35);
+  _enterFinishSpectate() {
+    // Keep all racers alive & track scenery animating after crossing the finish line!
+    this.screen = 'spectate';
+    this.audio.fadeOutAndStopEngine(0.50);
+    if (this.track && this.track.setPitGuidance) this.track.setPitGuidance(false);
+    if (this.fxCtx) this.fxCtx.clearRect(0, 0, this.fxCanvas.width, this.fxCanvas.height);
+
+    // Record & persist official finish standings / relay stage immediately (without blocking the 3D view!)
+    this._populateResultsModal(false);
+
+    // Start spectator camera on an active racing rival if available (or P1 cooldown victory lap in Time Trial)
+    const activeRivalIdx = this.racers.findIndex((r) => !r.isPlayer && !r.finished);
+    this.spectateIdx = activeRivalIdx >= 0 ? activeRivalIdx : 0;
+    this.spectateMode = this.racers.length > 1 ? 'driver' : 'scenic';
+    this._scenicAngle = 0.35;
+
+    document.getElementById('hud').classList.add('spectate-active');
+    const specBar = document.getElementById('spectate-bar');
+    if (specBar) specBar.classList.add('show');
+    this._refreshSpectateUI();
+
+    const sorted = this._getStandings();
+    const p1Pos = sorted.indexOf(this.p1) + 1;
+    const posEl = document.getElementById('spec-finish-pos');
+    if (posEl) posEl.textContent = `🏁 P${p1Pos} / ${sorted.length} · ${fmtTime(this.p1.finishTime || this.raceTime)}`;
+
+    this.showTeamRadio('CHECKERED FLAG', `衝線完賽（P${p1Pos}）！可自由切換觀戰其他車手或高空欣賞風景，隨時點下方「查看成績單」結算！`);
+  }
+
+  _cycleSpectateDriver(dir = 1) {
+    if (!this.racers.length) return;
+    this.spectateMode = 'driver';
+    this.spectateIdx = (this.spectateIdx + dir + this.racers.length) % this.racers.length;
+    this._refreshSpectateUI();
+  }
+
+  _toggleScenicSpectate() {
+    this.spectateMode = this.spectateMode === 'scenic' ? 'driver' : 'scenic';
+    this._refreshSpectateUI();
+  }
+
+  _refreshSpectateUI() {
+    const scBtn = document.getElementById('btn-spec-scenic');
+    if (scBtn) scBtn.classList.toggle('active', this.spectateMode === 'scenic');
+    const lbl = document.getElementById('spec-cam-label');
+    if (!lbl) return;
+    const ct = CIRCUITS.find((c) => c.id === this.selectedCircuitId) || CIRCUITS[0];
+    if (this.spectateMode === 'scenic') {
+      lbl.textContent = `高空風景巡禮：${ct.name}`;
+    } else {
+      const t = this.racers[this.spectateIdx] || this.p1;
+      if (t) {
+        const kmh = Math.max(0, Math.round(t.speed * 3.6));
+        const st = t.finished ? '榮譽巡航' : `衝刺中 ${kmh} KM/H`;
+        lbl.textContent = `正在觀戰：${t.name} (${t.spec.shortCode}) · ${st}`;
+      }
+    }
+  }
+
+  _openResultsModal() {
+    this._populateResultsModal(true);
+    const specBar = document.getElementById('spectate-bar');
+    if (specBar) specBar.classList.remove('show');
+  }
+
+  _returnToSpectate() {
+    document.getElementById('modal-results').classList.remove('show');
+    this.screen = 'spectate';
+    document.getElementById('hud').classList.add('spectate-active');
+    const specBar = document.getElementById('spectate-bar');
+    if (specBar) specBar.classList.add('show');
+    this._refreshSpectateUI();
+  }
+
+  _populateResultsModal(openModal = true) {
     const sorted = this._getStandings();
     const ct = CIRCUITS.find((c) => c.id === this.selectedCircuitId) || CIRCUITS[0];
     const thead = document.getElementById('results-thead');
@@ -1221,6 +1317,7 @@ class TaichungGPGame {
       const p1Overall = overall.find((d) => d.isPlayer) || overall[0];
       const isFinalStage = idx >= RELAY_ORDER.length - 1;
 
+      const totalStages = RELAY_ORDER.length;
       banner.classList.add('show');
       const mapSvg = this._buildTaiwanProgressSVG(idx + 1, isFinalStage);
       banner.innerHTML = `
@@ -1228,7 +1325,7 @@ class TaichungGPGame {
           ${mapSvg}
           <div style="flex:1;min-width:0;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-              <strong style="font-size:13.5px;color:#fff;">${isFinalStage ? '🏆 台灣 6 站環島接力賽 · 全程完賽總結！' : `🏆 第 ${idx + 1} / 6 站完成：${ct.name}（${ct.region}）`}</strong>
+              <strong style="font-size:13.5px;color:#fff;">${isFinalStage ? `🏆 台灣 ${totalStages} 站環島接力賽 · 全程完賽總結！` : `🏆 第 ${idx + 1} / ${totalStages} 站完成：${ct.name}（${ct.region}）`}</strong>
               <span style="font-size:11px;color:#ffd016;font-weight:800;">本輪獲得 +${p1Stage.points} 分</span>
             </div>
             <div class="relay-kpi-grid">
@@ -1242,7 +1339,7 @@ class TaichungGPGame {
 
       if (isFinalStage) {
         this._clearRelaySave();
-        // Save best 6-stage Taiwan Relay championship record!
+        // Save best 8-stage Taiwan Relay championship record!
         try {
           const prev = JSON.parse(localStorage.getItem(RELAY_PB_KEY) || 'null');
           if (!prev || p1Overall.points > prev.points || (p1Overall.points === prev.points && p1Overall.totalTime < prev.totalTime)) {
@@ -1254,10 +1351,10 @@ class TaichungGPGame {
 
         document.getElementById('results-headline').textContent =
           p1OverallRank === 1
-            ? '🏆 台灣 6 站環島接力賽 · 總冠軍！'
-            : `🏁 台灣 6 站環島接力賽完賽 · 總排名 P${p1OverallRank}`;
+            ? `🏆 台灣 ${totalStages} 站環島接力賽 · 總冠軍！`
+            : `🏁 台灣 ${totalStages} 站環島接力賽完賽 · 總排名 P${p1OverallRank}`;
 
-        // 1. Player 6-Stage Breakdown Table
+        // 1. Player 8-Stage Breakdown Table
         brkWrap.style.display = 'block';
         brkTbody.innerHTML = '';
         let sumBest = 0;
@@ -1280,7 +1377,7 @@ class TaichungGPGame {
         const sumRow = document.createElement('tr');
         sumRow.className = 'me';
         sumRow.innerHTML = `
-          <td colspan="3" style="font-weight:900;color:#ffd016;">🏆 6 站總計（平均名次 P${(p1Overall.rankSum / p1Overall.count).toFixed(1)}）</td>
+          <td colspan="3" style="font-weight:900;color:#ffd016;">🏆 ${totalStages} 站總計（平均名次 P${(p1Overall.rankSum / p1Overall.count).toFixed(1)}）</td>
           <td style="font-weight:900;">總 P${p1OverallRank}</td>
           <td style="font-weight:900;">${fmtTime(p1Overall.totalTime)}</td>
           <td>${fmtTime(sumBest / Math.max(1, p1Overall.count))} 均圈</td>
@@ -1288,10 +1385,10 @@ class TaichungGPGame {
         `;
         brkTbody.appendChild(sumRow);
 
-        // 2. Full Field 6-Stage Championship Leaderboard
+        // 2. Full Field 8-Stage Championship Leaderboard
         tblHdr.style.display = 'block';
-        tblHdr.textContent = '🏆 全場車手 6 站累積總成績排行榜';
-        thead.innerHTML = '<tr><th>總名次</th><th>車手</th><th>平均名次</th><th>6 站累積時間</th><th>總積分</th></tr>';
+        tblHdr.textContent = `🏆 全場車手 ${totalStages} 站累積總成績排行榜`;
+        thead.innerHTML = `<tr><th>總名次</th><th>車手</th><th>平均名次</th><th>${totalStages} 站累積時間</th><th>總積分</th></tr>`;
         const medals = ['🥇', '🥈', '🥉'];
         overall.forEach((d, rIdx) => {
           const tr = document.createElement('tr');
@@ -1311,10 +1408,10 @@ class TaichungGPGame {
         nextStageBtn.style.display = 'none';
         restartBtn.textContent = '再挑戰一次環台接力 🏁';
       } else {
-        // Intermediate Stage (Stage 1..5) Handoff
+        // Intermediate Stage (Stage 1..7) Handoff
         const nextCt = CIRCUITS.find((c) => c.id === RELAY_ORDER[idx + 1]) || CIRCUITS[0];
         document.getElementById('results-headline').textContent =
-          `🏁 環台接力 第 ${idx + 1}/6 站完賽 · ${ct.name}`;
+          `🏁 環台接力 第 ${idx + 1}/${totalStages} 站完賽 · ${ct.name}`;
         brkWrap.style.display = 'none';
         tblHdr.style.display = 'block';
         tblHdr.textContent = `📊 本站名次與積分（${ct.name}）`;
@@ -1335,12 +1432,12 @@ class TaichungGPGame {
         if (nextCarSel) nextCarSel.value = this.selectedVehicleId;
         nextCarWrap.classList.add('show');
         nextStageBtn.style.display = 'block';
-        nextStageBtn.textContent = `下一站：第 ${idx + 2}/6 站 · ${nextCt.name} 🏁`;
+        nextStageBtn.textContent = `下一站：第 ${idx + 2}/${totalStages} 站 · ${nextCt.name} 🏁`;
         restartBtn.textContent = '重跑本站';
         this._saveRelayProgress(idx + 1);
       }
 
-      document.getElementById('modal-results').classList.add('show');
+      if (openModal) document.getElementById('modal-results').classList.add('show');
       return;
     }
 
@@ -1371,7 +1468,7 @@ class TaichungGPGame {
     const p1Pos = sorted.indexOf(this.p1) + 1;
     document.getElementById('results-headline').textContent =
       p1Pos === 1 ? `🏆 CHAMPION！稱霸${ct.name}！` : `🏁 完賽名次：P${p1Pos} / ${sorted.length}`;
-    document.getElementById('modal-results').classList.add('show');
+    if (openModal) document.getElementById('modal-results').classList.add('show');
   }
 
   _getStandings() {
@@ -1383,13 +1480,13 @@ class TaichungGPGame {
     });
   }
 
-  _updateCamera(cam, racer, dt, aspect) {
+  _updateCamera(cam, racer, dt, aspect, forceMode = null) {
     if (!racer) return;
     if (Math.abs(cam.aspect - aspect) > 0.005) {
       cam.aspect = aspect;
       cam.updateProjectionMatrix();
     }
-    const mode = CAM_MODES[this.camModeIdx].id;
+    const mode = forceMode || CAM_MODES[this.camModeIdx].id;
     const fwd = new THREE.Vector3(-Math.sin(racer.yaw), 0, -Math.cos(racer.yaw));
     const right = new THREE.Vector3(Math.cos(racer.yaw), 0, -Math.sin(racer.yaw));
     const speedRatio = Math.min(1.15, Math.max(0, racer.speed) / 92);
@@ -1703,7 +1800,7 @@ class TaichungGPGame {
         const mainEl = document.getElementById('pit-call-main');
         const distEl = document.getElementById('pit-call-dist');
         if (tagEl) tagEl.textContent = 'PIT LIMITER';
-        if (mainEl) mainEl.textContent = '自動限速 80 KM/H';
+        if (mainEl) mainEl.textContent = '平順限速 110 KM/H';
         if (distEl) distEl.textContent = '滑入前方綠色 PIT BOX 換胎格';
       } else if (needPit) {
         const pl = this.track.pitLane;
@@ -1825,7 +1922,7 @@ class TaichungGPGame {
     }
     const drsEl = document.getElementById('flag-drs');
     drsEl.className = 'flag-pill';
-    if (this.p1.pitLimiterActive) { drsEl.classList.add('pit-lim'); drsEl.textContent = 'PIT LIM 80'; }
+    if (this.p1.pitLimiterActive) { drsEl.classList.add('pit-lim'); drsEl.textContent = 'PIT LIM 110'; }
     else if (this.p1.drsOpen) { drsEl.classList.add('drs-open'); drsEl.textContent = 'DRS OPEN'; }
     else if (this.p1.drsAvailable) { drsEl.classList.add('drs-avail'); drsEl.textContent = 'DRS READY'; }
     else { drsEl.textContent = 'DRS (Space)'; }
@@ -2267,15 +2364,83 @@ class TaichungGPGame {
       }
       this._updateHUD();
       this._drawSpeedFX();
+    } else if (this.screen === 'spectate') {
+      // Post-Race Live Spectator & Scenic Aerial Tour: ALL cars continue racing/coasting & scenery stays alive!
+      this.raceTime += dt;
+      const diff = DIFFICULTIES[this.selectedDiff] || DIFFICULTIES.strong;
+      let leadProg = -9999;
+      for (const r of this.racers) if (r.totalProgress > leadProg) leadProg = r.totalProgress;
+      for (const r of this.racers) {
+        const aiCfg = r.finished ? { pace: 0.52, rubberBand: 0 } : diff;
+        const aiIn = r.computeAIInput(dt, this.track, aiCfg, leadProg, this.racers, this.selectedLaps);
+        r.stepPhysics(dt, aiIn, this.track, this.raceTime, this.selectedLaps, this.vfx, null, null, this.racers);
+      }
+      this.vfx.update(dt);
+      this.track.update(dt);
+      this._refreshSpectateUI();
+
+      // Keep timing tower & minimap live while watching other racers finish!
+      if (this.selectedMode !== 'split') {
+        const standings = this._getStandings();
+        const rows = document.getElementById('tower-rows');
+        const lProg = standings[0] ? standings[0].totalProgress : 0;
+        if (rows) {
+          rows.innerHTML = standings.slice(0, 10).map((r, i) => {
+            const gap = r.finished ? 'FIN' : (i === 0 ? 'LEADER' : `+${((lProg - r.totalProgress) / 58).toFixed(1)}s`);
+            const carTag = r.spec.shortCode || r.spec.id.toUpperCase();
+            const isWatched = this.spectateMode === 'driver' && r === this.racers[this.spectateIdx];
+            return `
+              <div class="tower-row ${isWatched || r.isPlayer ? 'player' : ''}">
+                <span class="tower-pos">${i + 1}</span>
+                <span class="tower-bar" style="background:${r.livery.badge}"></span>
+                <span class="tower-code">${r.code}</span>
+                <span class="tower-car">${carTag}</span>
+                <span class="tower-gap">${gap}</span>
+              </div>`;
+          }).join('');
+        }
+        this._drawMinimap();
+      }
+      const focusCar = this.racers[this.spectateIdx] || this.p1;
+      if (focusCar) {
+        this.sunLight.position.copy(focusCar.pos).add(this._sunOffset);
+        this.sunLight.target.position.copy(focusCar.pos);
+        this.sunLight.target.updateMatrixWorld();
+      }
     } else if (this.screen === 'countdown' && this.p1) {
       this.sunLight.position.copy(this.p1.pos).add(this._sunOffset);
       this.sunLight.target.position.copy(this.p1.pos);
       this.sunLight.target.updateMatrixWorld();
     }
 
-    // Render Single-Viewport or True Dual-Viewport 2P Split-Screen!
+    // Render Single-Viewport, Post-Race Spectator / Aerial Scenic Drone, or 2P Split-Screen!
     const w = window.innerWidth, h = window.innerHeight;
-    if (this.selectedMode === 'split' && this.p1 && this.p2) {
+    if (this.screen === 'spectate') {
+      this.renderer.setScissorTest(false);
+      this.renderer.setViewport(0, 0, w, h);
+      this.cameraP1.aspect = w / Math.max(1, h);
+      if (this.spectateMode === 'scenic') {
+        // Sweeping Aerial Helicopter Scenic Tour overlooking the entire Taiwan circuit & landmarks!
+        this._scenicAngle += dt * 0.14;
+        const b = this.track.minimapBounds || { minX: -450, maxX: 450, minZ: -340, maxZ: 340 };
+        const cx = (b.minX + b.maxX) * 0.5;
+        const cz = (b.minZ + b.maxZ) * 0.5;
+        const rx = Math.max(220, (b.maxX - b.minX) * 0.42);
+        const rz = Math.max(180, (b.maxZ - b.minZ) * 0.42);
+        const alt = (this.track.hasElevation ? 128 : 88) + Math.sin(this._scenicAngle * 1.4) * 24;
+        const camX = cx + Math.cos(this._scenicAngle) * rx;
+        const camZ = cz + Math.sin(this._scenicAngle) * rz;
+        this.cameraP1.fov += (54 - this.cameraP1.fov) * Math.min(1, dt * 4);
+        this.cameraP1.up.set(0, 1, 0);
+        this.cameraP1.position.lerp(new THREE.Vector3(camX, alt, camZ), Math.min(1, dt * 2.5));
+        this.cameraP1.lookAt(cx + Math.cos(this._scenicAngle + 0.6) * rx * 0.25, this.track.hasElevation ? 24 : 8, cz + Math.sin(this._scenicAngle + 0.6) * rz * 0.25);
+        this.cameraP1.updateProjectionMatrix();
+      } else {
+        const targetCar = this.racers[this.spectateIdx] || this.p1;
+        this._updateCamera(this.cameraP1, targetCar, dt, w / Math.max(1, h), 'chase');
+      }
+      this.renderer.render(this.scene, this.cameraP1);
+    } else if (this.selectedMode === 'split' && this.p1 && this.p2) {
       const halfW = Math.floor(w / 2);
       this.renderer.setScissorTest(true);
 

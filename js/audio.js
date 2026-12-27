@@ -6,135 +6,135 @@
 
 const ENGINE_PROFILES = {
   v10_scream: {
-    // 3.0L Naturally Aspirated Ferrari F1-2000 / F2004 V10 (5 firing pulses/rev, screaming 18,500+ RPM!)
+    // 3.0L Naturally Aspirated Ferrari F1-2000 / F2004 V10 (warm broadcast helmet-cam harmonics, zero shrill!)
     pulsesPerRev: 5.0,
-    idleRpm: 4600,
-    maxRpm: 18800,
+    idleRpm: 4200,
+    maxRpm: 16200,
     bankDetune: 1.0045,
-    subRatio: 0.40,       // Crankshaft order (2 pulses/rev)
-    harmonics: [0, 1.0, 0.78, 0.62, 0.44, 0.34, 0.24, 0.16, 0.11, 0.08, 0.05],
-    drive: 4.8,
+    subRatio: 0.40,
+    harmonics: [0, 1.0, 0.72, 0.48, 0.30, 0.19, 0.12, 0.07, 0.04],
+    drive: 3.1,
     formants: [
-      { freq: 340,  q: 1.4, gain: 4.5 },  // Cockpit chassis chest punch
-      { freq: 1180, q: 1.9, gain: 7.2 },  // Carbon airbox intake scream
-      { freq: 2750, q: 2.3, gain: 8.5 },  // Piercing titanium V10 exhaust howl!
+      { freq: 290,  q: 1.2, gain: 5.5 },  // Warm chassis chest punch
+      { freq: 920,  q: 1.4, gain: 4.0 },  // Carbon airbox mid-growl
+      { freq: 1850, q: 1.3, gain: 3.2 },  // Smooth musical V10 upper tone (non-piercing!)
     ],
     turboLevel: 0.0,
-    gearWhine: 0.075,
-    crackleProb: 0.42,
+    gearWhine: 0.028,
+    crackleProb: 0.38,
     isEV: false,
   },
   v6_hybrid: {
-    // Modern 1.6L V6 Turbo-Hybrid F1 (3 pulses/rev, 13,500 RPM + crisp turbo whistle & MGU-K)
+    // Modern 1.6L V6 Turbo-Hybrid F1 (deep punchy mid-low growl + gentle turbine hum)
     pulsesPerRev: 3.0,
-    idleRpm: 3800,
-    maxRpm: 13600,
+    idleRpm: 3500,
+    maxRpm: 12600,
     bankDetune: 1.006,
     subRatio: 0.50,
-    harmonics: [0, 1.0, 0.82, 0.54, 0.38, 0.26, 0.18, 0.12, 0.08],
-    drive: 3.9,
+    harmonics: [0, 1.0, 0.78, 0.46, 0.28, 0.17, 0.10, 0.05],
+    drive: 2.8,
     formants: [
-      { freq: 230,  q: 1.3, gain: 6.0 },
-      { freq: 820,  q: 1.6, gain: 5.5 },
-      { freq: 1950, q: 2.0, gain: 5.2 },
+      { freq: 215,  q: 1.2, gain: 6.2 },
+      { freq: 720,  q: 1.3, gain: 3.8 },
+      { freq: 1520, q: 1.3, gain: 2.6 },
     ],
-    turboLevel: 0.095,
-    gearWhine: 0.068,
-    crackleProb: 0.35,
+    turboLevel: 0.032,
+    gearWhine: 0.026,
+    crackleProb: 0.32,
     isEV: false,
   },
   ferrari_v12: {
-    // 5.5L Ferrari 550 Maranello GTS V12 (6 pulses/rev, musical silky Le Mans GT1 howl!)
+    // 5.5L Ferrari 550 Maranello GTS V12 (silky rich Le Mans GT1 symphony!)
     pulsesPerRev: 6.0,
-    idleRpm: 1600,
-    maxRpm: 8800,
+    idleRpm: 1500,
+    maxRpm: 8400,
     bankDetune: 1.0035,
     subRatio: 0.333,
-    harmonics: [0, 1.0, 0.88, 0.68, 0.42, 0.30, 0.20, 0.14, 0.09, 0.06],
-    drive: 4.2,
+    harmonics: [0, 1.0, 0.82, 0.54, 0.30, 0.18, 0.11, 0.06],
+    drive: 3.0,
     formants: [
-      { freq: 280,  q: 1.3, gain: 5.2 },
-      { freq: 980,  q: 1.8, gain: 6.5 },
-      { freq: 2350, q: 2.1, gain: 7.4 },
+      { freq: 250,  q: 1.2, gain: 5.8 },
+      { freq: 840,  q: 1.4, gain: 4.2 },
+      { freq: 1750, q: 1.3, gain: 3.4 },
     ],
     turboLevel: 0.0,
-    gearWhine: 0.085, // Loud GT1 straight-cut sequential transmission whine!
-    crackleProb: 0.48,
+    gearWhine: 0.034,
+    crackleProb: 0.42,
     isEV: false,
   },
   cosworth_v8: {
-    // 1970s 3.0L Naturally Aspirated Cosworth DFV V8 (Lotus 79 / Tyrrell P34 raw metallic bark!)
+    // 1970s 3.0L Naturally Aspirated Cosworth DFV V8 (Lotus 79 / Tyrrell P34 warm vintage bark!)
     pulsesPerRev: 4.0,
-    idleRpm: 2800,
-    maxRpm: 11200,
+    idleRpm: 2500,
+    maxRpm: 10500,
     bankDetune: 1.0085,
     subRatio: 0.50,
-    harmonics: [0, 1.0, 0.72, 0.66, 0.48, 0.36, 0.25, 0.17, 0.12],
-    drive: 5.2,
+    harmonics: [0, 1.0, 0.70, 0.56, 0.36, 0.22, 0.13, 0.07],
+    drive: 3.5,
     formants: [
-      { freq: 260,  q: 1.4, gain: 6.5 },
-      { freq: 920,  q: 2.0, gain: 6.8 },
-      { freq: 2150, q: 2.2, gain: 6.5 },
+      { freq: 235,  q: 1.2, gain: 6.4 },
+      { freq: 780,  q: 1.5, gain: 4.4 },
+      { freq: 1620, q: 1.4, gain: 3.0 },
     ],
     turboLevel: 0.0,
-    gearWhine: 0.062,
-    crackleProb: 0.52,
+    gearWhine: 0.024,
+    crackleProb: 0.46,
     isEV: false,
   },
   v8_tt: {
-    // 4.0L Flat-Plane Twin-Turbo V8 (McLaren 720S Spider — deep punch + spool whistle!)
+    // 4.0L Flat-Plane Twin-Turbo V8 (McLaren 720S Spider — deep smooth rumble!)
     pulsesPerRev: 4.0,
-    idleRpm: 1350,
-    maxRpm: 8900,
+    idleRpm: 1300,
+    maxRpm: 8600,
     bankDetune: 1.007,
     subRatio: 0.50,
-    harmonics: [0, 1.0, 0.80, 0.52, 0.36, 0.22, 0.15, 0.09],
-    drive: 4.0,
+    harmonics: [0, 1.0, 0.76, 0.44, 0.26, 0.15, 0.08],
+    drive: 2.9,
     formants: [
-      { freq: 195,  q: 1.2, gain: 6.8 },
-      { freq: 720,  q: 1.5, gain: 5.2 },
-      { freq: 1750, q: 1.8, gain: 4.4 },
+      { freq: 185,  q: 1.1, gain: 6.8 },
+      { freq: 640,  q: 1.3, gain: 3.8 },
+      { freq: 1420, q: 1.3, gain: 2.2 },
     ],
-    turboLevel: 0.085,
-    gearWhine: 0.042,
-    crackleProb: 0.45,
+    turboLevel: 0.028,
+    gearWhine: 0.018,
+    crackleProb: 0.40,
     isEV: false,
   },
   ev_hyper: {
-    // Quad-Motor Pure Electric Hypercar (FFZERO1 — Formula-E inverter harmonic sweep!)
-    pulsesPerRev: 4.0,
-    idleRpm: 900,
-    maxRpm: 16500,
+    // Quad-Motor Pure Electric Hypercar (FFZERO1 — silky low-fatigue Formula-E electric hum!)
+    pulsesPerRev: 3.0,
+    idleRpm: 800,
+    maxRpm: 12000,
     bankDetune: 1.002,
     subRatio: 0.50,
-    harmonics: [0, 1.0, 0.38, 0.24, 0.12, 0.06],
-    drive: 1.4,
+    harmonics: [0, 1.0, 0.32, 0.16, 0.07],
+    drive: 1.2,
     formants: [
-      { freq: 420,  q: 1.5, gain: 3.0 },
-      { freq: 1450, q: 2.2, gain: 5.0 },
-      { freq: 3100, q: 2.5, gain: 4.2 },
+      { freq: 340,  q: 1.3, gain: 3.2 },
+      { freq: 980,  q: 1.5, gain: 2.8 },
+      { freq: 1850, q: 1.5, gain: 1.6 },
     ],
-    turboLevel: 0.12,
-    gearWhine: 0.095,
+    turboLevel: 0.036,
+    gearWhine: 0.036,
     crackleProb: 0.0,
     isEV: true,
   },
   cyber_turbine: {
-    // Future 2035 Electric-Turbine Aero Prototype (NEON-X 2035)
-    pulsesPerRev: 4.5,
-    idleRpm: 1200,
-    maxRpm: 17500,
+    // Future 2035 Electric-Turbine Aero Prototype (NEON-X 2035 — smooth futuristic turbine!)
+    pulsesPerRev: 3.2,
+    idleRpm: 1000,
+    maxRpm: 12800,
     bankDetune: 1.003,
     subRatio: 0.50,
-    harmonics: [0, 1.0, 0.45, 0.30, 0.16, 0.09],
-    drive: 1.8,
+    harmonics: [0, 1.0, 0.38, 0.20, 0.09],
+    drive: 1.4,
     formants: [
-      { freq: 480,  q: 1.6, gain: 3.5 },
-      { freq: 1650, q: 2.4, gain: 5.5 },
-      { freq: 3400, q: 2.6, gain: 4.8 },
+      { freq: 380,  q: 1.3, gain: 3.6 },
+      { freq: 1100, q: 1.6, gain: 3.0 },
+      { freq: 1950, q: 1.5, gain: 2.0 },
     ],
-    turboLevel: 0.14,
-    gearWhine: 0.10,
+    turboLevel: 0.042,
+    gearWhine: 0.040,
     crackleProb: 0.0,
     isEV: true,
   },
@@ -145,10 +145,10 @@ export class RaceAudio {
     this.ctx = null;
     this.master = null;
     this.compressor = null;
-    // Default bgm OFF so raw onboard F1 engine acoustics shine like a real F1 sim (toggleable in Pause!)
+    // Default bgm OFF so raw onboard F1 engine acoustics shine cleanly (toggleable in Pause!)
     this.flags = { engine: true, sfx: true, bgm: false, radio: true };
-    this.masterVol = 0.80; // 0..1 user master volume slider (default 80% -> 0.576 gain)
-    this.engineVol = 0.85; // 0..1 user engine volume slider (default 85% -> 1.0x tuned level)
+    this.masterVol = 0.68; // Comfortable warm default (adjustable 0-100% in Pause!)
+    this.engineVol = 0.72; // Comfortable non-fatiguing engine balance (adjustable 0-100% in Pause!)
     this.running = false;
     this.profile = 'v10_scream';
     this.cfg = ENGINE_PROFILES.v10_scream;
@@ -180,7 +180,7 @@ export class RaceAudio {
     this.compressor.release.value = 0.09;
 
     this.master = this.ctx.createGain();
-    this.master.gain.value = Math.max(0.0001, this.masterVol * 0.72);
+    this.master.gain.value = Math.max(0.0001, this.masterVol * 0.60);
     this.master.connect(this.compressor);
     this.compressor.connect(this.ctx.destination);
 
@@ -221,12 +221,12 @@ export class RaceAudio {
     if (kind === 'master') {
       this.masterVol = v;
       if (this.master && this.ctx) {
-        this.master.gain.setTargetAtTime(Math.max(0.0001, v * 0.72), this.ctx.currentTime, 0.03);
+        this.master.gain.setTargetAtTime(Math.max(0.0001, v * 0.60), this.ctx.currentTime, 0.03);
       }
     } else if (kind === 'engine') {
       this.engineVol = v;
       if (this.nodes && this.nodes.outGain && this.ctx && this.flags.engine && this.running) {
-        this.nodes.outGain.gain.setTargetAtTime(Math.max(0.0001, 0.28 * (v / 0.85)), this.ctx.currentTime, 0.04);
+        this.nodes.outGain.gain.setTargetAtTime(Math.max(0.0001, 0.17 * (v / 0.72)), this.ctx.currentTime, 0.04);
       }
     }
   }
@@ -272,8 +272,20 @@ export class RaceAudio {
 
     const toneLP = ctx.createBiquadFilter();
     toneLP.type = 'lowpass';
-    toneLP.frequency.value = 2200;
-    toneLP.Q.value = 1.6;
+    toneLP.frequency.value = 1750;
+    toneLP.Q.value = 0.72;
+
+    // Warm Broadcast De-Harshing Filter: gently dips ear-fatiguing 3.1 kHz harshness & rolls off shrill fizz!
+    const deHarsh = ctx.createBiquadFilter();
+    deHarsh.type = 'peaking';
+    deHarsh.frequency.value = 3100;
+    deHarsh.Q.value = 1.05;
+    deHarsh.gain.value = -5.5;
+
+    const warmLP = ctx.createBiquadFilter();
+    warmLP.type = 'lowpass';
+    warmLP.frequency.value = 2750;
+    warmLP.Q.value = 0.65;
 
     // Slight stereo/body highpass removes muddy DC sub-rumble below 48 Hz
     const hpCut = ctx.createBiquadFilter();
@@ -285,20 +297,22 @@ export class RaceAudio {
     f1.connect(f2);
     f2.connect(f3);
     f3.connect(toneLP);
-    toneLP.connect(hpCut);
+    toneLP.connect(deHarsh);
+    deHarsh.connect(warmLP);
+    warmLP.connect(hpCut);
     hpCut.connect(outGain);
 
-    // Custom Cylinder Firing PeriodicWave Oscillators (Bank L, Bank R, Crank Sub-Order, Upper Header Harmonic)
+    // Custom Cylinder Firing PeriodicWave Oscillators (Bank L, Bank R, Crank Sub-Order, Warm Upper Harmonic)
     const wave = this._makeEngineWave(ctx, cfg.harmonics);
     const oscA = ctx.createOscillator(); oscA.setPeriodicWave(wave);
     const oscB = ctx.createOscillator(); oscB.setPeriodicWave(wave);
     const oscSub = ctx.createOscillator(); oscSub.type = cfg.isEV ? 'sine' : 'triangle';
-    const oscTop = ctx.createOscillator(); oscTop.type = 'sawtooth';
+    const oscTop = ctx.createOscillator(); oscTop.type = 'triangle';
 
-    const gA = ctx.createGain(); gA.gain.value = 0.44;
-    const gB = ctx.createGain(); gB.gain.value = 0.40;
-    const gSub = ctx.createGain(); gSub.gain.value = cfg.isEV ? 0.16 : 0.34;
-    const gTop = ctx.createGain(); gTop.gain.value = cfg.isEV ? 0.08 : 0.16;
+    const gA = ctx.createGain(); gA.gain.value = 0.42;
+    const gB = ctx.createGain(); gB.gain.value = 0.38;
+    const gSub = ctx.createGain(); gSub.gain.value = cfg.isEV ? 0.22 : 0.40;
+    const gTop = ctx.createGain(); gTop.gain.value = cfg.isEV ? 0.04 : 0.09;
 
     // Micro-Combustion Cycle Jitter (low-passed noise lightly FM-modulating Bank B & Sub -> organic vibration!)
     const jitSrc = ctx.createBufferSource();
@@ -333,7 +347,7 @@ export class RaceAudio {
     gearOsc.type = 'triangle';
     gearOsc.frequency.value = 420;
     const gearBP = ctx.createBiquadFilter();
-    gearBP.type = 'bandpass'; gearBP.frequency.value = 1200; gearBP.Q.value = 5.0;
+    gearBP.type = 'bandpass'; gearBP.frequency.value = 950; gearBP.Q.value = 2.4;
     const gearGain = ctx.createGain();
     gearGain.gain.value = 0.0001;
     gearOsc.connect(gearBP); gearBP.connect(gearGain); gearGain.connect(outGain);
@@ -415,7 +429,7 @@ export class RaceAudio {
     this._blipBoost = 0;
     this._shiftCutUntil = 0;
     if (this.flags.engine) {
-      const initG = Math.max(0.0001, (softStart ? 0.09 : 0.28) * (this.engineVol / 0.85));
+      const initG = Math.max(0.0001, (softStart ? 0.055 : 0.16) * (this.engineVol / 0.72));
       outGain.gain.setTargetAtTime(initG, ctx.currentTime, softStart ? 0.28 : 0.10);
     }
     if (this.flags.bgm) this.startBGM();
@@ -440,61 +454,60 @@ export class RaceAudio {
     const inCut = now < this._shiftCutUntil;
     const load = inCut ? 0.14 : (0.38 + throttle * 0.62);
 
-    // Subtle rev-limiter flutter at redline OR authentic F1 Pit-Lane 80 km/h limiter cadence!
-    const redlineChop = (!cfg.isEV && r > 1.015 && Math.sin(now * 165) > 0.35) ? 0.42 : 1.0;
-    const pitChop = (!cfg.isEV && pitLimiter && throttle > 0.15 && Math.sin(now * 66) > 0.25) ? 0.62 : 1.0;
-    const limiterChop = redlineChop * pitChop;
+    // Subtle rev-limiter flutter only right at redline (smooth steady hum on Pit Limiter — zero harsh chop!)
+    const limiterChop = (!cfg.isEV && r > 1.018 && Math.sin(now * 145) > 0.40) ? 0.55 : 1.0;
 
-    // Master Engine Output Gain (refined quiet purr at standstill idle, alive & fierce under throttle!)
-    const standstillIdle = (speedRatio < 0.02 && throttle < 0.06) ? 0.56 : 1.0;
-    const engScale = this.engineVol / 0.85;
+    // Master Engine Output Gain (warm, comfortable loudness — never shrill or blaring!)
+    const standstillIdle = (speedRatio < 0.02 && throttle < 0.06) ? 0.52 : 1.0;
+    const pitCalm = pitLimiter ? 0.80 : 1.0;
+    const engScale = this.engineVol / 0.72;
     const targetGain = this.flags.engine
-      ? Math.max(0.0001, (0.19 + 0.17 * load + (ersActive ? 0.04 : 0)) * limiterChop * standstillIdle * Math.max(0.15, gainScale) * engScale)
+      ? Math.max(0.0001, (0.105 + 0.105 * load + (ersActive ? 0.02 : 0)) * limiterChop * standstillIdle * pitCalm * Math.max(0.15, gainScale) * engScale)
       : 0.0001;
-    n.outGain.gain.setTargetAtTime(targetGain, now, inCut ? 0.008 : 0.025);
+    n.outGain.gain.setTargetAtTime(targetGain, now, inCut ? 0.008 : 0.028);
 
-    // Drive waveshaper harder under full throttle -> clean bark on coast, ferocious saturated howl on full gas!
-    n.preMix.gain.setTargetAtTime(0.55 + throttle * 0.62, now, 0.025);
+    // Smooth exhaust saturation under full throttle (warm rounded warmth, never brittle clipping!)
+    n.preMix.gain.setTargetAtTime(0.48 + throttle * 0.44, now, 0.028);
 
     // Update exact multi-order engine frequencies (razor-fast 14ms response for instant downshift blips!)
     const tau = 0.014;
     n.oscA.frequency.setTargetAtTime(fFire, now, tau);
     n.oscB.frequency.setTargetAtTime(fFire * cfg.bankDetune, now, tau);
     n.oscSub.frequency.setTargetAtTime(fFire * cfg.subRatio, now, tau);
-    n.oscTop.frequency.setTargetAtTime(fFire * 2.003, now, tau);
+    n.oscTop.frequency.setTargetAtTime(fFire * 1.998, now, tau);
 
-    // Scale upper exhaust rasp harmonic strongly as RPM climbs past 65% into the screaming powerband!
-    const screamZone = Math.pow(Math.max(0, r - 0.35) / 0.65, 1.4);
-    n.gTop.gain.setTargetAtTime((cfg.isEV ? 0.06 : 0.08 + screamZone * 0.24) * (0.55 + throttle * 0.45), now, 0.025);
-    n.jitGain.gain.setTargetAtTime(cfg.isEV ? 1.5 : (10 + r * 24 + throttle * 10), now, 0.04);
+    // Gentle warm upper harmonic swell (never piercing!)
+    const screamZone = Math.pow(Math.max(0, r - 0.40) / 0.60, 1.5);
+    n.gTop.gain.setTargetAtTime((cfg.isEV ? 0.035 : 0.05 + screamZone * 0.09) * (0.55 + throttle * 0.45), now, 0.028);
+    n.jitGain.gain.setTargetAtTime(cfg.isEV ? 1.2 : (8 + r * 16 + throttle * 8), now, 0.04);
 
-    // Dynamic Low-Pass Exhaust Filter opens wide with RPM & throttle (gives real load contrast!)
-    const cutoff = Math.min(9200, (cfg.isEV ? 1400 : 1050) + fFire * (2.6 + throttle * 2.4) + screamZone * 1900);
-    n.toneLP.frequency.setTargetAtTime(cutoff, now, 0.022);
+    // Warm Dynamic Low-Pass Exhaust Filter capped at 3.5 kHz for silky fatigue-free listening!
+    const cutoff = Math.min(3500, (cfg.isEV ? 1150 : 880) + fFire * (1.75 + throttle * 1.35) + screamZone * 850);
+    n.toneLP.frequency.setTargetAtTime(cutoff, now, 0.025);
 
-    // Carbon Airbox Induction Throat Roar (right behind helmet on throttle!)
+    // Carbon Airbox Induction Throat Roar (warm chest-mid resonance)
     const intakeLvl = (!cfg.isEV && this.flags.engine && !inCut)
-      ? Math.max(0.0001, (0.02 + throttle * 0.11) * (0.4 + r * 0.85))
+      ? Math.max(0.0001, (0.012 + throttle * 0.055) * (0.4 + r * 0.7))
       : 0.0001;
     n.intakeGain.gain.setTargetAtTime(intakeLvl, now, 0.03);
-    n.intakeBP.frequency.setTargetAtTime(480 + fFire * 1.15, now, 0.03);
+    n.intakeBP.frequency.setTargetAtTime(Math.min(1450, 420 + fFire * 0.82), now, 0.03);
 
-    // Straight-Cut Sequential Gearbox Whine (proportional strictly to road/wheel speed!)
+    // Subtle Straight-Cut Sequential Gearbox Whine (warm mid-band, capped <= 1.65 kHz!)
     const spd = Math.max(0, Math.min(1.2, speedRatio));
     if (spd > 0.04 && this.flags.engine) {
-      const gFreq = 380 + spd * 2450;
-      const gVol = cfg.gearWhine * Math.min(1.0, spd * 1.6) * (throttle < 0.2 ? 1.25 : 0.85);
-      n.gearOsc.frequency.setTargetAtTime(gFreq, now, 0.025);
-      n.gearBP.frequency.setTargetAtTime(gFreq, now, 0.025);
+      const gFreq = Math.min(1650, 340 + spd * 1180);
+      const gVol = cfg.gearWhine * Math.min(1.0, spd * 1.5) * (throttle < 0.2 ? 1.15 : 0.80);
+      n.gearOsc.frequency.setTargetAtTime(gFreq, now, 0.028);
+      n.gearBP.frequency.setTargetAtTime(gFreq, now, 0.028);
       n.gearGain.gain.setTargetAtTime(Math.max(0.0001, gVol), now, 0.04);
     } else {
       n.gearGain.gain.setTargetAtTime(0.0001, now, 0.04);
     }
 
-    // Turbo / MGU-K Spool Whistle (0 on NA V10 / V12 / Cosworth V8!)
+    // Gentle Turbo / MGU-K Spool Hum (kept below 2.8 kHz so never piercing!)
     if (cfg.turboLevel > 0 && this.flags.engine) {
-      const tFreq = 1850 + r * 3600 + (ersActive ? 650 : 0) + spd * 800;
-      const tVol = cfg.turboLevel * (0.25 + throttle * 0.75 + (ersActive ? 0.55 : 0)) * Math.min(1, r * 1.3);
+      const tFreq = Math.min(2800, 1250 + r * 1250 + (ersActive ? 280 : 0) + spd * 260);
+      const tVol = cfg.turboLevel * (0.25 + throttle * 0.75 + (ersActive ? 0.35 : 0)) * Math.min(1, r * 1.2);
       n.turboOsc.frequency.setTargetAtTime(tFreq, now, 0.04);
       n.turboGain.gain.setTargetAtTime(Math.max(0.0001, tVol), now, 0.05);
     } else {
@@ -516,12 +529,12 @@ export class RaceAudio {
     }
     this._lastThrottle = throttle;
 
-    // Onboard Helmet-Cam Wind Rush (rises smoothly past 140 km/h with DRS & slipstream)
+    // Onboard Helmet-Cam Wind Rush (gentle aerodynamic whisper, never harsh)
     const wGain = this.flags.sfx
-      ? Math.max(0.0001, Math.pow(Math.max(0, spd - 0.26), 1.65) * (0.22 + (drsActive ? 0.06 : 0) + slipstream * 0.09))
+      ? Math.max(0.0001, Math.pow(Math.max(0, spd - 0.28), 1.65) * (0.14 + (drsActive ? 0.04 : 0) + slipstream * 0.06))
       : 0.0001;
     n.windGain.gain.setTargetAtTime(wGain, now, 0.05);
-    n.windFilt.frequency.setTargetAtTime(290 + spd * 1500 + (drsActive ? 300 : 0), now, 0.05);
+    n.windFilt.frequency.setTargetAtTime(260 + spd * 1050 + (drsActive ? 200 : 0), now, 0.05);
 
     // Tire Load Friction Scrub
     const tl = Math.max(0, Math.min(1, tireLoad));
@@ -554,7 +567,7 @@ export class RaceAudio {
     bp.Q.value = 1.6;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(0.30 * amp, now + 0.004);
+    g.gain.linearRampToValueAtTime(0.18 * amp, now + 0.005);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.048 + Math.random() * 0.028);
     src.connect(bp); bp.connect(g); g.connect(this.master);
     src.start(now, Math.random() * 1.4, 0.09);
@@ -647,7 +660,7 @@ export class RaceAudio {
       }
       this.stopBGM();
     } else if (this.running) {
-      if (this.flags.engine && n.outGain) n.outGain.gain.setTargetAtTime(Math.max(0.0001, 0.24 * (this.engineVol / 0.85)), now, 0.05);
+      if (this.flags.engine && n.outGain) n.outGain.gain.setTargetAtTime(Math.max(0.0001, 0.16 * (this.engineVol / 0.72)), now, 0.05);
       if (this.flags.bgm) this.startBGM();
     }
   }
