@@ -2,8 +2,8 @@
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=touge1';
-import { TaichungCircuit } from './track.js?v=touge2';
+import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=penghu1';
+import { TaichungCircuit } from './track.js?v=penghu1';
 import { ModelBank, RaceVFX, Racer } from './car.js?v=touge1';
 import { RaceAudio } from './audio.js?v=pro2';
 
@@ -1765,8 +1765,12 @@ class TaichungGPGame {
           document.getElementById('corner-text').textContent = `${c.name} · ${c.action} (${c.distM}m)`;
         } else {
           const drsZ = this.track.isInDRS(this.p1.prevU);
+          const elevVal = this.selectedCircuitId === 'penghu_bridge'
+            ? Math.max(0, Math.round(this.p1.pos.y))
+            : Math.max(0, Math.round(this.p1.pos.y * 10));
+          const elevPrefix = this.selectedCircuitId === 'penghu_bridge' ? '海面高' : '海拔';
           const elevTag = this.track.hasElevation
-            ? ` · 海拔 ${Math.round(this.p1.pos.y * 10)}m${this.p1.roadPitch > 0.015 ? ' ↗' : (this.p1.roadPitch < -0.015 ? ' ↘' : '')}`
+            ? ` · ${elevPrefix} ${elevVal}m${this.p1.roadPitch > 0.015 ? ' ↗' : (this.p1.roadPitch < -0.015 ? ' ↘' : '')}`
             : '';
           document.getElementById('corner-arrow').textContent = drsZ ? 'DRS' : '▲';
           document.getElementById('corner-text').textContent = drsZ

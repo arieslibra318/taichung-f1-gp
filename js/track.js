@@ -1,7 +1,7 @@
 // TAICHUNG GP — High-Fidelity Real Taichung 7th Redevelopment Zone Circuit
 // Real Compass: North = -Z (臺灣大道三段), South = +Z (市政路), West = -X (朝富路/秋紅谷), East = +X (文心路/中捷綠線)
 import * as THREE from '../vendor/three.module.js';
-import { EXTRA_CIRCUITS } from './circuits_taiwan.js?v=touge1';
+import { EXTRA_CIRCUITS } from './circuits_taiwan.js?v=penghu1';
 
 export class TaichungCircuit {
   constructor(scene, gltfLoader, circuitId = 'taichung') {
@@ -623,12 +623,13 @@ export class TaichungCircuit {
 
   _buildGroundAndBoulevards() {
     const isUrban = this.circuitId === 'taichung' || this.circuitId === 'taipei101';
-    const gCol = isUrban ? 0x161d2b : (this.circuitId === 'taitung_coast' ? 0x2a3b1e : 0x1b2e21);
-    const gGeo = new THREE.PlaneGeometry(2600, 2600);
-    const gMat = new THREE.MeshStandardMaterial({ color: gCol, roughness: 0.88, metalness: 0.06 });
+    const isSeaBridge = this.circuitId === 'penghu_bridge';
+    const gCol = isSeaBridge ? 0x0b5880 : (isUrban ? 0x161d2b : (this.circuitId === 'taitung_coast' ? 0x2a3b1e : 0x1b2e21));
+    const gGeo = new THREE.PlaneGeometry(3200, 3200);
+    const gMat = new THREE.MeshStandardMaterial({ color: gCol, roughness: isSeaBridge ? 0.22 : 0.88, metalness: isSeaBridge ? 0.55 : 0.06 });
     const ground = new THREE.Mesh(gGeo, gMat);
     ground.rotation.x = -Math.PI / 2;
-    ground.position.set(0, isUrban ? -0.08 : -0.25, -20);
+    ground.position.set(0, isSeaBridge ? -0.45 : (isUrban ? -0.08 : -0.25), -20);
     this.group.add(ground);
 
     if (isUrban) {
@@ -685,59 +686,111 @@ export class TaichungCircuit {
     roadMesh.receiveShadow = true;
     this.group.add(roadMesh);
 
-    // Solid Mountain Highway Retaining Embankment Skirt + Concrete Viaduct Piers for Elevated Touge Circuits!
+    // Solid Mountain Embankment Skirt (Touge) OR Sleek White Concrete Sea-Bridge Deck & Ocean Piers (Penghu)!
     if (this.hasElevation) {
-      const skPos = [], skIdx = [];
-      const bankHw = hw + 2.8;
-      const baseExpand = 7.5;
-      for (const sgn of [-1, 1]) {
-        const baseOff = skPos.length / 3;
-        for (let i = 0; i <= N; i++) {
-          const smp = this.samples[i % N];
-          const topP = smp.pos.clone().addScaledVector(smp.right, sgn * bankHw);
-          const botP = smp.pos.clone().addScaledVector(smp.right, sgn * (bankHw + baseExpand + smp.pos.y * 0.22));
-          skPos.push(topP.x, smp.pos.y - 0.08, topP.z);
-          skPos.push(botP.x, -1.5, botP.z);
-        }
-        for (let i = 0; i < N; i++) {
-          const a = baseOff + i * 2, b = a + 1, c = a + 2, d = a + 3;
-          if (sgn === 1) skIdx.push(a, b, c, b, d, c);
-          else skIdx.push(a, c, b, b, c, d);
-        }
-      }
-      const skGeo = new THREE.BufferGeometry();
-      skGeo.setAttribute('position', new THREE.Float32BufferAttribute(skPos, 3));
-      skGeo.setIndex(skIdx);
-      skGeo.computeVertexNormals();
-      const skMat = new THREE.MeshStandardMaterial({
-        color: 0x26382b, emissive: 0x0b1710, emissiveIntensity: 0.22,
-        roughness: 0.90, metalness: 0.05, side: THREE.DoubleSide,
-      });
-      this.group.add(new THREE.Mesh(skGeo, skMat));
-
-      // Concrete Viaduct Bridge Support Columns & Deck Underside Beams on Steep Mountain Terraces (y > 4m)
-      const pierMat = new THREE.MeshStandardMaterial({ color: 0x5c6878, roughness: 0.72, metalness: 0.14 });
-      const pierGeo = new THREE.CylinderGeometry(1.35, 1.65, 1, 10);
-      const pierMats = [];
-      const pd = new THREE.Object3D();
-      for (let i = 0; i < N; i += 10) {
-        const smp = this.samples[i];
-        if (smp.pos.y < 4.5) continue;
-        const h = smp.pos.y + 1.0;
+      if (isSeaBridge) {
+        // Crisp white concrete sea-bridge girder fascia along elevated bridge decks (open sea view underneath!)
+        const dkPos = [], dkIdx = [];
+        const dkHw = hw + 1.25;
+        const deckThick = 1.45;
         for (const sgn of [-1, 1]) {
-          const pp = smp.pos.clone().addScaledVector(smp.right, sgn * (this.halfWidth - 1.5));
-          pd.position.set(pp.x, h * 0.5 - 1.0, pp.z);
-          pd.rotation.set(0, 0, 0);
-          pd.scale.set(1, h, 1);
-          pd.updateMatrix();
-          pierMats.push(pd.matrix.clone());
+          const baseOff = dkPos.length / 3;
+          for (let i = 0; i <= N; i++) {
+            const smp = this.samples[i % N];
+            const topP = smp.pos.clone().addScaledVector(smp.right, sgn * dkHw);
+            dkPos.push(topP.x, smp.pos.y + 0.02, topP.z);
+            dkPos.push(topP.x, Math.max(-0.5, smp.pos.y - deckThick), topP.z);
+          }
+          for (let i = 0; i < N; i++) {
+            const a = baseOff + i * 2, b = a + 1, c = a + 2, d = a + 3;
+            if (sgn === 1) dkIdx.push(a, b, c, b, d, c);
+            else dkIdx.push(a, c, b, b, c, d);
+          }
         }
-      }
-      if (pierMats.length) {
-        const im = new THREE.InstancedMesh(pierGeo, pierMat, pierMats.length);
-        pierMats.forEach((m, idx) => im.setMatrixAt(idx, m));
-        im.instanceMatrix.needsUpdate = true;
-        this.group.add(im);
+        const dkGeo = new THREE.BufferGeometry();
+        dkGeo.setAttribute('position', new THREE.Float32BufferAttribute(dkPos, 3));
+        dkGeo.setIndex(dkIdx);
+        dkGeo.computeVertexNormals();
+        this.group.add(new THREE.Mesh(dkGeo, new THREE.MeshStandardMaterial({ color: 0xe6eff8, roughness: 0.42, metalness: 0.10, side: THREE.DoubleSide })));
+
+        // White concrete cylindrical ocean bridge piers plunging directly into the turquoise Penghu sea!
+        const pierMat = new THREE.MeshStandardMaterial({ color: 0xdbe6f2, roughness: 0.48, metalness: 0.12 });
+        const pierGeo = new THREE.CylinderGeometry(1.15, 1.45, 1, 12);
+        const pierMats = [];
+        const pd = new THREE.Object3D();
+        for (let i = 0; i < N; i += 8) {
+          const smp = this.samples[i];
+          const onSpan = (smp.u > 0.25 && smp.u < 0.43) || (smp.u > 0.78 && smp.u < 0.93);
+          if (!onSpan && smp.pos.y < 1.2) continue;
+          const h = Math.max(2.0, smp.pos.y + 1.2);
+          for (const sgn of [-1, 1]) {
+            const pp = smp.pos.clone().addScaledVector(smp.right, sgn * (this.halfWidth - 1.2));
+            pd.position.set(pp.x, smp.pos.y - h * 0.5 - 0.5, pp.z);
+            pd.rotation.set(0, 0, 0);
+            pd.scale.set(1, h, 1);
+            pd.updateMatrix();
+            pierMats.push(pd.matrix.clone());
+          }
+        }
+        if (pierMats.length) {
+          const im = new THREE.InstancedMesh(pierGeo, pierMat, pierMats.length);
+          pierMats.forEach((m, idx) => im.setMatrixAt(idx, m));
+          im.instanceMatrix.needsUpdate = true;
+          this.group.add(im);
+        }
+      } else {
+        const skPos = [], skIdx = [];
+        const bankHw = hw + 2.8;
+        const baseExpand = 7.5;
+        for (const sgn of [-1, 1]) {
+          const baseOff = skPos.length / 3;
+          for (let i = 0; i <= N; i++) {
+            const smp = this.samples[i % N];
+            const topP = smp.pos.clone().addScaledVector(smp.right, sgn * bankHw);
+            const botP = smp.pos.clone().addScaledVector(smp.right, sgn * (bankHw + baseExpand + smp.pos.y * 0.22));
+            skPos.push(topP.x, smp.pos.y - 0.08, topP.z);
+            skPos.push(botP.x, -1.5, botP.z);
+          }
+          for (let i = 0; i < N; i++) {
+            const a = baseOff + i * 2, b = a + 1, c = a + 2, d = a + 3;
+            if (sgn === 1) skIdx.push(a, b, c, b, d, c);
+            else skIdx.push(a, c, b, b, c, d);
+          }
+        }
+        const skGeo = new THREE.BufferGeometry();
+        skGeo.setAttribute('position', new THREE.Float32BufferAttribute(skPos, 3));
+        skGeo.setIndex(skIdx);
+        skGeo.computeVertexNormals();
+        const skMat = new THREE.MeshStandardMaterial({
+          color: 0x26382b, emissive: 0x0b1710, emissiveIntensity: 0.22,
+          roughness: 0.90, metalness: 0.05, side: THREE.DoubleSide,
+        });
+        this.group.add(new THREE.Mesh(skGeo, skMat));
+
+        // Concrete Viaduct Bridge Support Columns on Steep Mountain Terraces (y > 4.5m)
+        const pierMat = new THREE.MeshStandardMaterial({ color: 0x5c6878, roughness: 0.72, metalness: 0.14 });
+        const pierGeo = new THREE.CylinderGeometry(1.35, 1.65, 1, 10);
+        const pierMats = [];
+        const pd = new THREE.Object3D();
+        for (let i = 0; i < N; i += 10) {
+          const smp = this.samples[i];
+          if (smp.pos.y < 4.5) continue;
+          const h = smp.pos.y + 1.0;
+          for (const sgn of [-1, 1]) {
+            const pp = smp.pos.clone().addScaledVector(smp.right, sgn * (this.halfWidth - 1.5));
+            pd.position.set(pp.x, h * 0.5 - 1.0, pp.z);
+            pd.rotation.set(0, 0, 0);
+            pd.scale.set(1, h, 1);
+            pd.updateMatrix();
+            pierMats.push(pd.matrix.clone());
+          }
+        }
+        if (pierMats.length) {
+          const im = new THREE.InstancedMesh(pierGeo, pierMat, pierMats.length);
+          pierMats.forEach((m, idx) => im.setMatrixAt(idx, m));
+          im.instanceMatrix.needsUpdate = true;
+          this.group.add(im);
+        }
       }
     }
 
@@ -776,10 +829,11 @@ export class TaichungCircuit {
     const N = this.sampleCount;
     const kerbRed = new THREE.MeshStandardMaterial({ color: 0xc81c22, roughness: 0.42, metalness: 0.08 });
     const kerbWht = new THREE.MeshStandardMaterial({ color: 0xecf1f7, roughness: 0.42, metalness: 0.08 });
-    const walkMat = new THREE.MeshStandardMaterial({ color: 0x3b4456, roughness: 0.65, metalness: 0.1 });
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x263040, roughness: 0.44, metalness: 0.32 });
+    const isPenghu = this.circuitId === 'penghu_bridge';
+    const walkMat = new THREE.MeshStandardMaterial({ color: isPenghu ? 0xcad6e4 : 0x3b4456, roughness: 0.60, metalness: 0.1 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: isPenghu ? 0xe8f1fa : 0x263040, roughness: 0.42, metalness: isPenghu ? 0.12 : 0.32 });
     const postMat = new THREE.MeshStandardMaterial({ color: 0x7b8aa0, roughness: 0.35, metalness: 0.78 });
-    const neonMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b }); // Warm FIA amber corner reflector (never confuses racing line!)
+    const neonMat = new THREE.MeshBasicMaterial({ color: isPenghu ? 0x00c4b4 : 0xf59e0b }); // Turquoise bridge accent on Penghu / warm FIA amber elsewhere!
     const redStrip = new THREE.MeshBasicMaterial({ color: 0xb91c1c });
 
     // Subtle FIA Diamond Wire-Mesh Catch-Fence Texture
@@ -837,20 +891,24 @@ export class TaichungCircuit {
           // Leave Right-Side Main Barrier & Sidewalk OPEN for the Real 3D F1 Pit Lane!
           if (side === 1 && smp.u >= this.pitLane.entryStart - 0.003 && smp.u <= this.pitLane.exitEnd + 0.003) continue;
 
-          const ps = smp.pos.clone().addScaledVector(smp.right, side * (this.halfWidth + 3.6));
-          dummy.position.set(ps.x, sy + 0.06, ps.z);
-          dummy.rotation.set(sp, yaw, 0);
-          dummy.updateMatrix();
-          walks.push(dummy.matrix.clone());
+          const onPenghuSeaSpan = isPenghu && ((smp.u > 0.25 && smp.u < 0.43) || (smp.u > 0.78 && smp.u < 0.93));
+          if (!onPenghuSeaSpan) {
+            const ps = smp.pos.clone().addScaledVector(smp.right, side * (this.halfWidth + 3.6));
+            dummy.position.set(ps.x, sy + 0.06, ps.z);
+            dummy.rotation.set(sp, yaw, 0);
+            dummy.updateMatrix();
+            walks.push(dummy.matrix.clone());
+          }
 
-          // Sleek FIA Concrete Street Circuit Wall
+          // Sleek FIA Concrete Wall (or crisp white coastal sea-bridge parapet!)
           const pw = smp.pos.clone().addScaledVector(smp.right, side * (this.halfWidth + 1.95));
           dummy.position.set(pw.x, sy + 0.43, pw.z);
+          dummy.rotation.set(sp, yaw, 0);
           dummy.updateMatrix();
           walls.push(dummy.matrix.clone());
 
-          // FIA Steel Catch-Fence Posts (plumb vertical), Cable Rail & Translucent Wire Mesh (slope-aligned)!
-          if (i % 4 === 0) {
+          // FIA Steel Catch-Fence (omitted on Penghu open-ocean bridge spans so turquoise sea horizon stays 100% unobstructed!)
+          if (i % 4 === 0 && !onPenghuSeaSpan) {
             dummy.position.set(pw.x, sy + 1.55, pw.z);
             dummy.rotation.set(0, yaw, 0);
             dummy.updateMatrix();
@@ -1605,6 +1663,7 @@ export class TaichungCircuit {
         if (side === 1 && smp.u >= this.pitLane.entryStart - 0.006 && smp.u <= this.pitLane.exitEnd + 0.006) continue;
         // Keep coastal ocean/harbor views & ALL spline tunnels 100% unobstructed!
         if ((this.circuitId === 'beiyi_coast' || this.circuitId === 'taroko_cliff' || this.circuitId === 'kaohsiung_bay' || this.circuitId === 'yilan_9bends') && side === -1 && smp.u < 0.24) continue;
+        if (this.circuitId === 'penghu_bridge' && ((smp.u > 0.23 && smp.u < 0.44) || (smp.u > 0.76 && smp.u < 0.94))) continue;
         if (this.isInTunnel(smp.u, 0.012)) continue;
         const p = smp.pos.clone().addScaledVector(smp.right, side * (this.halfWidth + 5.9));
         if (this.circuitId === 'taichung' && Math.hypot(p.x - (-158), p.z - 28) < 62) continue;

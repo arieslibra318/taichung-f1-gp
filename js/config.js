@@ -457,6 +457,20 @@ export const CIRCUITS = [
     radioWelcome: '歡迎挑戰「宜蘭九彎十八拐」立體山道！盤旋爬升 60m 後俯衝 9 連髮夾，注意下坡重力煞車點！',
     radioGo: '五燈熄滅！全力衝上石牌縣界九彎十八拐！',
   },
+  {
+    id: 'penghu_bridge',
+    region: '離島',
+    towerTitle: 'PENGHU BRIDGE GP',
+    name: '澎湖跨海大橋 × 雙心石滬離島賽',
+    subtitle: '跨海拱門 · 柱狀玄武岩 · 雙心石滬 · 西瀛虹橋',
+    thumbUrl: './images/circuit_penghu_bridge.svg',
+    svgPath: 'M23.0,7.2 L68.3,7.0 L73.8,7.6 L78.2,10.9 L78.9,21.4 L79.0,37.2 L77.9,47.7 L68.7,53.0 L52.3,49.7 L47.6,46.8 L37.4,49.7 L20.8,52.3 L10.5,48.7 L7.2,39.1 L8.7,23.3 L9.1,12.8 L17.3,7.1 Z',
+    defaultAtmos: 'day',
+    northLabel: 'N · 白沙通梁 · 中屯風車',
+    southLabel: 'S · 西嶼玄武岩 · 漁翁島燈塔',
+    radioWelcome: '歡迎來到澎湖跨海大橋離島大獎賽！穿越白色拱門馳騁碧藍海域與西瀛虹橋！',
+    radioGo: '五燈熄滅！全油門衝向澎湖跨海大橋！',
+  },
 ];
 
 // Clockwise 6-Stage Island-Wide Taiwan Relay Championship Order & Official F1 Points Table

@@ -1396,4 +1396,387 @@ export const EXTRA_CIRCUITS = {
       return (dt, t) => anim.forEach((fn) => fn(dt, t));
     },
   },
+
+  // =========================================================================
+  // 8th CIRCUIT: 澎湖跨海大橋 × 雙心石滬離島賽 (PENGHU GREAT BRIDGE GP)
+  // Iconic White-and-Turquoise Arched Penghu Great Bridge Spanning Turquoise Coral Sea,
+  // Daguoye Columnar Basalt Cliffs, Yuwengdao Lighthouse, Twin-Hearts Stone Weir,
+  // 7-Color Xiying Rainbow Bridge, Spinning Zhongtun Wind Turbines & Penghu Fireworks!
+  // =========================================================================
+  penghu_bridge: {
+    startAnchor: [-240, -305],
+    controlPoints: [
+      // 100% Flat Baisha Island Start/Finish & Pit Straight (通梁海堤大道, y = 0)
+      [-240,  0, -305], [  20,  0, -305], [ 260,  0, -305], [ 405,  0, -305],
+      // Baisha Approach Sweep -> Penghu Great Bridge North Arch!
+      [ 475,  0, -255], [ 485,  2, -165],
+      // PENGHU GREAT BRIDGE OVER-THE-SEA ARCH SPAN (y = 0 -> +14m -> 0 across turquoise sea!)
+      [ 485,  9,  -45], [ 485, 14,   70], [ 485,  8,  185],
+      // Xiyu Island Bridge Exit -> Daguoye Columnar Basalt Cliffs Coastal Sweep!
+      [ 460,  1,  280], [ 355,  0,  330], [ 185,  3,  310],
+      // Xiyu Basalt S-Curve & Erkan Traditional Coral-Stone Village
+      [  55,  6,  235], [ -75,  5,  295], [-220,  2,  325],
+      // Yuwengdao White Lighthouse Headland Sweep!
+      [-375,  0,  295], [-445,  0,  200],
+      // West Ocean Lagoon Causeway past Twin-Hearts Stone Weir & 7-Color Xiying Rainbow Bridge!
+      [-435,  4,   65], [-425,  8,  -65], [-430,  3, -185],
+      // Baisha Windmill Reef Final Turn -> Flat Start/Finish Grid!
+      [-400,  0, -275], [-335,  0, -305],
+    ],
+    tunnelZones: [],
+    landmarks: [
+      { id: 'bridge',    name: '澎湖跨海大橋',   x:  485, z:   20, color: '#00e5ff' },
+      { id: 'basalt',    name: '大菓葉柱狀玄武岩', x:   55, z:  280, color: '#94a3b8' },
+      { id: 'lighthouse',name: '漁翁島白色燈塔', x: -468, z:  315, color: '#ffffff' },
+      { id: 'hearts',    name: '七美雙心石滬',   x: -290, z:   25, color: '#00f5b8' },
+      { id: 'rainbow',   name: '西瀛虹橋花火',   x: -428, z:  -65, color: '#ff6b4a' },
+    ],
+    corners: [
+      { sFrac: 0.250, dir: 'R', name: '白沙通梁彎 → 澎湖跨海大橋',   action: '高速右切衝進跨海拱門！' },
+      { sFrac: 0.432, dir: 'R', name: '西嶼橋頭出橋彎',               action: '下橋重煞右轉進入西嶼島' },
+      { sFrac: 0.584, dir: 'L', name: '大菓葉柱狀玄武岩 S 彎',       action: '貼崖左切玄武岩海景彎！' },
+      { sFrac: 0.758, dir: 'R', name: '漁翁島白色燈塔海角彎',         action: '繞過純白燈塔衝上西瀛虹橋' },
+      { sFrac: 0.944, dir: 'R', name: '中屯風車海濱終點彎',           action: '全油門出彎殺回通梁 DRS 直道！' },
+    ],
+    drsZones: [
+      { start: 0.015, end: 0.215, name: 'DRS 1 · 白沙通梁海堤大道（中屯風車 → 跨海大橋）' },
+      { start: 0.285, end: 0.405, name: 'DRS 2 · 澎湖跨海大橋海上極速段（+14m 跨海主橋！）' },
+    ],
+    sectorNames: [
+      'S1 白沙通梁海堤 · 澎湖跨海大橋海上主橋',
+      'S2 西嶼大菓葉玄武岩 · 二崁古厝聚落',
+      'S3 漁翁島燈塔 · 雙心石滬 × 西瀛虹橋',
+    ],
+    roadGantries: [
+      { u: 0.195, zh: '縣道 203 · 前方澎湖跨海大橋', en: 'PENGHU GREAT BRIDGE AHEAD · BAISHA → XIYU', bg: '#057a70' },
+      { u: 0.525, zh: '西嶼大菓葉 · 柱狀玄武岩海岸', en: 'DAGUOYE COLUMNAR BASALT CLIFFS', bg: '#0b4f8c' },
+      { u: 0.790, zh: '西瀛虹橋 · 右眺雙心石滬海灣', en: 'XIYING RAINBOW BRIDGE · TWIN HEARTS WEIR', bg: '#0b4f8c' },
+    ],
+    buildScenery(circuit) {
+      const g = circuit.group;
+      const anim = [];
+
+      // 1. CRYSTAL-CLEAR TURQUOISE PENGHU CORAL SEA (endless sparkling lagoon & outer Taiwan Strait!)
+      const sc = document.createElement('canvas'); sc.width = 512; sc.height = 512;
+      const sg = sc.getContext('2d');
+      const sgr = sg.createLinearGradient(0, 0, 512, 512);
+      sgr.addColorStop(0.0, '#075885');
+      sgr.addColorStop(0.35, '#0b86ad');
+      sgr.addColorStop(0.65, '#17b5bc');
+      sgr.addColorStop(1.0, '#0a6c96');
+      sg.fillStyle = sgr; sg.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 120; i++) {
+        sg.fillStyle = `rgba(215, 252, 255, ${0.09 + (i % 4) * 0.04})`;
+        sg.fillRect((i * 73) % 480, (i * 41) % 480, 22 + (i % 30), 2.5);
+      }
+      const seaTex = new THREE.CanvasTexture(sc);
+      seaTex.wrapS = seaTex.wrapT = THREE.RepeatWrapping;
+      seaTex.repeat.set(14, 14);
+      seaTex.colorSpace = THREE.SRGBColorSpace;
+      const seaMat = new THREE.MeshStandardMaterial({
+        map: seaTex, roughness: 0.14, metalness: 0.58,
+        emissive: 0x063d58, emissiveIntensity: 0.32,
+      });
+      const sea = new THREE.Mesh(new THREE.PlaneGeometry(3400, 3400), seaMat);
+      sea.rotation.x = -Math.PI / 2;
+      sea.position.y = -0.18;
+      g.add(sea);
+      anim.push((dt) => {
+        seaTex.offset.x = (seaTex.offset.x + dt * 0.015) % 1;
+        seaTex.offset.y = (seaTex.offset.y + dt * 0.008) % 1;
+      });
+
+      // 2. BAISHA ISLAND (North) & XIYU ISLAND (South) Golden Coral-Sand & Volcanic-Grass Landmasses!
+      const sandMat = new THREE.MeshStandardMaterial({ color: 0xdcc391, roughness: 0.86, metalness: 0.04 });
+      const turfMat = new THREE.MeshStandardMaterial({ color: 0x3b6334, emissive: 0x102210, emissiveIntensity: 0.18, roughness: 0.88 });
+      const buildIsland = (cx, cz, rx, rz) => {
+        const beach = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.07, 0.42, 32), sandMat);
+        beach.scale.set(rx, 1, rz);
+        beach.position.set(cx, -0.22, cz);
+        g.add(beach);
+        const land = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.96, 0.52, 32), turfMat);
+        land.scale.set(rx, 1, rz);
+        land.position.set(cx, -0.20, cz);
+        g.add(land);
+      };
+      // North Island: Baisha (白沙島 — cleanly supports Start/Finish straight, Pit Lane & Wind Turbines)
+      buildIsland(40, -318, 535, 138);
+      // South Island: Xiyu (西嶼島 — cleanly supports Basalt Cliffs, Erkan Village & Yuwengdao Lighthouse)
+      buildIsland(20,  318, 530, 148);
+
+      // 3. ICONIC WHITE-AND-TURQUOISE "澎湖跨海大橋" ARCHED ENTRANCE PORTALS AT BOTH BRIDGE HEADS!
+      const whiteBridgeMat = new THREE.MeshStandardMaterial({ color: 0xf4f8fc, roughness: 0.30, metalness: 0.15 });
+      const turqMat = new THREE.MeshStandardMaterial({ color: 0x00a896, emissive: 0x005c52, emissiveIntensity: 0.38, roughness: 0.28, metalness: 0.25 });
+      const buildPenghuArchGate = (uPos, labelSub) => {
+        const f = circuit.getFrameAtS(uPos * circuit.totalLength);
+        const ag = new THREE.Group();
+        ag.position.set(f.pos.x, f.pos.y, f.pos.z);
+        ag.rotation.y = Math.atan2(-f.tan.x, -f.tan.z);
+        const span = circuit.halfWidth + 2.4; // 11.4m half-span -> completely outside road barriers!
+        // Flared iconic white concrete portal piers
+        for (const sgn of [-1, 1]) {
+          const pier = new THREE.Mesh(new THREE.BoxGeometry(1.9, 10.6, 2.2), whiteBridgeMat);
+          pier.position.set(sgn * span, 5.3, 0);
+          ag.add(pier);
+          const trim = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.55, 2.35), turqMat);
+          trim.position.set(sgn * span, 10.4, 0);
+          ag.add(trim);
+        }
+        // Signature Semicircular Penghu Great Bridge White Arch Crown + Turquoise Inner Rib!
+        const outerArch = new THREE.Mesh(new THREE.TorusGeometry(span, 0.92, 10, 32, Math.PI), whiteBridgeMat);
+        outerArch.position.set(0, 9.6, 0);
+        ag.add(outerArch);
+        const innerArch = new THREE.Mesh(new THREE.TorusGeometry(span - 0.95, 0.32, 8, 32, Math.PI), turqMat);
+        innerArch.position.set(0, 9.6, 0);
+        ag.add(innerArch);
+        // Solid white concrete cross-beam tying the arch piers together behind the official bridge plaque!
+        const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(span * 2.0, 2.2, 1.5), whiteBridgeMat);
+        crossBeam.position.set(0, 11.2, 0);
+        ag.add(crossBeam);
+        // Official "澎湖跨海大橋" Plaque Spanning the Portal Crown
+        const pTex = circuit._makeSignTexture('澎湖跨海大橋', 'PENGHU GREAT BRIDGE · 2,494m', '#056e64', labelSub, false);
+        const plaque = new THREE.Mesh(new THREE.PlaneGeometry(14.5, 3.2), new THREE.MeshBasicMaterial({ map: pTex, side: THREE.DoubleSide }));
+        plaque.position.set(0, 11.2, 0.95);
+        ag.add(plaque);
+        const plaqueB = plaque.clone();
+        plaqueB.position.z = -0.95; plaqueB.rotation.y = Math.PI;
+        ag.add(plaqueB);
+        g.add(ag);
+      };
+      buildPenghuArchGate(0.278, '白沙通梁橋頭 · BAISHA ENTRY');
+      buildPenghuArchGate(0.415, '西嶼漁翁橋頭 · XIYU EXIT');
+
+      // Central Penghu Bridge High-Span Twin Steel Arches & Suspension Hangers (u = 0.315..0.378 over +14m crest!)
+      const fMidBr = circuit.getFrameAtS(0.346 * circuit.totalLength);
+      const midSpan = new THREE.Group();
+      midSpan.position.set(fMidBr.pos.x, fMidBr.pos.y, fMidBr.pos.z);
+      midSpan.rotation.y = Math.atan2(-fMidBr.tan.x, -fMidBr.tan.z);
+      for (const sgn of [-1, 1]) {
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(48, 0.85, 10, 36, Math.PI), whiteBridgeMat);
+        rib.rotation.y = Math.PI / 2;
+        rib.scale.set(1.0, 0.42, 1.0);
+        rib.position.set(sgn * (circuit.halfWidth + 2.1), -0.5, 0);
+        midSpan.add(rib);
+        const turqRib = new THREE.Mesh(new THREE.TorusGeometry(46.8, 0.32, 8, 36, Math.PI), turqMat);
+        turqRib.rotation.y = Math.PI / 2;
+        turqRib.scale.set(1.0, 0.42, 1.0);
+        turqRib.position.set(sgn * (circuit.halfWidth + 2.1), -0.5, 0);
+        midSpan.add(turqRib);
+      }
+      for (const bz of [-28, -14, 0, 14, 28]) {
+        const hArc = Math.sqrt(Math.max(10, 48 * 48 - bz * bz)) * 0.42;
+        const tie = new THREE.Mesh(new THREE.BoxGeometry((circuit.halfWidth + 2.1) * 2, 0.45, 0.45), whiteBridgeMat);
+        tie.position.set(0, hArc - 0.5, bz);
+        midSpan.add(tie);
+      }
+      g.add(midSpan);
+
+      // 4. DAGUOYE HEXAGONAL COLUMNAR BASALT CLIFFS (大菓葉柱狀玄武岩 framing the Xiyu S-Curve!)
+      const basaltMat = new THREE.MeshStandardMaterial({ color: 0x353c45, emissive: 0x12161c, emissiveIntensity: 0.20, roughness: 0.82, metalness: 0.15 });
+      const hexColGeo = new THREE.CylinderGeometry(3.2, 3.4, 1, 6);
+      const basaltCols = [];
+      const bd = new THREE.Object3D();
+      const cliffClusters = [
+        { cx: 195, cz: 390, n: 18, spreadX: 95, spreadZ: 22, baseH: 34 },
+        { cx:  45, cz: 175, n: 14, spreadX: 64, spreadZ: 24, baseH: 28 },
+        { cx: -120, cz: 388, n: 16, spreadX: 85, spreadZ: 22, baseH: 32 },
+      ];
+      let bSeed = 91;
+      const bRand = () => { bSeed = (bSeed * 16807) % 2147483647; return (bSeed - 1) / 2147483646; };
+      for (const cl of cliffClusters) {
+        for (let k = 0; k < cl.n; k++) {
+          const h = cl.baseH * (0.55 + bRand() * 0.72);
+          const x = cl.cx + (k / (cl.n - 1) - 0.5) * cl.spreadX + (bRand() - 0.5) * 6;
+          const z = cl.cz + (bRand() - 0.5) * cl.spreadZ;
+          bd.position.set(x, h * 0.5 - 0.5, z);
+          bd.rotation.set(0, bRand() * Math.PI, 0);
+          bd.scale.set(0.85 + bRand() * 0.65, h, 0.85 + bRand() * 0.65);
+          bd.updateMatrix();
+          basaltCols.push(bd.matrix.clone());
+        }
+      }
+      const basaltIM = new THREE.InstancedMesh(hexColGeo, basaltMat, basaltCols.length);
+      basaltCols.forEach((m, idx) => basaltIM.setMatrixAt(idx, m));
+      basaltIM.instanceMatrix.needsUpdate = true;
+      g.add(basaltIM);
+
+      // 5. YUWENGDAO SNOW-WHITE LIGHTHOUSE + ROTATING BEAM (漁翁島燈塔 on SW Xiyu Headland!)
+      const lh = new THREE.Group();
+      lh.position.set(-468, 0, 322);
+      const lhBase = new THREE.Mesh(new THREE.BoxGeometry(24, 6.5, 16), whiteBridgeMat);
+      lhBase.position.y = 3.25; lh.add(lhBase);
+      const lhTower = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.8, 34, 14), whiteBridgeMat);
+      lhTower.position.y = 17; lh.add(lhTower);
+      const lhCap = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.3, 3.8, 12), new THREE.MeshStandardMaterial({ color: 0x1c2533, roughness: 0.4 }));
+      lhCap.position.y = 35.5; lh.add(lhCap);
+      const lhLamp = new THREE.Mesh(new THREE.SphereGeometry(2.2, 12, 12), new THREE.MeshBasicMaterial({ color: 0xfff3a8 }));
+      lhLamp.position.y = 36.2; lh.add(lhLamp);
+      // Sweeping translucent volumetric lighthouse beam
+      const beamGroup = new THREE.Group();
+      beamGroup.position.y = 36.2;
+      const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff3b8, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
+      const beamCone = new THREE.Mesh(new THREE.ConeGeometry(16, 150, 12, 1, true), beamMat);
+      beamCone.rotation.z = Math.PI / 2;
+      beamCone.position.x = 75;
+      beamGroup.add(beamCone);
+      lh.add(beamGroup);
+      g.add(lh);
+      anim.push((dt) => { beamGroup.rotation.y += dt * 0.65; });
+
+      // 6. ERKAN CORAL-STONE TRADITIONAL RED-TILE VILLAGE (二崁古厝 on Xiyu Island!)
+      const erkan = new THREE.Group();
+      erkan.position.set(220, 0, 225);
+      const coralWall = new THREE.MeshStandardMaterial({ color: 0xd9cbb0, roughness: 0.85 });
+      const redTile = new THREE.MeshStandardMaterial({ color: 0xb83424, roughness: 0.65 });
+      for (const [hx, hz, ry] of [[-26, 0, 0], [0, 8, 0.1], [26, -4, -0.08], [-12, 24, 0.05], [18, 22, -0.05]]) {
+        const h = new THREE.Mesh(new THREE.BoxGeometry(16, 5.2, 11), coralWall);
+        h.position.set(hx, 2.6, hz); h.rotation.y = ry; erkan.add(h);
+        const r = new THREE.Mesh(new THREE.ConeGeometry(11.5, 4.2, 4), redTile);
+        r.position.set(hx, 7.2, hz); r.rotation.y = ry + Math.PI / 4; r.scale.set(1.25, 1, 0.92); erkan.add(r);
+      }
+      g.add(erkan);
+
+      // 7. ICONIC TWIN-HEARTS STONE WEIR (七美雙心石滬 shimmering in emerald-turquoise shallow reef!)
+      const weir = new THREE.Group();
+      weir.position.set(-285, 0.08, 28);
+      weir.rotation.y = 0.45;
+      const shallowReef = new THREE.Mesh(
+        new THREE.CircleGeometry(78, 32),
+        new THREE.MeshBasicMaterial({ color: 0x3ef0d8, transparent: true, opacity: 0.32, depthWrite: false })
+      );
+      shallowReef.rotation.x = -Math.PI / 2;
+      shallowReef.position.y = -0.14;
+      weir.add(shallowReef);
+
+      const weirStoneMat = new THREE.MeshStandardMaterial({ color: 0x262e38, roughness: 0.90 });
+      const foamMat = new THREE.MeshBasicMaterial({ color: 0xe6ffff, transparent: true, opacity: 0.58 });
+      const addHeartRing = (scale, offsetZ, count) => {
+        for (let k = 0; k < count; k++) {
+          const t = (k / count) * Math.PI * 2;
+          // Classic smooth parametric heart curve!
+          const hx = 16 * Math.pow(Math.sin(t), 3) * scale;
+          const hz = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * scale + offsetZ;
+          const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(2.1 * (0.7 + scale * 0.14), 0), weirStoneMat);
+          rock.scale.set(1.2, 0.55, 1.2);
+          rock.position.set(hx, 0.38, hz);
+          weir.add(rock);
+          if (k % 2 === 0) {
+            const fm = new THREE.Mesh(new THREE.RingGeometry(1.8, 2.7, 8), foamMat);
+            fm.rotation.x = -Math.PI / 2;
+            fm.position.set(hx, 0.02, hz);
+            weir.add(fm);
+          }
+        }
+      };
+      addHeartRing(2.9, 0, 56);    // Outer large volcanic basalt heart!
+      addHeartRing(1.55, 4, 34);   // Inner classic second heart!
+      g.add(weir);
+
+      // 8. GLOWING 7-COLOR XIYING RAINBOW ARCH BRIDGE (西瀛虹橋 arching dramatically over the West Lagoon Causeway!)
+      const fRb = circuit.getFrameAtS(0.858 * circuit.totalLength);
+      const rb = new THREE.Group();
+      rb.position.set(fRb.pos.x, fRb.pos.y, fRb.pos.z);
+      rb.rotation.y = Math.atan2(-fRb.tan.x, -fRb.tan.z);
+      const rainbowHex = [0xff2424, 0xff8800, 0xffd016, 0x00f57a, 0x00c2ff, 0x3b6cff, 0xb042ff];
+      for (let c = 0; c < rainbowHex.length; c++) {
+        const rMat = new THREE.MeshBasicMaterial({ color: rainbowHex[c] });
+        const rad = 22.0 - c * 0.62;
+        for (const sgn of [-1, 1]) {
+          const arc = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.30, 8, 36, Math.PI), rMat);
+          arc.rotation.y = Math.PI / 2;
+          arc.position.set(sgn * (circuit.halfWidth + 2.1), -0.4, 0);
+          rb.add(arc);
+        }
+      }
+      // Overhead glowing rainbow crown arch spanning across the road!
+      for (let c = 0; c < rainbowHex.length; c++) {
+        const rMat = new THREE.MeshBasicMaterial({ color: rainbowHex[c] });
+        const crossArc = new THREE.Mesh(new THREE.TorusGeometry(circuit.halfWidth + 2.8 + c * 0.42, 0.24, 8, 32, Math.PI), rMat);
+        crossArc.position.set(0, 7.2, 0);
+        rb.add(crossArc);
+      }
+      g.add(rb);
+
+      // 9. ZHONGTUN SPINNING WHITE COASTAL WIND TURBINES (中屯風車群 along Baisha North Reef!)
+      const bladesList = [];
+      for (const [wx, wz] of [[-260, -395], [-140, -405], [-15, -400], [115, -405], [240, -395]]) {
+        const wt = new THREE.Group();
+        wt.position.set(wx, 0, wz);
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.85, 58, 10), whiteBridgeMat);
+        mast.position.y = 29; wt.add(mast);
+        const hub = new THREE.Group();
+        hub.position.set(0, 58, 2.2);
+        const nose = new THREE.Mesh(new THREE.SphereGeometry(2.1, 10, 10), whiteBridgeMat);
+        hub.add(nose);
+        for (let b = 0; b < 3; b++) {
+          const bl = new THREE.Mesh(new THREE.BoxGeometry(1.4, 24, 0.38), whiteBridgeMat);
+          const ang = (b * Math.PI * 2) / 3;
+          bl.position.set(Math.sin(ang) * 12, Math.cos(ang) * 12, 0);
+          bl.rotation.z = -ang;
+          hub.add(bl);
+        }
+        wt.add(hub);
+        g.add(wt);
+        bladesList.push({ hub, spd: 0.95 + (wx % 3) * 0.12 });
+      }
+      anim.push((dt) => {
+        for (const bl of bladesList) bl.hub.rotation.z -= dt * bl.spd;
+      });
+
+      // 10. ANIMATED PENGHU INTERNATIONAL FIREWORKS FESTIVAL BURSTS OVER THE LAGOON!
+      const fwCols = [0xff4d6d, 0x00f5ff, 0xffd016, 0x38ff8c, 0xc77dff];
+      const fireworks = [];
+      for (let f = 0; f < 5; f++) {
+        const fg = new THREE.Group();
+        fg.position.set(-220 + f * 120, 95 + (f % 3) * 26, -10 + (f % 2) * 80);
+        const mat = new THREE.MeshBasicMaterial({ color: fwCols[f], transparent: true, opacity: 0.85 });
+        const rays = [];
+        for (let r = 0; r < 14; r++) {
+          const phi = Math.acos(1 - (2 * (r + 0.5)) / 14);
+          const theta = Math.PI * (1 + Math.sqrt(5)) * r;
+          const dir = new THREE.Vector3(Math.sin(phi) * Math.cos(theta), Math.cos(phi), Math.sin(phi) * Math.sin(theta));
+          const dot = new THREE.Mesh(new THREE.SphereGeometry(1.45, 6, 6), mat);
+          fg.add(dot);
+          rays.push({ dot, dir });
+        }
+        g.add(fg);
+        fireworks.push({ fg, mat, rays, phase: f * 1.35 });
+      }
+      anim.push((dt, t) => {
+        for (const fw of fireworks) {
+          const cyc = ((t * 0.42 + fw.phase) % 1.0);
+          const rad = Math.pow(cyc, 0.55) * 34;
+          const drop = cyc * cyc * 10;
+          fw.mat.opacity = cyc < 0.15 ? (cyc / 0.15) * 0.92 : Math.max(0, (1 - cyc) * 0.95);
+          for (const r of fw.rays) {
+            r.dot.position.set(r.dir.x * rad, r.dir.y * rad - drop, r.dir.z * rad);
+          }
+        }
+      });
+
+      // 11. White Sailing Yachts Gliding Across the Turquoise Penghu Bay
+      const sailMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, side: THREE.DoubleSide });
+      const hullMat = new THREE.MeshStandardMaterial({ color: 0xe63946, roughness: 0.35 });
+      const boats = [];
+      for (const [bx, bz, ry] of [[180, -60, 0.3], [290, 85, -0.5], [-120, -110, 0.8], [60, 40, -0.2]]) {
+        const bt = new THREE.Group();
+        bt.position.set(bx, 0.3, bz); bt.rotation.y = ry;
+        const hull = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.4, 11.5), hullMat);
+        bt.add(hull);
+        const sail = new THREE.Mesh(new THREE.ConeGeometry(4.2, 13.5, 3), sailMat);
+        sail.scale.set(0.25, 1, 1.15); sail.position.set(0, 7.6, -0.5); bt.add(sail);
+        g.add(bt);
+        boats.push({ bt, baseY: 0.3, ph: bx * 0.05 });
+      }
+      anim.push((dt, t) => {
+        for (const b of boats) {
+          b.bt.position.y = b.baseY + Math.sin(t * 2.1 + b.ph) * 0.32;
+          b.bt.rotation.z = Math.sin(t * 1.6 + b.ph) * 0.06;
+        }
+      });
+
+      circuit._buildBoulevardTreesOnly();
+      return (dt, t) => anim.forEach((fn) => fn(dt, t));
+    },
+  },
 };
