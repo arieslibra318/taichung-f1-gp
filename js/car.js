@@ -971,6 +971,7 @@ export class Racer {
     this.pitDuration = 2.2;
     this.pitCooldown = 0;
     this.pitStops = 0;
+    this.pitLimiterActive = false;
     this.aiWantPit = false;
     this.skidTimer = 0;
     this.kerbPhase = 0;
@@ -1051,6 +1052,7 @@ export class Racer {
     this.pitTimer = 0;
     this.pitCooldown = 0;
     this.pitStops = 0;
+    this.pitLimiterActive = false;
     this.aiWantPit = false;
     this.skidTimer = 0;
     this.kerbPhase = 0;
@@ -1097,6 +1099,7 @@ export class Racer {
 
     // 0. Real 3D Pit Box Quick 2.2s Tire Service Handling!
     if (this.pitState === 'servicing') {
+      this.pitLimiterActive = false;
       this.pitTimer += dt;
       this.speed += (0 - this.speed) * Math.min(1, dt * 10);
       this.gear = 1;
@@ -1142,10 +1145,13 @@ export class Racer {
       return;
     }
 
-    // 1. Determine DRS availability (in DRS zone, not in pit lane, moving > 105 km/h)
-    const inPit = projBefore.u >= track.pitLane.entryStart && projBefore.u <= track.pitLane.exitEnd && this.lateral > track.halfWidth + 1.2;
+    // 1. Determine DRS availability & Automatic F1 Pit Lane Speed Limiter (80 KM/H!)
+    const pl = track.pitLane;
+    const inPit = projBefore.u >= pl.entryStart && projBefore.u <= pl.exitEnd && this.lateral > track.halfWidth + 1.2;
+    const inPitLimiter = this.isPlayer && projBefore.u >= pl.entryStart && projBefore.u <= pl.laneEnd && this.lateral > track.halfWidth + 0.9;
+    this.pitLimiterActive = inPitLimiter;
     const drsZone = track.isInDRS(projBefore.u);
-    this.drsAvailable = !!drsZone && !inPit && this.speed > 28;
+    this.drsAvailable = !!drsZone && !inPit && !inPitLimiter && this.speed > 28;
     const wantDrs = this.drsAvailable && input.drs && !input.brake;
     if (wantDrs !== this.drsOpen) {
       this.drsOpen = wantDrs;
@@ -1202,8 +1208,9 @@ export class Racer {
     }
     let maxKmh = this.spec.maxSpeedKmh * wingFactor * (0.91 + 0.09 * wearGrip);
     if (this.drsOpen) maxKmh += this.spec.drsBonusKmh;
-    if (this.ersActive) maxKmh += this.spec.ersBonusKmh;
-    if (this.slipstream > 0.1) maxKmh += 18 * this.slipstream;
+    if (this.ersActive && !inPitLimiter) maxKmh += this.spec.ersBonusKmh;
+    if (this.slipstream > 0.1 && !inPitLimiter) maxKmh += 18 * this.slipstream;
+    if (inPitLimiter) maxKmh = Math.min(maxKmh, 80); // Authentic F1 80 km/h Pit Lane Speed Limiter!
     const maxMs = maxKmh / 3.6;
 
     this.throttle = Math.max(0, Math.min(1, input.throttle || 0));
@@ -1235,7 +1242,22 @@ export class Racer {
         this.speed = Math.max(-12, this.speed - 16 * this.brake * dt);
       }
     }
-    if (this.speed > maxMs) this.speed += (maxMs - this.speed) * Math.min(1, dt * 4.5);
+    if (this.speed > maxMs) {
+      if (inPitLimiter) {
+        // Smooth, strong automatic Pit Limiter deceleration down to 80 km/h (never overshoots Pit Box!)
+        this.speed = Math.max(maxMs, this.speed - 44.0 * dt);
+      } else {
+        this.speed += (maxMs - this.speed) * Math.min(1, dt * 4.5);
+      }
+    }
+    if (inPitLimiter) {
+      this.lateralSlip *= Math.max(0, 1 - dt * 10);
+      // Gentle steering assist centering inside Pit Lane approaching the Pit Box
+      if (projBefore.u >= pl.laneStart - 0.006 && projBefore.u <= pl.boxEnd) {
+        const latErr = pl.laneCenterLat - this.lateral;
+        this.pos.addScaledVector(projBefore.frame.right, latErr * Math.min(1, dt * 3.2));
+      }
+    }
     if (Math.abs(this.speed) < 0.08 && this.throttle === 0 && this.brake === 0) this.speed = 0;
 
     // 4. High-Downforce F1 Steering WITH Real Centrifugal Understeer Resistance & Lateral Weight Shift!

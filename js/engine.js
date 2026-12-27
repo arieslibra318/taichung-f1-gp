@@ -4,13 +4,16 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=glass3';
 import { TaichungCircuit } from './track.js?v=pit4';
-import { ModelBank, RaceVFX, Racer } from './car.js?v=audio2';
-import { RaceAudio } from './audio.js?v=pit4';
+import { ModelBank, RaceVFX, Racer } from './car.js?v=pro2';
+import { RaceAudio } from './audio.js?v=pro2';
 
 const PB_KEY = 'taichung_gp_pb_v1';
 const RELAY_PB_KEY = 'taichung_gp_relay_pb_v1';
 const RELAY_SAVE_KEY = 'taichung_gp_relay_save_v1';
 const RACING_LINE_KEY = 'taichung_gp_racing_line_v1';
+const VOL_KEY = 'taichung_gp_vol_v1';
+const DELTA_KEY = 'taichung_gp_delta_v1';
+const DELTA_BUCKETS = 200;
 
 function fmtTime(sec) {
   if (sec === null || sec === undefined || !isFinite(sec)) return '--:--.---';
@@ -569,11 +572,33 @@ class TaichungGPGame {
     };
     document.getElementById('btn-res-garage').onclick = (e) => { this.exitToGarage(); e.currentTarget.blur(); };
 
-    // Audio toggles & Dynamic Braking Racing Line toggle inside Pause modal
+    // Audio toggles, Volume Sliders & Dynamic Braking Racing Line toggle inside Pause modal
     ['engine', 'sfx', 'bgm', 'radio'].forEach((k) => {
       const cb = document.getElementById(`aud-${k}`);
       if (cb) cb.onchange = () => this.audio.setFlag(k, cb.checked);
     });
+    const volMasterEl = document.getElementById('vol-master');
+    const volEngineEl = document.getElementById('vol-engine');
+    const volMasterVal = document.getElementById('vol-master-val');
+    const volEngineVal = document.getElementById('vol-engine-val');
+    let savedVol = { master: 80, engine: 85 };
+    try {
+      const raw = JSON.parse(localStorage.getItem(VOL_KEY) || 'null');
+      if (raw && typeof raw.master === 'number') savedVol.master = Math.max(0, Math.min(100, Math.round(raw.master)));
+      if (raw && typeof raw.engine === 'number') savedVol.engine = Math.max(0, Math.min(100, Math.round(raw.engine)));
+    } catch (_) {}
+    const syncVolumes = () => {
+      const m = volMasterEl ? parseInt(volMasterEl.value, 10) : savedVol.master;
+      const e = volEngineEl ? parseInt(volEngineEl.value, 10) : savedVol.engine;
+      if (volMasterVal) volMasterVal.textContent = `${m}%`;
+      if (volEngineVal) volEngineVal.textContent = `${e}%`;
+      this.audio.setVolume('master', m / 100);
+      this.audio.setVolume('engine', e / 100);
+      try { localStorage.setItem(VOL_KEY, JSON.stringify({ master: m, engine: e })); } catch (_) {}
+    };
+    if (volMasterEl) { volMasterEl.value = String(savedVol.master); volMasterEl.oninput = syncVolumes; }
+    if (volEngineEl) { volEngineEl.value = String(savedVol.engine); volEngineEl.oninput = syncVolumes; }
+    syncVolumes();
     const rlCb = document.getElementById('opt-racing-line');
     if (rlCb) {
       let savedRL = true;
@@ -800,6 +825,9 @@ class TaichungGPGame {
     this._preCountDigit = 3;
     this._lightsPhaseStarted = false;
     this._pendingAudioProfile = specP1.audioProfile;
+    this._initDeltaTracker(this.selectedCircuitId);
+    const deltaElReset = document.getElementById('hud-delta');
+    if (deltaElReset) { deltaElReset.className = 'hud-delta'; deltaElReset.textContent = ''; }
     this.audio.stopEngine();
     if (this.track && this.track.setPitGuidance) this.track.setPitGuidance(false);
     this.track.setStartLights(0, false);
@@ -1100,6 +1128,7 @@ class TaichungGPGame {
         this.showTeamRadio('TIMING', `PURPLE ${name}！分段最速 ${data.dur.toFixed(2)}s！`);
       }
     } else if (type === 'lap') {
+      this._commitLapDelta(data.lapTime);
       this.audio.playLapChime(data.isBest);
       if (this.selectedMode === 'tt' && data.isBest) {
         this._savePB({ bestLap: data.lapTime, car: racer.spec.name, samples: this.curGhostRec.slice() });
@@ -1108,6 +1137,7 @@ class TaichungGPGame {
       this.curGhostRec = [];
       this.showTeamRadio('ENGINEER', `完成第 ${racer.lap - 1} 圈！單圈 ${fmtTime(data.lapTime)}${data.isBest ? '（刷新個人最速！）' : ''}`);
     } else if (type === 'finish') {
+      if (racer.lastLapTime) this._commitLapDelta(racer.lastLapTime);
       this.audio.playLapChime(true);
       if (this.selectedMode === 'tt' && racer.bestLapTime) {
         const prev = this._loadPB();
@@ -1486,6 +1516,134 @@ class TaichungGPGame {
       ctx.fillStyle = `rgba(245, 250, 255, ${fa.toFixed(3)})`;
       ctx.fillRect(0, 0, w, h);
     }
+
+    // 3. Minimalist F1 Rear & Side Proximity Radar Arc (ONLY visible when a rival is within 25m behind/alongside!)
+    if (this.screen === 'racing' && this.selectedMode !== 'split' && this.racers.length > 1) {
+      const fwdX = -Math.sin(this.p1.yaw), fwdZ = -Math.cos(this.p1.yaw);
+      const rgtX =  Math.cos(this.p1.yaw), rgtZ = -Math.sin(this.p1.yaw);
+      const threats = [];
+      for (const r of this.racers) {
+        if (r === this.p1 || r.pitState === 'servicing') continue;
+        const dx = r.pos.x - this.p1.pos.x;
+        const dz = r.pos.z - this.p1.pos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 25 || dist < 0.5) continue;
+        const relFwd = dx * fwdX + dz * fwdZ;
+        const relRight = dx * rgtX + dz * rgtZ;
+        if (relFwd > 5.5 || relFwd < -24.5) continue;
+        threats.push({ dist, ang: Math.atan2(-relFwd, relRight) });
+      }
+      if (threats.length > 0) {
+        const cx = w * 0.5;
+        const cy = h - 188;
+        const rArc = 38;
+        ctx.save();
+        // Subtle base radar ring + tiny center F1 chevron
+        ctx.strokeStyle = 'rgba(220, 236, 255, 0.14)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rArc, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(220, 240, 255, 0.65)';
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 6);
+        ctx.lineTo(cx + 4.5, cy + 5);
+        ctx.lineTo(cx, cy + 2.5);
+        ctx.lineTo(cx - 4.5, cy + 5);
+        ctx.closePath();
+        ctx.fill();
+
+        for (const th of threats) {
+          const prox = Math.max(0, Math.min(1, 1 - (th.dist - 3.5) / 21.5));
+          const isDanger = th.dist < 9.5;
+          const halfSpan = 0.26 + prox * 0.34;
+          const alpha = 0.38 + prox * 0.62;
+          ctx.strokeStyle = isDanger
+            ? `rgba(255, 42, 36, ${alpha.toFixed(2)})`
+            : `rgba(255, 184, 0, ${alpha.toFixed(2)})`;
+          ctx.lineWidth = isDanger ? 5.2 : 3.8;
+          ctx.lineCap = 'round';
+          ctx.shadowColor = isDanger ? 'rgba(255, 42, 36, 0.85)' : 'rgba(255, 184, 0, 0.72)';
+          ctx.shadowBlur = isDanger ? 14 : 8;
+          ctx.beginPath();
+          ctx.arc(cx, cy, rArc, th.ang - halfSpan, th.ang + halfSpan);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+  }
+
+  _initDeltaTracker(circuitId) {
+    this._deltaCircuitId = circuitId;
+    this._curLapSplits = new Float32Array(DELTA_BUCKETS).fill(-1);
+    this._lastSplitBucket = -1;
+    this._pbDeltaBest = null;
+    this._pbLapSplits = null;
+    try {
+      const store = JSON.parse(localStorage.getItem(DELTA_KEY) || '{}');
+      const rec = store[circuitId];
+      if (rec && typeof rec.bestLap === 'number' && Array.isArray(rec.splits) && rec.splits.length === DELTA_BUCKETS) {
+        this._pbDeltaBest = rec.bestLap;
+        this._pbLapSplits = rec.splits;
+      }
+    } catch (_) {}
+  }
+
+  _sampleLapDelta() {
+    if (!this.p1 || this.screen !== 'racing' || this.p1.finished || this.p1.totalProgress <= 8) return null;
+    const lapElapsed = Math.max(0, this.raceTime - this.p1.lapStartTime);
+    const u = Math.max(0, Math.min(0.9999, this.p1.prevU));
+    const bIdx = Math.min(DELTA_BUCKETS - 1, Math.floor(u * DELTA_BUCKETS));
+
+    if (bIdx > this._lastSplitBucket && bIdx - this._lastSplitBucket < 40) {
+      const prevB = this._lastSplitBucket;
+      const prevT = prevB >= 0 ? this._curLapSplits[prevB] : 0;
+      const span = bIdx - Math.max(0, prevB);
+      for (let k = Math.max(0, prevB + 1); k <= bIdx; k++) {
+        const frac = span > 0 ? (k - Math.max(0, prevB)) / span : 1;
+        this._curLapSplits[k] = prevT + (lapElapsed - prevT) * frac;
+      }
+      this._lastSplitBucket = bIdx;
+    } else if (this._lastSplitBucket < 0 && bIdx < 20) {
+      for (let k = 0; k <= bIdx; k++) this._curLapSplits[k] = lapElapsed * (k / Math.max(1, bIdx));
+      this._lastSplitBucket = bIdx;
+    }
+
+    if (!this._pbLapSplits || this.p1.totalProgress < 25 || u < 0.015) return null;
+    const posF = u * DELTA_BUCKETS;
+    const i0 = Math.min(DELTA_BUCKETS - 1, Math.floor(posF));
+    const i1 = Math.min(DELTA_BUCKETS - 1, i0 + 1);
+    const t0 = this._pbLapSplits[i0];
+    const t1 = this._pbLapSplits[i1];
+    if (t0 < 0 || t1 < 0) return null;
+    const refT = t0 + (t1 - t0) * (posF - i0);
+    return lapElapsed - refT;
+  }
+
+  _commitLapDelta(lapTime) {
+    if (!lapTime || !isFinite(lapTime) || lapTime < 5) return;
+    const validCount = this._curLapSplits ? this._curLapSplits.reduce((acc, v) => acc + (v >= 0 ? 1 : 0), 0) : 0;
+    if (validCount > DELTA_BUCKETS * 0.6 && (this._pbDeltaBest === null || lapTime < this._pbDeltaBest)) {
+      // Fill any missing leading/trailing buckets cleanly by linear interpolation to lapTime
+      const finalized = new Array(DELTA_BUCKETS);
+      let lastVal = 0;
+      for (let k = 0; k < DELTA_BUCKETS; k++) {
+        if (this._curLapSplits[k] >= 0) lastVal = this._curLapSplits[k];
+        else lastVal = Math.min(lapTime, lastVal + (lapTime / DELTA_BUCKETS));
+        finalized[k] = Number(lastVal.toFixed(3));
+      }
+      this._pbDeltaBest = lapTime;
+      this._pbLapSplits = finalized;
+      try {
+        const store = JSON.parse(localStorage.getItem(DELTA_KEY) || '{}');
+        store[this._deltaCircuitId] = { bestLap: Number(lapTime.toFixed(3)), splits: finalized };
+        localStorage.setItem(DELTA_KEY, JSON.stringify(store));
+      } catch (_) {}
+    }
+    this._curLapSplits = new Float32Array(DELTA_BUCKETS).fill(-1);
+    this._lastSplitBucket = -1;
   }
 
   _updateHUD() {
@@ -1493,10 +1651,25 @@ class TaichungGPGame {
     const standings = this._getStandings();
     const p1Rank = standings.indexOf(this.p1) + 1;
 
-    // Top-right clock & lap
+    // Top-right clock, lap & Live Personal-Best Sector Delta!
     document.getElementById('hud-pos').textContent = `P${p1Rank} / ${standings.length}`;
     document.getElementById('hud-lap').textContent = `LAP ${Math.min(this.p1.lap, this.selectedLaps)} / ${this.selectedLaps}`;
     document.getElementById('hud-clock').textContent = fmtTime(this.raceTime);
+
+    const deltaEl = document.getElementById('hud-delta');
+    if (deltaEl) {
+      const dSec = this._sampleLapDelta();
+      if (dSec === null) {
+        deltaEl.className = 'hud-delta';
+      } else {
+        const clamped = Math.max(-99.99, Math.min(99.99, dSec));
+        const cls = clamped <= -0.02 ? 'faster' : (clamped >= 0.02 ? 'slower' : 'even');
+        deltaEl.className = `hud-delta show ${cls}`;
+        deltaEl.textContent = clamped < -0.005
+          ? `−${Math.abs(clamped).toFixed(2)}s`
+          : `+${Math.abs(clamped).toFixed(2)}s`;
+      }
+    }
 
     // Sectors
     for (let i = 0; i < 3; i++) {
@@ -1511,9 +1684,10 @@ class TaichungGPGame {
       }
     }
 
-    // High-Visibility F1 BOX BOX Pit-Stop Alert (DISABLED on Final Lap! Replaces corner banner cleanly so zero double-stack!)
+    // High-Visibility F1 BOX BOX Pit-Stop Alert (DISABLED on Final Lap!) OR Active Pit Limiter 80 KM/H Pill
     const cb = document.getElementById('corner-banner');
     const isFinalLap = this.p1.lap >= this.selectedLaps;
+    const pitLimOn = !!this.p1.pitLimiterActive && this.p1.pitState !== 'servicing';
     const needPit = !isFinalLap && (this.p1.tireLife < 38 || this.p1.wingHealth < 38) && this.p1.pitState !== 'servicing' && !this.p1.finished;
     if (this.track && this.track.setPitGuidance) this.track.setPitGuidance(needPit);
 
@@ -1521,8 +1695,16 @@ class TaichungGPGame {
     const hudDashEl = document.getElementById('hud-dash');
     if (hudDashEl) hudDashEl.classList.toggle('pit-urgent', needPit);
     if (pitAlert) {
-      pitAlert.classList.toggle('show', needPit);
-      if (needPit) {
+      pitAlert.classList.toggle('show', needPit || pitLimOn);
+      if (pitLimOn) {
+        pitAlert.classList.remove('imminent', 'critical');
+        const tagEl = document.getElementById('pit-call-tag');
+        const mainEl = document.getElementById('pit-call-main');
+        const distEl = document.getElementById('pit-call-dist');
+        if (tagEl) tagEl.textContent = 'PIT LIMITER';
+        if (mainEl) mainEl.textContent = '自動限速 80 KM/H';
+        if (distEl) distEl.textContent = '滑入前方綠色 PIT BOX 換胎格';
+      } else if (needPit) {
         const pl = this.track.pitLane;
         const uNow = this.p1.prevU;
         const inEntryWindow = uNow >= pl.entryStart - 0.012 && uNow <= pl.boxEnd;
@@ -1557,8 +1739,8 @@ class TaichungGPGame {
       }
     }
 
-    // Hide normal corner banner while Pit Call or Pit Servicing is active so only ONE slim pill sits at the very top!
-    const hideCorner = needPit || this.p1.pitState === 'servicing';
+    // Hide normal corner banner while Pit Call, Pit Limiter, or Pit Servicing is active so only ONE slim pill sits at the very top!
+    const hideCorner = needPit || pitLimOn || this.p1.pitState === 'servicing';
     if (cb) cb.style.display = hideCorner ? 'none' : 'flex';
     if (!hideCorner && cb) {
       if (this.p1.pitState === 'servicing') {
@@ -1633,7 +1815,8 @@ class TaichungGPGame {
     }
     const drsEl = document.getElementById('flag-drs');
     drsEl.className = 'flag-pill';
-    if (this.p1.drsOpen) { drsEl.classList.add('drs-open'); drsEl.textContent = 'DRS OPEN'; }
+    if (this.p1.pitLimiterActive) { drsEl.classList.add('pit-lim'); drsEl.textContent = 'PIT LIM 80'; }
+    else if (this.p1.drsOpen) { drsEl.classList.add('drs-open'); drsEl.textContent = 'DRS OPEN'; }
     else if (this.p1.drsAvailable) { drsEl.classList.add('drs-avail'); drsEl.textContent = 'DRS READY'; }
     else { drsEl.textContent = 'DRS (Space)'; }
 
@@ -2069,7 +2252,7 @@ class TaichungGPGame {
         this.audio.updateEngine(
           this.p1.rpmRatio, this.p1.throttle, this.p1.ersActive, this.p1.drsOpen,
           Math.min(1.15, Math.max(0, this.p1.speed) / 92), this.p1.tireLoad, this.p1.slipstream,
-          this._tunnelBlend, kerbInt
+          this._tunnelBlend, kerbInt, 1.0, !!this.p1.pitLimiterActive
         );
       }
       this._updateHUD();

@@ -147,6 +147,8 @@ export class RaceAudio {
     this.compressor = null;
     // Default bgm OFF so raw onboard F1 engine acoustics shine like a real F1 sim (toggleable in Pause!)
     this.flags = { engine: true, sfx: true, bgm: false, radio: true };
+    this.masterVol = 0.80; // 0..1 user master volume slider (default 80% -> 0.576 gain)
+    this.engineVol = 0.85; // 0..1 user engine volume slider (default 85% -> 1.0x tuned level)
     this.running = false;
     this.profile = 'v10_scream';
     this.cfg = ENGINE_PROFILES.v10_scream;
@@ -178,7 +180,7 @@ export class RaceAudio {
     this.compressor.release.value = 0.09;
 
     this.master = this.ctx.createGain();
-    this.master.gain.value = 0.56;
+    this.master.gain.value = Math.max(0.0001, this.masterVol * 0.72);
     this.master.connect(this.compressor);
     this.compressor.connect(this.ctx.destination);
 
@@ -212,6 +214,21 @@ export class RaceAudio {
       imag[i] = harmonics[i] * Math.sin(i * 0.72);
     }
     return ctx.createPeriodicWave(real, imag, { disableNormalization: false });
+  }
+
+  setVolume(kind, val01) {
+    const v = Math.max(0, Math.min(1, Number(val01)));
+    if (kind === 'master') {
+      this.masterVol = v;
+      if (this.master && this.ctx) {
+        this.master.gain.setTargetAtTime(Math.max(0.0001, v * 0.72), this.ctx.currentTime, 0.03);
+      }
+    } else if (kind === 'engine') {
+      this.engineVol = v;
+      if (this.nodes && this.nodes.outGain && this.ctx && this.flags.engine && this.running) {
+        this.nodes.outGain.gain.setTargetAtTime(Math.max(0.0001, 0.28 * (v / 0.85)), this.ctx.currentTime, 0.04);
+      }
+    }
   }
 
   setFlag(key, val) {
@@ -398,12 +415,13 @@ export class RaceAudio {
     this._blipBoost = 0;
     this._shiftCutUntil = 0;
     if (this.flags.engine) {
-      outGain.gain.setTargetAtTime(softStart ? 0.09 : 0.28, ctx.currentTime, softStart ? 0.28 : 0.10);
+      const initG = Math.max(0.0001, (softStart ? 0.09 : 0.28) * (this.engineVol / 0.85));
+      outGain.gain.setTargetAtTime(initG, ctx.currentTime, softStart ? 0.28 : 0.10);
     }
     if (this.flags.bgm) this.startBGM();
   }
 
-  updateEngine(rpmRatio, throttle, ersActive, drsActive, speedRatio, tireLoad = 0, slipstream = 0, tunnelBlend = 0, kerbIntensity = 0, gainScale = 1.0) {
+  updateEngine(rpmRatio, throttle, ersActive, drsActive, speedRatio, tireLoad = 0, slipstream = 0, tunnelBlend = 0, kerbIntensity = 0, gainScale = 1.0, pitLimiter = false) {
     if (!this.ctx || !this.nodes || !this.running) return;
     const now = this.ctx.currentTime;
     const cfg = this.cfg;
@@ -422,13 +440,16 @@ export class RaceAudio {
     const inCut = now < this._shiftCutUntil;
     const load = inCut ? 0.14 : (0.38 + throttle * 0.62);
 
-    // Subtle rev-limiter flutter right at redline (r > 1.01)
-    const limiterChop = (!cfg.isEV && r > 1.015 && Math.sin(now * 165) > 0.35) ? 0.42 : 1.0;
+    // Subtle rev-limiter flutter at redline OR authentic F1 Pit-Lane 80 km/h limiter cadence!
+    const redlineChop = (!cfg.isEV && r > 1.015 && Math.sin(now * 165) > 0.35) ? 0.42 : 1.0;
+    const pitChop = (!cfg.isEV && pitLimiter && throttle > 0.15 && Math.sin(now * 66) > 0.25) ? 0.62 : 1.0;
+    const limiterChop = redlineChop * pitChop;
 
     // Master Engine Output Gain (refined quiet purr at standstill idle, alive & fierce under throttle!)
     const standstillIdle = (speedRatio < 0.02 && throttle < 0.06) ? 0.56 : 1.0;
+    const engScale = this.engineVol / 0.85;
     const targetGain = this.flags.engine
-      ? Math.max(0.0001, (0.19 + 0.17 * load + (ersActive ? 0.04 : 0)) * limiterChop * standstillIdle * Math.max(0.15, gainScale))
+      ? Math.max(0.0001, (0.19 + 0.17 * load + (ersActive ? 0.04 : 0)) * limiterChop * standstillIdle * Math.max(0.15, gainScale) * engScale)
       : 0.0001;
     n.outGain.gain.setTargetAtTime(targetGain, now, inCut ? 0.008 : 0.025);
 
@@ -509,7 +530,7 @@ export class RaceAudio {
 
     // Concrete/Marble Tunnel Vault Reverb Resonance (booms realistically inside all 5 tunnels!)
     const tb = Math.max(0, Math.min(1, tunnelBlend));
-    const revGain = this.flags.engine ? Math.max(0.0001, tb * (0.34 + 0.36 * load)) : 0.0001;
+    const revGain = this.flags.engine ? Math.max(0.0001, tb * (0.34 + 0.36 * load) * engScale) : 0.0001;
     n.tunnelGain.gain.setTargetAtTime(revGain, now, 0.06);
 
     // Tactile Kerb Chatter Rumble
@@ -626,7 +647,7 @@ export class RaceAudio {
       }
       this.stopBGM();
     } else if (this.running) {
-      if (this.flags.engine && n.outGain) n.outGain.gain.setTargetAtTime(0.24, now, 0.05);
+      if (this.flags.engine && n.outGain) n.outGain.gain.setTargetAtTime(Math.max(0.0001, 0.24 * (this.engineVol / 0.85)), now, 0.05);
       if (this.flags.bgm) this.startBGM();
     }
   }

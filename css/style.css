@@ -556,10 +556,22 @@ html, body {
   font-family: var(--font-display); font-size: 12px; color: var(--muted);
 }
 .lap-badge .pos-big { color: var(--gold); font-size: 18px; font-weight: 900; }
+.clock-row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  margin: 3px 0 6px;
+}
 .clock-big {
   font-family: var(--font-display); font-size: 26px; font-weight: 900;
-  letter-spacing: 0.04em; margin: 3px 0 6px; color: #fff;
+  letter-spacing: 0.04em; color: #fff;
 }
+.hud-delta {
+  display: none; font-family: var(--font-display); font-size: 12px; font-weight: 900;
+  padding: 2px 7px; border-radius: 4px; letter-spacing: 0.03em; white-space: nowrap;
+}
+.hud-delta.show { display: inline-block; }
+.hud-delta.faster { color: #00f57a; background: rgba(0, 245, 122, 0.16); border: 1px solid rgba(0, 245, 122, 0.45); }
+.hud-delta.slower { color: #ff5a52; background: rgba(255, 59, 48, 0.16); border: 1px solid rgba(255, 59, 48, 0.45); }
+.hud-delta.even   { color: #cfdcf2; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.18); }
 .sectors-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
 .sec-pill {
   background: rgba(255,255,255,0.06); border-radius: 4px; padding: 4px 5px; text-align: center;
@@ -693,6 +705,23 @@ html, body {
 .flag-pill.drs-avail { border-color: var(--green); color: var(--green); background: rgba(0, 245, 122, 0.14); }
 .flag-pill.drs-open  { background: var(--green); color: #04120a; box-shadow: 0 0 14px rgba(0,245,122,0.6); }
 .flag-pill.ers-on    { background: var(--cyan); color: #03131a; box-shadow: 0 0 14px rgba(0,229,255,0.6); }
+.flag-pill.pit-lim   { background: #ffb800; color: #0a0d14; border-color: #ffd54f; box-shadow: 0 0 14px rgba(255,184,0,0.65); }
+
+/* Volume Sliders inside Pause Modal */
+.vol-sliders {
+  display: flex; flex-direction: column; gap: 9px;
+  padding: 10px 12px; border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.09);
+}
+.vol-row { display: flex; flex-direction: column; gap: 4px; }
+.vol-row label {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 12px; font-weight: 700; color: #dce7fa;
+}
+.vol-row label span:last-child { font-family: var(--font-display); font-size: 11px; color: var(--cyan); }
+.vol-row input[type="range"] {
+  width: 100%; accent-color: var(--cyan); cursor: pointer; height: 5px;
+}
 
 .bars-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 8px; font-size: 10px; }
 .mini-bar-wrap label { display: flex; justify-content: space-between; color: var(--muted); margin-bottom: 3px; font-weight: 700; white-space: nowrap; }
