@@ -746,7 +746,7 @@ export class RaceVFX {
       this.skids[idx].life = 18.0;
       this._dummy.position.set(
         pos.x - fwdX * rearOffset + rgtX * (sgn * trackW),
-        0.044,
+        (pos.y || 0) + 0.044,
         pos.z - fwdZ * rearOffset + rgtZ * (sgn * trackW)
       );
       this._dummy.rotation.set(0, yaw, 0);
@@ -953,6 +953,7 @@ export class Racer {
     this.rpmRatio = 0.2;
     this.pitchAnim = 0;
     this.rollAnim = 0;
+    this.roadPitch = 0;
     this.smokeTimer = 0;
     this.brakeHeat = 0;
     this.exhaustPop = 0;
@@ -1025,8 +1026,9 @@ export class Racer {
     const lat = col * 3.4;
 
     this.pos.copy(f.pos).addScaledVector(f.right, lat);
-    this.pos.y = 0;
+    this.pos.y = f.pos.y || 0;
     this.yaw = Math.atan2(-f.tan.x, -f.tan.z);
+    this.roadPitch = f.pitch || 0;
     this.speed = 0;
     this.steerAngle = 0;
     this.s = sStart;
@@ -1109,7 +1111,7 @@ export class Racer {
       const fBox = track.getFrameAtS(track.pitLane.boxCenter * track.totalLength);
       const boxPos = fBox.pos.clone().addScaledVector(fBox.right, track.pitLane.laneCenterLat);
       this.pos.lerp(boxPos, Math.min(1, dt * 4.5));
-      this.pos.y = 0;
+      this.pos.y = fBox.pos.y || 0;
       const boxYaw = Math.atan2(-fBox.tan.x, -fBox.tan.z);
       let dy = boxYaw - this.yaw;
       while (dy > Math.PI) dy -= Math.PI * 2;
@@ -1242,6 +1244,10 @@ export class Racer {
         this.speed = Math.max(-12, this.speed - 16 * this.brake * dt);
       }
     }
+    // Real Mountain Elevation Gravity Physics (climbs resist engine; steep downhills accelerate into hairpins!)
+    if (track.hasElevation && Math.abs(projBefore.frame.tan.y) > 0.002) {
+      this.speed -= 9.81 * projBefore.frame.tan.y * 1.45 * dt;
+    }
     if (this.speed > maxMs) {
       if (inPitLimiter) {
         // Smooth, strong automatic Pit Limiter deceleration down to 80 km/h (never overshoots Pit Box!)
@@ -1369,7 +1375,7 @@ export class Racer {
       const hitRightWall = proj.lateral > bounds.maxLat;
       const clampedLat = Math.max(bounds.minLat, Math.min(bounds.maxLat, proj.lateral));
       this.pos.copy(proj.frame.pos).addScaledVector(proj.frame.right, clampedLat);
-      this.pos.y = 0;
+      this.pos.y = proj.frame.pos.y || 0;
 
       // Measure actual angle & speed hitting the concrete barrier (glancing scrape vs heavy angled slam!)
       const trackYaw = Math.atan2(-proj.frame.tan.x, -proj.frame.tan.z);
@@ -1415,7 +1421,9 @@ export class Racer {
       this.lateral = clampedLat;
     } else {
       this.lateral = proj.lateral;
+      this.pos.y = proj.frame.pos.y || 0;
     }
+    this.roadPitch += ((proj.frame.pitch || 0) - (this.roadPitch || 0)) * Math.min(1, dt * 10);
 
     // Kerb titanium sparks, chassis chatter phase & high-speed floor plank sparks!
     const onKerb = !bounds.inPitLane && Math.abs(this.lateral) > track.halfWidth - 0.85;
@@ -1565,7 +1573,7 @@ export class Racer {
       }
     }
 
-    const lookDist = inPitApproach ? 14 : (20 + Math.min(34, this.speed * 0.35));
+    const lookDist = inPitApproach ? 14 : (track.hasElevation ? (15 + Math.min(26, this.speed * 0.28)) : (20 + Math.min(34, this.speed * 0.35)));
     const fAhead = track.getFrameAtS(this.s + lookDist);
     const fFar = track.getFrameAtS(this.s + lookDist * 1.9);
     const targetPos = fAhead.pos.clone().addScaledVector(fAhead.right, this.aiTargetLat);
@@ -1576,15 +1584,16 @@ export class Racer {
     let err = desiredYaw - this.yaw;
     while (err > Math.PI) err -= Math.PI * 2;
     while (err < -Math.PI) err += Math.PI * 2;
-    const steer = Math.max(-1, Math.min(1, err * (inPitApproach ? 3.2 : 2.6)));
+    const steer = Math.max(-1, Math.min(1, err * (inPitApproach ? 3.2 : (track.hasElevation ? 3.1 : 2.6))));
 
-    // Curvature-based target cornering speed (or controlled 72 km/h Pit Entry speed!)
+    // Curvature-based target cornering speed (handles ultra-tight 180° mountain hairpins smoothly!)
     const maxCurv = Math.max(Math.abs(fAhead.curvature), Math.abs(fFar.curvature));
     let targetKmh = this.spec.maxSpeedKmh * difficulty.pace * this.aiSkill;
     if (inPitApproach && this.prevU >= pl.entryStart - 0.02 && this.prevU <= pl.boxEnd + 0.01) {
       targetKmh = 68;
     } else if (maxCurv > 0.003) {
-      const cornerLimit = Math.max(108, 335 - maxCurv * 16500);
+      const minCorner = track.hasElevation ? 76 : 108;
+      const cornerLimit = Math.max(minCorner, 335 - maxCurv * 16500);
       targetKmh = Math.min(targetKmh, cornerLimit * difficulty.pace);
     }
 
@@ -1613,7 +1622,7 @@ export class Racer {
     this.mesh.position.set(this.pos.x, this.pos.y + kerbVibY, this.pos.z);
     this.mesh.rotation.order = 'YXZ';
     this.mesh.rotation.set(
-      (this.pitchAnim || 0) - dmgFrac * 0.024,
+      (this.roadPitch || 0) + (this.pitchAnim || 0) - dmgFrac * 0.024,
       this.yaw,
       (this.rollAnim || 0) + kerbRoll + dmgFrac * 0.042
     );

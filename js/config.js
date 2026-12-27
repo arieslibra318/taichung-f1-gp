@@ -443,6 +443,20 @@ export const CIRCUITS = [
     radioWelcome: '歡迎來到高雄亞洲新灣區夜賽！穿越 85 大樓與過港海底隧道！',
     radioGo: '五燈熄滅！沿著愛河灣大港橋全油門衝刺！',
   },
+  {
+    id: 'yilan_9bends',
+    region: '魔鬼山道',
+    towerTitle: '9-BENDS TOUGE',
+    name: '宜蘭九彎十八拐 · 魔鬼髮夾山道',
+    subtitle: '立體海拔 +60m · 9 連髮夾 · 石牌縣界 · 龜山島',
+    thumbUrl: './images/circuit_yilan_9bends.svg',
+    svgPath: 'M19.5,7.2 L71.2,7.1 L78.0,9.4 L78.0,15.4 L56.3,18.0 L57.2,23.2 L77.8,27.8 L74.4,32.0 L54.8,37.7 L72.0,46.7 L61.0,52.7 L31.5,51.9 L27.6,47.0 L45.7,38.2 L42.2,34.0 L20.2,31.7 L19.2,26.2 L38.8,19.9 L34.3,16.3 L12.2,15.6 L7.0,11.3 L12.2,7.1 Z',
+    defaultAtmos: 'dusk',
+    northLabel: 'N · 太平洋龜山島／礁溪',
+    southLabel: 'S · 石牌縣界海拔 600m',
+    radioWelcome: '歡迎挑戰「宜蘭九彎十八拐」立體山道！盤旋爬升 60m 後俯衝 9 連髮夾，注意下坡重力煞車點！',
+    radioGo: '五燈熄滅！全力衝上石牌縣界九彎十八拐！',
+  },
 ];
 
 // Clockwise 6-Stage Island-Wide Taiwan Relay Championship Order & Official F1 Points Table

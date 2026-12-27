@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="tougeSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0f1535"/>
+      <stop offset="35%" stop-color="#3f275c"/>
+      <stop offset="68%" stop-color="#c9564b"/>
+      <stop offset="100%" stop-color="#ffbe6b"/>
+    </linearGradient>
+    <linearGradient id="lanyangSea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#193c6e"/>
+      <stop offset="55%" stop-color="#0d2a52"/>
+      <stop offset="100%" stop-color="#0b3e62"/>
+    </linearGradient>
+    <linearGradient id="ridgeDark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#223e31"/>
+      <stop offset="100%" stop-color="#0e1e19"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="mist" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9"/></filter>
+  </defs>
+
+  <!-- Twilight Touge Sky -->
+  <rect width="640" height="210" fill="url(#tougeSky)"/>
+  <circle cx="510" cy="148" r="36" fill="#ffd88a" opacity="0.88" filter="url(#mist)"/>
+  <circle cx="510" cy="148" r="19" fill="#fff2c2" opacity="0.95"/>
+
+  <!-- Pacific Ocean & Iconic Guishan Island (Turtle Island Silhouette) -->
+  <rect x="310" y="160" width="330" height="100" fill="url(#lanyangSea)"/>
+  <path d="M440,174 Q468,142 500,150 Q522,155 544,162 Q558,158 568,166 Q574,172 584,174 Z" fill="#183242"/>
+  <path d="M474,148 Q500,150 524,162 L524,174 L474,174 Z" fill="#23485c" opacity="0.7"/>
+  <!-- Ocean Sunset Shimmer -->
+  <rect x="462" y="182" width="84" height="2.4" rx="1.2" fill="#ffd28a" opacity="0.58"/>
+  <rect x="478" y="192" width="66" height="2.2" rx="1.1" fill="#ffd28a" opacity="0.46"/>
+  <rect x="454" y="202" width="76" height="2.0" rx="1.0" fill="#ffd28a" opacity="0.34"/>
+
+  <!-- Lanyang Plain Distant Night/Dusk Lights -->
+  <polygon points="240,218 640,212 640,360 220,360" fill="#122132"/>
+  <g fill="#ffcf6e" opacity="0.72">
+    <circle cx="430" cy="236" r="1.6"/><circle cx="458" cy="240" r="1.8"/><circle cx="492" cy="234" r="1.5"/>
+    <circle cx="526" cy="244" r="1.9"/><circle cx="562" cy="238" r="1.6"/><circle cx="598" cy="246" r="1.7"/>
+    <circle cx="472" cy="254" r="1.5"/><circle cx="510" cy="258" r="1.8"/><circle cx="548" cy="256" r="1.5"/>
+    <circle cx="584" cy="264" r="1.7"/><circle cx="614" cy="258" r="1.6"/><circle cx="448" cy="266" r="1.4"/>
+  </g>
+
+  <!-- Towering Terraced Mountain Slope (Yilan / Beiyi Touge) -->
+  <path d="M0,78 Q125,52 248,118 Q352,165 445,248 L475,360 L0,360 Z" fill="url(#ridgeDark)"/>
+  <path d="M0,130 Q140,104 285,172 Q382,216 445,288 L455,360 L0,360 Z" fill="#1a3428"/>
+
+  <!-- Shipai Summit Viewing Pavilion (Top Left Ridge +60m) -->
+  <g transform="translate(86,58)">
+    <polygon points="-24,14 0,0 24,14" fill="#c41c1c"/>
+    <polygon points="-18,14 0,4 18,14" fill="#e6a628" opacity="0.65"/>
+    <rect x="-14" y="14" width="3" height="14" fill="#e5d7be"/>
+    <rect x="11" y="14" width="3" height="14" fill="#e5d7be"/>
+    <rect x="-20" y="27" width="40" height="4" fill="#7c8a9e"/>
+  </g>
+
+  <!-- Drifting Mountain Sea-of-Clouds Mist Layers -->
+  <ellipse cx="295" cy="196" rx="158" ry="18" fill="#e8f3ff" opacity="0.28" filter="url(#mist)"/>
+  <ellipse cx="185" cy="258" rx="145" ry="16" fill="#ffd9b3" opacity="0.22" filter="url(#mist)"/>
+
+  <!-- Iconic Multi-Tiered Elevated 9-Bends-18-Turns Zigzag Switchback Highway! -->
+  <!-- Concrete Viaduct Embankment Shadows under Switchbacks -->
+  <path d="M76,104 C205,96 262,118 228,142 C188,166 56,160 44,190 C32,220 278,210 326,242 C372,272 118,274 96,308 C76,338 308,334 452,356"
+        fill="none" stroke="#0c151f" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" transform="translate(0,8)"/>
+  <!-- Main Asphalt Switchback Ribbon -->
+  <path d="M76,104 C205,96 262,118 228,142 C188,166 56,160 44,190 C32,220 278,210 326,242 C372,272 118,274 96,308 C76,338 308,334 452,356"
+        fill="none" stroke="#1e2736" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Outer Mountain Hairpin Red/White Apex Curbs -->
+  <path d="M76,104 C205,96 262,118 228,142 C188,166 56,160 44,190 C32,220 278,210 326,242 C372,272 118,274 96,308 C76,338 308,334 452,356"
+        fill="none" stroke="#e10600" stroke-width="28" stroke-dasharray="10 10" opacity="0.45"/>
+  <!-- Center Double-Yellow Touge Stripe -->
+  <path d="M76,104 C205,96 262,118 228,142 C188,166 56,160 44,190 C32,220 278,210 326,242 C372,272 118,274 96,308 C76,338 308,334 452,356"
+        fill="none" stroke="#ffd016" stroke-width="2.2" stroke-dasharray="10 8"/>
+  <!-- Racing Tail-Light & Headlight Long-Exposure Streaks Carving Down the Hairpins! -->
+  <path d="M76,104 C205,96 262,118 228,142 C188,166 56,160 44,190 C32,220 278,210 326,242 C372,272 118,274 96,308 C76,338 308,334 452,356"
+        fill="none" stroke="#ff3826" stroke-width="3.2" opacity="0.88" filter="url(#glow)" transform="translate(-4,0)"/>
+  <path d="M76,104 C205,96 262,118 228,142 C188,166 56,160 44,190 C32,220 278,210 326,242 C372,272 118,274 96,308 C76,338 308,334 452,356"
+        fill="none" stroke="#00e5ff" stroke-width="2.2" opacity="0.80" filter="url(#glow)" transform="translate(5,0)"/>
+
+  <!-- Iconic Taiwanese Orange-Rimmed Convex Mountain Blind-Corner Mirrors! -->
+  <g>
+    <line x1="254" y1="128" x2="254" y2="112" stroke="#cbd5e1" stroke-width="2.2"/>
+    <circle cx="254" cy="110" r="5.5" fill="#e2f2ff" stroke="#ff6200" stroke-width="2.5"/>
+    <line x1="24" y1="192" x2="24" y2="176" stroke="#cbd5e1" stroke-width="2.2"/>
+    <circle cx="24" cy="174" r="5.5" fill="#e2f2ff" stroke="#ff6200" stroke-width="2.5"/>
+    <line x1="354" y1="246" x2="354" y2="228" stroke="#cbd5e1" stroke-width="2.2"/>
+    <circle cx="354" cy="226" r="6" fill="#e2f2ff" stroke="#ff6200" stroke-width="2.6"/>
+    <line x1="72" y1="312" x2="72" y2="294" stroke="#cbd5e1" stroke-width="2.2"/>
+    <circle cx="72" cy="292" r="6" fill="#e2f2ff" stroke="#ff6200" stroke-width="2.6"/>
+  </g>
+</svg>

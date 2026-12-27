@@ -2,9 +2,9 @@
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=glass3';
-import { TaichungCircuit } from './track.js?v=pit5';
-import { ModelBank, RaceVFX, Racer } from './car.js?v=pro2';
+import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=touge1';
+import { TaichungCircuit } from './track.js?v=touge2';
+import { ModelBank, RaceVFX, Racer } from './car.js?v=touge1';
 import { RaceAudio } from './audio.js?v=pro2';
 
 const PB_KEY = 'taichung_gp_pb_v1';
@@ -1429,35 +1429,36 @@ class TaichungGPGame {
 
     const targetPos = new THREE.Vector3();
     const lookTarget = new THREE.Vector3();
+    const slopeSin = Math.sin(racer.roadPitch || 0);
 
     if (mode === 'tcam') {
       const [ox, oy, oz] = racer.spec.tcamPos;
-      targetPos.copy(racer.pos).addScaledVector(fwd, -oz - 0.85 - gBack * 0.32).addScaledVector(right, gLat * 0.28).add(new THREE.Vector3(ox + shX * 0.4, oy + 0.25 + shY * 0.4, 0));
-      lookTarget.copy(racer.pos).addScaledVector(fwd, 28).addScaledVector(right, gLat * 0.9).add(new THREE.Vector3(0, 0.75 + Math.min(0, racer.gLong * 0.08), 0));
+      targetPos.copy(racer.pos).addScaledVector(fwd, -oz - 0.85 - gBack * 0.32).addScaledVector(right, gLat * 0.28).add(new THREE.Vector3(ox + shX * 0.4, oy + 0.25 + shY * 0.4 - slopeSin * 1.1, 0));
+      lookTarget.copy(racer.pos).addScaledVector(fwd, 28).addScaledVector(right, gLat * 0.9).add(new THREE.Vector3(0, 0.75 + slopeSin * 26 + Math.min(0, racer.gLong * 0.08), 0));
       cam.position.lerp(targetPos, Math.min(1, dt * 20));
     } else if (mode === 'chase') {
       targetPos.copy(racer.pos)
         .addScaledVector(fwd, -7.0 - speedRatio * 1.15 - gBack)
         .addScaledVector(right, -gLat + racer.steerAngle * -0.55)
-        .add(new THREE.Vector3(shX, 2.58 + shY - Math.max(0, -racer.gLong) * 0.07, 0));
+        .add(new THREE.Vector3(shX, 2.58 + shY - slopeSin * 3.8 - Math.max(0, -racer.gLong) * 0.07, 0));
       lookTarget.copy(racer.pos)
         .addScaledVector(fwd, 13)
         .addScaledVector(right, gLat * 0.6)
-        .add(new THREE.Vector3(0, 0.84 + Math.min(0, racer.gLong * 0.06), 0));
+        .add(new THREE.Vector3(0, 0.84 + slopeSin * 13 + Math.min(0, racer.gLong * 0.06), 0));
       cam.position.lerp(targetPos, Math.min(1, dt * 11));
     } else if (mode === 'rear') {
-      targetPos.copy(racer.pos).addScaledVector(fwd, -5.5 - gBack * 0.75).addScaledVector(right, -gLat * 0.65).add(new THREE.Vector3(shX, 1.52 + shY, 0));
-      lookTarget.copy(racer.pos).addScaledVector(fwd, 18).add(new THREE.Vector3(0, 0.72, 0));
+      targetPos.copy(racer.pos).addScaledVector(fwd, -5.5 - gBack * 0.75).addScaledVector(right, -gLat * 0.65).add(new THREE.Vector3(shX, 1.52 + shY - slopeSin * 2.5, 0));
+      lookTarget.copy(racer.pos).addScaledVector(fwd, 18).add(new THREE.Vector3(0, 0.72 + slopeSin * 18, 0));
       cam.position.lerp(targetPos, Math.min(1, dt * 14));
     } else if (mode === 'cockpit') {
       const [ox, oy, oz] = racer.spec.cockpitCam;
       targetPos.copy(racer.pos).addScaledVector(fwd, -oz - gBack * 0.12).add(new THREE.Vector3(ox + shX * 0.3, oy + shY * 0.3, 0));
-      lookTarget.copy(racer.pos).addScaledVector(fwd, 35).add(new THREE.Vector3(0, oy - 0.08, 0));
+      lookTarget.copy(racer.pos).addScaledVector(fwd, 35).add(new THREE.Vector3(0, oy - 0.08 + slopeSin * 34, 0));
       cam.position.copy(targetPos);
     } else {
       const [ox, oy, oz] = racer.spec.noseCam;
       targetPos.copy(racer.pos).addScaledVector(fwd, -oz).add(new THREE.Vector3(ox + shX * 0.25, oy + shY * 0.25, 0));
-      lookTarget.copy(racer.pos).addScaledVector(fwd, 40).add(new THREE.Vector3(0, oy - 0.05, 0));
+      lookTarget.copy(racer.pos).addScaledVector(fwd, 40).add(new THREE.Vector3(0, oy - 0.05 + slopeSin * 38, 0));
       cam.position.copy(targetPos);
     }
 
@@ -1764,8 +1765,13 @@ class TaichungGPGame {
           document.getElementById('corner-text').textContent = `${c.name} · ${c.action} (${c.distM}m)`;
         } else {
           const drsZ = this.track.isInDRS(this.p1.prevU);
+          const elevTag = this.track.hasElevation
+            ? ` · 海拔 ${Math.round(this.p1.pos.y * 10)}m${this.p1.roadPitch > 0.015 ? ' ↗' : (this.p1.roadPitch < -0.015 ? ' ↘' : '')}`
+            : '';
           document.getElementById('corner-arrow').textContent = drsZ ? 'DRS' : '▲';
-          document.getElementById('corner-text').textContent = drsZ ? `${drsZ.name} · Space 開啟 DRS` : this.track.sectorNames[this.track.getSector(this.p1.prevU)];
+          document.getElementById('corner-text').textContent = drsZ
+            ? `${drsZ.name} · Space 開啟 DRS${elevTag}`
+            : `${this.track.sectorNames[this.track.getSector(this.p1.prevU)]}${elevTag}`;
         }
       }
     }
@@ -2178,7 +2184,7 @@ class TaichungGPGame {
           b.syncMesh();
 
           // 4. Blazing Spark Shower at Exact Contact Point + Durability Drain + Crash SFX + Camera Jolt!
-          const hitPos = new THREE.Vector3((a.pos.x + b.pos.x) * 0.5, 0.36, (a.pos.z + b.pos.z) * 0.5);
+          const hitPos = new THREE.Vector3((a.pos.x + b.pos.x) * 0.5, (a.pos.y + b.pos.y) * 0.5 + 0.36, (a.pos.z + b.pos.z) * 0.5);
           const avgVx = (aVx + bVx) * 0.35, avgVz = (aVz + bVz) * 0.35;
           const sparkVelA = new THREE.Vector3(-mtvX * 7 + avgVx, 3.2, -mtvZ * 7 + avgVz);
           const sparkVelB = new THREE.Vector3( mtvX * 7 + avgVx, 3.2,  mtvZ * 7 + avgVz);
@@ -2241,11 +2247,11 @@ class TaichungGPGame {
 
         if (this.carFloodLight) {
           const fx = -Math.sin(this.p1.yaw), fz = -Math.cos(this.p1.yaw);
-          this.carFloodLight.position.set(this.p1.pos.x + fx * 12, 9.5, this.p1.pos.z + fz * 12);
+          this.carFloodLight.position.set(this.p1.pos.x + fx * 12, (this.p1.pos.y || 0) + 9.5, this.p1.pos.z + fz * 12);
         }
         if (this.brakeGlowLight) {
           const rx = Math.sin(this.p1.yaw), rz = Math.cos(this.p1.yaw);
-          this.brakeGlowLight.position.set(this.p1.pos.x + rx * 2.55, 0.65, this.p1.pos.z + rz * 2.55);
+          this.brakeGlowLight.position.set(this.p1.pos.x + rx * 2.55, (this.p1.pos.y || 0) + 0.65, this.p1.pos.z + rz * 2.55);
           this.brakeGlowLight.intensity = this.p1.brake > 0.12 ? 14.0 * this.p1.brake : 2.2;
         }
         const kerbInt = (this.p1.onKerb && this.p1.speed > 12) ? Math.min(1, this.p1.speed / 62) : 0;

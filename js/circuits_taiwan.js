@@ -222,7 +222,7 @@ function buildSplineTunnel(circuit, {
       const [lat, y] = profile[j];
       const wx = f.pos.x + f.right.x * lat;
       const wz = f.pos.z + f.right.z * lat;
-      inPos.push(wx, y, wz);
+      inPos.push(wx, f.pos.y + y, wz);
       inUvs.push(frac * 6, j / (P - 1));
     }
     if (withMountainCap) {
@@ -234,7 +234,7 @@ function buildSplineTunnel(circuit, {
         const yScaled = y > crownH + 1.5 ? (crownH + 1.5 + (y - (crownH + 1.5)) * lift) : y;
         const wx = f.pos.x + f.right.x * lat;
         const wz = f.pos.z + f.right.z * lat;
-        capPos.push(wx, yScaled, wz);
+        capPos.push(wx, y <= 0.05 ? Math.min(0, f.pos.y - 1.5) : f.pos.y + yScaled, wz);
       }
     }
   }
@@ -313,7 +313,7 @@ function buildSplineTunnel(circuit, {
     // Overhead twin tunnel ceiling lights every 2 rings
     if (i % 2 === 0) {
       for (const lx of [-3.4, 3.4]) {
-        dummy.position.set(f.pos.x + f.right.x * lx, crownH - 0.52, f.pos.z + f.right.z * lx);
+        dummy.position.set(f.pos.x + f.right.x * lx, f.pos.y + crownH - 0.52, f.pos.z + f.right.z * lx);
         dummy.rotation.set(0, yaw, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
@@ -326,7 +326,7 @@ function buildSplineTunnel(circuit, {
       const sides = style === 'gallery' ? [1] : [-1, 1];
       for (const sgn of sides) {
         const lat = sgn * (halfSpan - 0.25);
-        dummy.position.set(f.pos.x + f.right.x * lat, 1.55, f.pos.z + f.right.z * lat);
+        dummy.position.set(f.pos.x + f.right.x * lat, f.pos.y + 1.55, f.pos.z + f.right.z * lat);
         dummy.rotation.set(0, yaw, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
@@ -337,7 +337,7 @@ function buildSplineTunnel(circuit, {
     // Ocean-view concrete gallery pillars on outer left (-X) for Qingshui Cliff semi-open tunnel
     if (style === 'gallery' && i % 2 === 0) {
       const lat = -(halfSpan - 0.55);
-      dummy.position.set(f.pos.x + f.right.x * lat, crownH * 0.5, f.pos.z + f.right.z * lat);
+      dummy.position.set(f.pos.x + f.right.x * lat, f.pos.y + crownH * 0.5, f.pos.z + f.right.z * lat);
       dummy.rotation.set(0, yaw, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
@@ -347,7 +347,7 @@ function buildSplineTunnel(circuit, {
     // Twin cylindrical ceiling jet ventilation fans inside enclosed tunnels
     if (style === 'enclosed' && i % 6 === 3) {
       for (const fx of [-2.2, 2.2]) {
-        dummy.position.set(f.pos.x + f.right.x * fx, crownH - 1.15, f.pos.z + f.right.z * fx);
+        dummy.position.set(f.pos.x + f.right.x * fx, f.pos.y + crownH - 1.15, f.pos.z + f.right.z * fx);
         dummy.rotation.set(Math.PI / 2, yaw, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
@@ -376,7 +376,7 @@ function buildSplineTunnel(circuit, {
   for (const endIdx of [0, steps]) {
     const { f } = rings[endIdx];
     const portal = new THREE.Group();
-    portal.position.set(f.pos.x, 0, f.pos.z);
+    portal.position.set(f.pos.x, f.pos.y, f.pos.z);
     portal.rotation.y = Math.atan2(-f.tan.x, -f.tan.z);
 
     // Thick reinforced portal side piers + overhead lintel fascia
@@ -1191,6 +1191,208 @@ export const EXTRA_CIRCUITS = {
         { x: 0, z:  520, r: 300 }, // Keep south shipping channel clear
       ]);
 
+      return (dt, t) => anim.forEach((fn) => fn(dt, t));
+    },
+  },
+
+  // =========================================================================
+  // 7th CIRCUIT: 宜蘭九彎十八拐 · 魔鬼髮夾山道 (YILAN 9-BENDS TOUGE GP)
+  // Real 3D Mountain Elevation Climb (0m -> +60m Shipai Summit -> 0m Downhill!)
+  // 9 Numbered 180° Switchback Hairpins, Mountain Convex Mirrors, Sea of Clouds & Guishan Island!
+  // =========================================================================
+  yilan_9bends: {
+    startAnchor: [-260, -345],
+    controlPoints: [
+      // 100% Flat Jiaoxi Start/Finish & Pit Straight (y = 0)
+      [-260,  0, -345], [  20,  0, -345], [ 290,  0, -345], [ 435,  0, -345],
+      // Hairpin 1 — East Mountain Climb Entry (y = 0 -> 14m)
+      [ 515,  1, -305], [ 510,  9, -220],
+      // Hairpin 2 — Terraced Left Switchback (y = 14 -> 26m)
+      [ 345, 16, -210], [ 225, 21, -180], [ 220, 26, -105],
+      // Hairpin 3 — East Cliff Overlook Right Hairpin (y = 28 -> 41m)
+      [ 365, 31,  -85], [ 495, 36,  -55], [ 500, 41,   25],
+      // Hairpin 4 — Sea-of-Clouds Left Switchback (y = 43 -> 54m)
+      [ 350, 46,   45], [ 215, 50,   88], [ 220, 54,  165],
+      // Hairpin 5 -> SHIPAI SUMMIT RIDGE (Elevation +60m!)
+      [ 380, 58,  198], [ 435, 60,  290], [ 280, 60,  352], [  75, 60,  352],
+      // Hairpin 6 — Devil's Downhill Plunge Starts! (y = 60 -> 40m)
+      [-115, 56,  335], [-150, 50,  248], [ -10, 45,  212], [  78, 40,  150],
+      // Hairpin 7 — Toucheng Mid-Cliff Switchback (y = 40 -> 22m)
+      [  72, 35,   72], [-112, 31,   52], [-260, 27,   26], [-265, 22,  -54],
+      // Hairpin 8 — Lower Mountain Hairpin -> Carved Tunnel Descent (y = 22 -> 9m)
+      [-115, 18,  -78], [ -15, 14, -124], [ -20,  9, -198],
+      // Hairpin 9 — Final Devil's Hairpin Plunging Back to Jiaoxi Plain (y = 9 -> 0m)
+      [-180,  5, -210], [-355,  1, -216], [-425,  0, -282], [-365,  0, -345],
+    ],
+    tunnelZones: [
+      { start: 0.878, end: 0.924 }, // 頭城九彎穿山隧道（下坡終段穿山出蘭陽！）
+    ],
+    landmarks: [
+      { id: 'guishan', name: '太平洋龜山島',     x:  120, z: -610, color: '#38bdf8' },
+      { id: 'shipai',  name: '石牌縣界高點 +60m', x:  185, z:  352, color: '#ffd016' },
+      { id: 'east9',   name: '上山盤旋 4 連髮夾', x:  360, z:  -55, color: '#ff6b4a' },
+      { id: 'west9',   name: '下山魔鬼 5 連髮夾', x: -135, z:   55, color: '#ef4444' },
+    ],
+    corners: [
+      { sFrac: 0.168, dir: 'R', name: '第 1 拐 · 礁溪上山起點髮夾',   action: '重煞右切開始陡坡爬升！' },
+      { sFrac: 0.251, dir: 'L', name: '第 2 拐 · 蘭陽山壁 180° 左髮夾', action: '大角度左髮夾防內側刮牆' },
+      { sFrac: 0.329, dir: 'R', name: '第 3 拐 · 絕壁太平洋右髮夾',   action: '重煞右轉 · 海拔 +36m' },
+      { sFrac: 0.410, dir: 'L', name: '第 4 拐 · 雲海之巔左髮夾',     action: '穿過雲海層陡升攻頂！' },
+      { sFrac: 0.463, dir: 'R', name: '第 5 拐 · 石牌縣界山頂彎',     action: '衝上 +60m 最高點觀景稜線！' },
+      { sFrac: 0.609, dir: 'R', name: '第 6 拐 · 魔鬼下坡首發髮夾',   action: '下坡重力加速 · 提早重煞右切！' },
+      { sFrac: 0.684, dir: 'L', name: '第 7 拐 · 頭城斷崖左髮夾',     action: '俯衝左切 · 嚴防高速推頭！' },
+      { sFrac: 0.775, dir: 'R', name: '第 8 拐 · 九彎雙疊右髮夾',     action: '180° 陡降右髮夾！' },
+      { sFrac: 0.849, dir: 'L', name: '第 9 拐 · 坪林峽谷最終髮夾',   action: '最後左髮夾切入穿山隧道！' },
+      { sFrac: 0.955, dir: 'R', name: '礁溪平原終點回頭彎',           action: '衝出山洞全油門殺向終點！' },
+    ],
+    drsZones: [
+      { start: 0.015, end: 0.150, name: 'DRS 1 · 礁溪蘭陽主直道（起跑線 → 第 1 拐）' },
+      { start: 0.505, end: 0.578, name: 'DRS 2 · 石牌縣界山頂稜線直道（海拔 +60m）' },
+    ],
+    sectorNames: [
+      'S1 礁溪平原 · 上山第 1–3 拐盤旋爬坡',
+      'S2 雲海第 4–5 拐 · 石牌縣界海拔 +60m',
+      'S3 魔鬼下坡第 6–9 拐 · 頭城穿山隧道',
+    ],
+    roadGantries: [
+      { u: 0.132, zh: '台 9 線北宜 · 前方九彎十八拐爬坡', en: 'PROVINCIAL HWY 9 · 9-BENDS CLIMB', bg: '#0a6e3d' },
+      { u: 0.525, zh: '石牌縣界公園 · 海拔 600m 最高點', en: 'SHIPAI SUMMIT · LANYANG OVERLOOK', bg: '#9c2d19' },
+      { u: 0.590, zh: '魔鬼連續下坡髮夾 · 注意提早重煞', en: 'STEEP DOWNHILL HAIRPINS · BRAKE EARLY', bg: '#b80f24' },
+    ],
+    buildScenery(circuit) {
+      const g = circuit.group;
+      const anim = [];
+
+      // 1. Pacific Ocean & Iconic GUISHAN ISLAND (龜山島 — Twin Volcanic Turtle Silhouette in NE Pacific!)
+      const oceanTex = makeOceanTexture();
+      const ocean = new THREE.Mesh(
+        new THREE.PlaneGeometry(3000, 1200),
+        new THREE.MeshStandardMaterial({ map: oceanTex, roughness: 0.15, metalness: 0.62, emissive: 0x072d50, emissiveIntensity: 0.34 })
+      );
+      ocean.rotation.x = -Math.PI / 2;
+      ocean.position.set(120, -0.12, -990);
+      g.add(ocean);
+
+      const turtle = new THREE.Group();
+      turtle.position.set(120, 0, -640);
+      const islMat = new THREE.MeshStandardMaterial({ color: 0x1d3b34, emissive: 0x091a18, emissiveIntensity: 0.25, roughness: 0.86 });
+      // Turtle shell peak (401 Highlands) + Turtle head cliff facing east!
+      const shell = new THREE.Mesh(new THREE.ConeGeometry(118, 125, 9), islMat);
+      shell.scale.set(1.55, 1.0, 0.85);
+      shell.position.set(-20, 56, 0);
+      turtle.add(shell);
+      const head = new THREE.Mesh(new THREE.ConeGeometry(54, 72, 7), islMat);
+      head.scale.set(1.15, 1.0, 0.78);
+      head.position.set(138, 32, 12);
+      turtle.add(head);
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(46, 28, 6), islMat);
+      tail.scale.set(1.8, 0.6, 0.65);
+      tail.position.set(-165, 10, -8);
+      turtle.add(tail);
+      g.add(turtle);
+
+      // 2. SHIPAI SUMMIT PAVILION (石牌縣界景觀紅亭 standing beside the +60m ridge overlooking all 9 hairpins!)
+      const fSum = circuit.getFrameAtS(0.535 * circuit.totalLength);
+      const sumP = fSum.pos.clone().addScaledVector(fSum.right, -(circuit.halfWidth + 13));
+      const pav = new THREE.Group();
+      pav.position.set(sumP.x, fSum.pos.y, sumP.z);
+      pav.rotation.y = Math.atan2(-fSum.tan.x, -fSum.tan.z);
+      const deckMat = new THREE.MeshStandardMaterial({ color: 0x5c687a, roughness: 0.65 });
+      const redColMat = new THREE.MeshStandardMaterial({ color: 0xb81414, roughness: 0.36 });
+      const goldRoofMat = new THREE.MeshStandardMaterial({ color: 0xd99b26, emissive: 0x6b4506, emissiveIntensity: 0.42, roughness: 0.32 });
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(18, 2.2, 14), deckMat);
+      deck.position.y = -0.8; pav.add(deck);
+      // Tall support column anchoring summit overlook deck down to mountain floor
+      const deckPier = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 7.5, fSum.pos.y + 2, 10), deckMat);
+      deckPier.position.y = -(fSum.pos.y * 0.5 + 1.5); pav.add(deckPier);
+      for (const [px, pz] of [[-6, -4], [6, -4], [-6, 4], [6, 4]]) {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 6.2, 8), redColMat);
+        col.position.set(px, 3.3, pz); pav.add(col);
+      }
+      const pRoof = new THREE.Mesh(new THREE.ConeGeometry(11.5, 4.6, 4), goldRoofMat);
+      pRoof.rotation.y = Math.PI / 4; pRoof.position.y = 8.4; pav.add(pRoof);
+      g.add(pav);
+
+      // 3. ICONIC TAIWANESE MOUNTAIN BLIND-CORNER CONVEX TRAFFIC MIRRORS (橘框凸面反光鏡 at ALL 9 hairpins!)
+      const poleMat = new THREE.MeshStandardMaterial({ color: 0xdbe5f2, metalness: 0.78, roughness: 0.25 });
+      const orangeRimMat = new THREE.MeshBasicMaterial({ color: 0xff5a00 });
+      const mirrorGlassMat = new THREE.MeshStandardMaterial({ color: 0xe6f4ff, metalness: 0.96, roughness: 0.04, envMapIntensity: 1.8 });
+      const mirrorPoleGeo = new THREE.CylinderGeometry(0.11, 0.14, 4.4, 8);
+      const mirrorRimGeo = new THREE.TorusGeometry(0.92, 0.14, 8, 20);
+      const mirrorLensGeo = new THREE.SphereGeometry(0.86, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.35);
+
+      for (const corner of circuit.corners) {
+        const fa = circuit.getFrameAtS(corner.sFrac * circuit.totalLength);
+        const outerSide = corner.dir === 'R' ? -1 : 1;
+        const mp = fa.pos.clone().addScaledVector(fa.right, outerSide * (circuit.halfWidth + 2.35));
+        const mg = new THREE.Group();
+        mg.position.set(mp.x, fa.pos.y, mp.z);
+        mg.rotation.y = Math.atan2(-fa.tan.x, -fa.tan.z) + (corner.dir === 'R' ? 0.55 : -0.55);
+        const pole = new THREE.Mesh(mirrorPoleGeo, poleMat);
+        pole.position.y = 2.2; mg.add(pole);
+        const rim = new THREE.Mesh(mirrorRimGeo, orangeRimMat);
+        rim.position.set(0, 4.1, 0.12); mg.add(rim);
+        const lens = new THREE.Mesh(mirrorLensGeo, mirrorGlassMat);
+        lens.rotation.x = Math.PI / 2;
+        lens.position.set(0, 4.1, -0.32); mg.add(lens);
+        g.add(mg);
+      }
+
+      // 4. CONTINUOUS HOLLOW 3D TOUCHENG MOUNTAIN TUNNEL (頭城九彎穿山隧道 u = 0.878..0.924 on downhill!)
+      buildSplineTunnel(circuit, {
+        uStart: 0.878,
+        uEnd: 0.924,
+        style: 'enclosed',
+        titleZh: '頭城九彎穿山隧道',
+        titleEn: 'TOUCHENG 9-BENDS TUNNEL · YILAN',
+        portalBg: '#0a6e3d',
+        liningTheme: 'concrete',
+        lightColor: 0xffe09c,
+        accentColor: 0xffb800,
+        capColor: 0x1e4028,
+        capEmissive: 0x0a1c10,
+      });
+
+      // 5. DRIFTING MOUNTAIN SEA-OF-CLOUDS MIST LAYERS (floating gently across the valley between switchback tiers!)
+      const mc = document.createElement('canvas'); mc.width = 256; mc.height = 256;
+      const mctx = mc.getContext('2d');
+      const mgr = mctx.createRadialGradient(128, 128, 12, 128, 128, 124);
+      mgr.addColorStop(0, 'rgba(235, 245, 255, 0.34)');
+      mgr.addColorStop(0.55, 'rgba(215, 232, 250, 0.15)');
+      mgr.addColorStop(1, 'rgba(200, 220, 245, 0)');
+      mctx.fillStyle = mgr; mctx.fillRect(0, 0, 256, 256);
+      const mistTex = new THREE.CanvasTexture(mc);
+      const mistMat = new THREE.MeshBasicMaterial({ map: mistTex, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+      const mistClouds = [];
+      for (const [mx, my, mz, mw, mh, ph] of [
+        [ 140, 19, -110, 320, 220, 0.0],
+        [ 320, 34,   15, 290, 210, 1.4],
+        [-110, 22,  140, 310, 220, 2.7],
+        [  30, 36,  230, 340, 240, 4.1],
+        [-180, 15, -135, 280, 200, 5.2],
+      ]) {
+        const cm = new THREE.Mesh(new THREE.PlaneGeometry(mw, mh), mistMat);
+        cm.rotation.x = -Math.PI / 2;
+        cm.position.set(mx, my, mz);
+        g.add(cm);
+        mistClouds.push({ mesh: cm, baseX: mx, baseY: my, ph });
+      }
+      anim.push((dt, t) => {
+        for (const mcObj of mistClouds) {
+          mcObj.mesh.position.x = mcObj.baseX + Math.sin(t * 0.14 + mcObj.ph) * 28;
+          mcObj.mesh.position.y = mcObj.baseY + Math.cos(t * 0.22 + mcObj.ph) * 1.4;
+        }
+      });
+
+      // 6. ROAD-CLEARED Towering Yilan & Xueshan Mountain Ridges Surrounding the Switchback Basin!
+      addClearedMountainRange(circuit, [
+        [ 760, -180, 195, 260, 1.3, 1.4, 0.2], [ 790,  210, 210, 290, 1.3, 1.3, 0.6],
+        [ 520,  640, 220, 310, 1.5, 1.1, 0.3], [ 110,  690, 235, 325, 1.6, 1.1, 0.1],
+        [-310,  650, 215, 295, 1.5, 1.1, 0.7], [-660,  320, 205, 275, 1.3, 1.4, 0.4],
+        [-710,  -95, 195, 250, 1.2, 1.5, 0.5], [ 110,  -55,  54,  68, 1.1, 0.9, 0.2],
+      ], 0x1d3e28, 0x091910);
+
+      circuit._buildBoulevardTreesOnly();
       return (dt, t) => anim.forEach((fn) => fn(dt, t));
     },
   },

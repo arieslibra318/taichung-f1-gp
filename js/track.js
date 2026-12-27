@@ -1,7 +1,7 @@
 // TAICHUNG GP — High-Fidelity Real Taichung 7th Redevelopment Zone Circuit
 // Real Compass: North = -Z (臺灣大道三段), South = +Z (市政路), West = -X (朝富路/秋紅谷), East = +X (文心路/中捷綠線)
 import * as THREE from '../vendor/three.module.js';
-import { EXTRA_CIRCUITS } from './circuits_taiwan.js?v=pro1';
+import { EXTRA_CIRCUITS } from './circuits_taiwan.js?v=touge1';
 
 export class TaichungCircuit {
   constructor(scene, gltfLoader, circuitId = 'taichung') {
@@ -54,6 +54,7 @@ export class TaichungCircuit {
     this.animTime = 0;
     this.customUpdater = null;
     this.tunnelZones = [];
+    this.hasElevation = false;
     this.racingLineMesh = null;
     this.racingLineSpeeds = [];
     this.racingLineColors = null;
@@ -254,7 +255,7 @@ export class TaichungCircuit {
       const cz = smp.pos.z + smp.right.z * apexLat;
       const lx = cx - smp.right.x * halfLineW, lz = cz - smp.right.z * halfLineW;
       const rx = cx + smp.right.x * halfLineW, rz = cz + smp.right.z * halfLineW;
-      pos.push(lx, 0.068, lz, rx, 0.068, rz);
+      pos.push(lx, smp.pos.y + 0.072, lz, rx, smp.pos.y + 0.072, rz);
       col.push(0.1, 0.92, 0.55, 0.1, 0.92, 0.55);
       uvs.push(0, i * 0.45, 1, i * 0.45);
       if (i < count) {
@@ -347,7 +348,7 @@ export class TaichungCircuit {
 
   _buildRealTaichungSpline(extra = null) {
     const ctrl = extra
-      ? extra.controlPoints.map(([x, z]) => new THREE.Vector3(x, 0, z))
+      ? extra.controlPoints.map((pt) => pt.length === 3 ? new THREE.Vector3(pt[0], pt[1], pt[2]) : new THREE.Vector3(pt[0], 0, pt[1]))
       : [
           new THREE.Vector3(-180, 0, -255),
           new THREE.Vector3( -20, 0, -255),
@@ -374,6 +375,7 @@ export class TaichungCircuit {
 
     this.curve = new THREE.CatmullRomCurve3(ctrl, true, 'catmullrom', 0.35);
     this.totalLength = this.curve.getLength();
+    this.hasElevation = ctrl.some((v) => Math.abs(v.y) > 0.5);
 
     const N = this.sampleCount;
     for (let i = 0; i < N; i++) {
@@ -381,7 +383,8 @@ export class TaichungCircuit {
       const pos = this.curve.getPointAt(u);
       const tan = this.curve.getTangentAt(u).normalize();
       const right = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
-      this.samples.push({ u, s: u * this.totalLength, pos, tan, right, curvature: 0 });
+      const pitch = Math.asin(Math.max(-0.45, Math.min(0.45, tan.y)));
+      this.samples.push({ u, s: u * this.totalLength, pos, tan, right, pitch, curvature: 0 });
     }
 
     for (let i = 0; i < N; i++) {
@@ -422,13 +425,15 @@ export class TaichungCircuit {
     const pos = a.pos.clone().lerp(b.pos, t);
     const tan = a.tan.clone().lerp(b.tan, t).normalize();
     const right = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
+    const pitch = a.pitch + (b.pitch - a.pitch) * t;
     const curvature = a.curvature + (b.curvature - a.curvature) * t;
-    return { s: wrapped, u: wrapped / L, pos, tan, right, curvature };
+    return { s: wrapped, u: wrapped / L, pos, tan, right, pitch, curvature };
   }
 
   project(worldPos, hintS = null) {
     const N = this.sampleCount;
     const wx = Number.isFinite(worldPos.x) ? worldPos.x : this.samples[0].pos.x;
+    const wy = Number.isFinite(worldPos.y) ? worldPos.y : this.samples[0].pos.y;
     const wz = Number.isFinite(worldPos.z) ? worldPos.z : this.samples[0].pos.z;
     let bestIdx = 0, bestDistSq = Infinity;
     if (hintS !== null && Number.isFinite(hintS)) {
@@ -436,21 +441,22 @@ export class TaichungCircuit {
       for (let off = -36; off <= 36; off++) {
         const idx = (center + off + N) % N;
         const p = this.samples[idx].pos;
-        const d2 = (wx - p.x) ** 2 + (wz - p.z) ** 2;
+        const d2 = (wx - p.x) ** 2 + (wy - p.y) ** 2 + (wz - p.z) ** 2;
         if (d2 < bestDistSq) { bestDistSq = d2; bestIdx = idx; }
       }
     }
     if (bestDistSq > 1600 || hintS === null || !Number.isFinite(hintS)) {
       for (let i = 0; i < N; i++) {
         const p = this.samples[i].pos;
-        const d2 = (wx - p.x) ** 2 + (wz - p.z) ** 2;
+        const d2 = (wx - p.x) ** 2 + (wy - p.y) ** 2 + (wz - p.z) ** 2;
         if (d2 < bestDistSq) { bestDistSq = d2; bestIdx = i; }
       }
     }
     const smp = this.samples[bestIdx];
     const dx = wx - smp.pos.x;
+    const dy = wy - smp.pos.y;
     const dz = wz - smp.pos.z;
-    const along = dx * smp.tan.x + dz * smp.tan.z;
+    const along = dx * smp.tan.x + dy * smp.tan.y + dz * smp.tan.z;
     const lateral = dx * smp.right.x + dz * smp.right.z;
     const s = ((smp.s + along) % this.totalLength + this.totalLength) % this.totalLength;
     return { s, u: s / this.totalLength, lateral, frame: this.getFrameAtS(s) };
@@ -649,8 +655,9 @@ export class TaichungCircuit {
       const vCoord = (i / N) * (this.totalLength / 18);
       const pL = smp.pos.clone().addScaledVector(smp.right, -hw);
       const pR = smp.pos.clone().addScaledVector(smp.right,  hw);
-      positions.push(pL.x, 0.03, pL.z, pR.x, 0.03, pR.z);
-      normals.push(0, 1, 0, 0, 1, 0);
+      const up = new THREE.Vector3().crossVectors(smp.right, smp.tan).normalize();
+      positions.push(pL.x, smp.pos.y + 0.03, pL.z, pR.x, smp.pos.y + 0.03, pR.z);
+      normals.push(up.x, up.y, up.z, up.x, up.y, up.z);
       uvs.push(0, vCoord, 1, vCoord);
     }
     for (let i = 0; i < N; i++) {
@@ -678,6 +685,62 @@ export class TaichungCircuit {
     roadMesh.receiveShadow = true;
     this.group.add(roadMesh);
 
+    // Solid Mountain Highway Retaining Embankment Skirt + Concrete Viaduct Piers for Elevated Touge Circuits!
+    if (this.hasElevation) {
+      const skPos = [], skIdx = [];
+      const bankHw = hw + 2.8;
+      const baseExpand = 7.5;
+      for (const sgn of [-1, 1]) {
+        const baseOff = skPos.length / 3;
+        for (let i = 0; i <= N; i++) {
+          const smp = this.samples[i % N];
+          const topP = smp.pos.clone().addScaledVector(smp.right, sgn * bankHw);
+          const botP = smp.pos.clone().addScaledVector(smp.right, sgn * (bankHw + baseExpand + smp.pos.y * 0.22));
+          skPos.push(topP.x, smp.pos.y - 0.08, topP.z);
+          skPos.push(botP.x, -1.5, botP.z);
+        }
+        for (let i = 0; i < N; i++) {
+          const a = baseOff + i * 2, b = a + 1, c = a + 2, d = a + 3;
+          if (sgn === 1) skIdx.push(a, b, c, b, d, c);
+          else skIdx.push(a, c, b, b, c, d);
+        }
+      }
+      const skGeo = new THREE.BufferGeometry();
+      skGeo.setAttribute('position', new THREE.Float32BufferAttribute(skPos, 3));
+      skGeo.setIndex(skIdx);
+      skGeo.computeVertexNormals();
+      const skMat = new THREE.MeshStandardMaterial({
+        color: 0x26382b, emissive: 0x0b1710, emissiveIntensity: 0.22,
+        roughness: 0.90, metalness: 0.05, side: THREE.DoubleSide,
+      });
+      this.group.add(new THREE.Mesh(skGeo, skMat));
+
+      // Concrete Viaduct Bridge Support Columns & Deck Underside Beams on Steep Mountain Terraces (y > 4m)
+      const pierMat = new THREE.MeshStandardMaterial({ color: 0x5c6878, roughness: 0.72, metalness: 0.14 });
+      const pierGeo = new THREE.CylinderGeometry(1.35, 1.65, 1, 10);
+      const pierMats = [];
+      const pd = new THREE.Object3D();
+      for (let i = 0; i < N; i += 10) {
+        const smp = this.samples[i];
+        if (smp.pos.y < 4.5) continue;
+        const h = smp.pos.y + 1.0;
+        for (const sgn of [-1, 1]) {
+          const pp = smp.pos.clone().addScaledVector(smp.right, sgn * (this.halfWidth - 1.5));
+          pd.position.set(pp.x, h * 0.5 - 1.0, pp.z);
+          pd.rotation.set(0, 0, 0);
+          pd.scale.set(1, h, 1);
+          pd.updateMatrix();
+          pierMats.push(pd.matrix.clone());
+        }
+      }
+      if (pierMats.length) {
+        const im = new THREE.InstancedMesh(pierGeo, pierMat, pierMats.length);
+        pierMats.forEach((m, idx) => im.setMatrixAt(idx, m));
+        im.instanceMatrix.needsUpdate = true;
+        this.group.add(im);
+      }
+    }
+
     // Checkered Start/Finish Strip + Grid Boxes
     const cc = document.createElement('canvas');
     cc.width = 256; cc.height = 64;
@@ -694,7 +757,7 @@ export class TaichungCircuit {
     const sfMesh = new THREE.Mesh(new THREE.PlaneGeometry(this.roadWidth, 3.4), new THREE.MeshBasicMaterial({ map: sfTex }));
     sfMesh.rotation.x = -Math.PI / 2;
     sfMesh.rotation.z = Math.atan2(-sf.tan.x, -sf.tan.z);
-    sfMesh.position.set(sf.pos.x, 0.06, sf.pos.z);
+    sfMesh.position.set(sf.pos.x, sf.pos.y + 0.06, sf.pos.z);
     this.group.add(sfMesh);
 
     // DRS Entry Glowing Line Bars
@@ -702,9 +765,9 @@ export class TaichungCircuit {
     for (const z of this.drsZones) {
       const f = this.getFrameAtS(z.start * this.totalLength);
       const bar = new THREE.Mesh(new THREE.PlaneGeometry(this.roadWidth - 1.2, 1.2), drsMat);
-      bar.rotation.x = -Math.PI / 2;
-      bar.rotation.z = Math.atan2(-f.tan.x, -f.tan.z);
-      bar.position.set(f.pos.x, 0.06, f.pos.z);
+      bar.rotation.order = 'YXZ';
+      bar.rotation.set(-Math.PI / 2 + f.pitch, Math.atan2(-f.tan.x, -f.tan.z), 0);
+      bar.position.set(f.pos.x, f.pos.y + 0.065, f.pos.z);
       this.group.add(bar);
     }
   }
@@ -734,29 +797,35 @@ export class TaichungCircuit {
     fenceTex.repeat.set(6, 1.5);
     const fenceMat = new THREE.MeshBasicMaterial({ map: fenceTex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
 
-    // Low chamfered realistic F1 apex kerbs & sleek FIA barriers
-    const kGeo = new THREE.BoxGeometry(1.1, 0.07, 3.6);
-    const sGeo = new THREE.BoxGeometry(3.8, 0.16, 7.2);
-    const wGeo = new THREE.BoxGeometry(0.42, 0.86, 7.2);
+    // Low chamfered realistic F1 apex kerbs & sleek FIA barriers (dynamically sized to totalLength so ZERO gaps on long 4.6km circuits!)
+    const seg1 = (this.totalLength / N) * 1.08;
+    const seg2 = (this.totalLength / N) * 2.08;
+    const seg4 = (this.totalLength / N) * 4.06;
+    const kGeo = new THREE.BoxGeometry(1.1, 0.07, seg1);
+    const sGeo = new THREE.BoxGeometry(3.8, 0.16, seg2);
+    const wGeo = new THREE.BoxGeometry(0.42, 0.86, seg2);
     const postGeo = new THREE.BoxGeometry(0.08, 2.35, 0.08);
-    const railGeo = new THREE.BoxGeometry(0.06, 0.06, 14.4);
-    const meshGeo = new THREE.PlaneGeometry(14.4, 1.65);
+    const railGeo = new THREE.BoxGeometry(0.06, 0.06, seg4);
+    const meshGeo = new THREE.PlaneGeometry(seg4, 1.65);
     meshGeo.rotateY(Math.PI / 2);
-    const nGeo = new THREE.BoxGeometry(0.45, 0.055, 7.2);
+    const nGeo = new THREE.BoxGeometry(0.45, 0.055, seg2);
 
     const reds = [], whts = [], walks = [], walls = [], posts = [], rails = [], meshes = [], neons = [], redStrips = [];
     const dummy = new THREE.Object3D();
+    dummy.rotation.order = 'YXZ';
 
     for (let i = 0; i < N; i++) {
       const smp = this.samples[i];
       const yaw = Math.atan2(smp.tan.x, smp.tan.z);
+      const sp = -(smp.pitch || 0);
+      const sy = smp.pos.y;
       const isSharp = Math.abs(smp.curvature) > 0.0038;
 
       if (isSharp) {
         for (const side of [-1, 1]) {
           const p = smp.pos.clone().addScaledVector(smp.right, side * (this.halfWidth + 0.52));
-          dummy.position.set(p.x, 0.04, p.z);
-          dummy.rotation.set(0, yaw, 0);
+          dummy.position.set(p.x, sy + 0.04, p.z);
+          dummy.rotation.set(sp, yaw, 0);
           dummy.updateMatrix();
           if (i % 2 === 0) reds.push(dummy.matrix.clone());
           else whts.push(dummy.matrix.clone());
@@ -769,32 +838,34 @@ export class TaichungCircuit {
           if (side === 1 && smp.u >= this.pitLane.entryStart - 0.003 && smp.u <= this.pitLane.exitEnd + 0.003) continue;
 
           const ps = smp.pos.clone().addScaledVector(smp.right, side * (this.halfWidth + 3.6));
-          dummy.position.set(ps.x, 0.06, ps.z);
-          dummy.rotation.set(0, yaw, 0);
+          dummy.position.set(ps.x, sy + 0.06, ps.z);
+          dummy.rotation.set(sp, yaw, 0);
           dummy.updateMatrix();
           walks.push(dummy.matrix.clone());
 
           // Sleek FIA Concrete Street Circuit Wall
           const pw = smp.pos.clone().addScaledVector(smp.right, side * (this.halfWidth + 1.95));
-          dummy.position.set(pw.x, 0.43, pw.z);
+          dummy.position.set(pw.x, sy + 0.43, pw.z);
           dummy.updateMatrix();
           walls.push(dummy.matrix.clone());
 
-          // FIA Steel Catch-Fence Posts, Cable Rail & Translucent Wire Mesh!
+          // FIA Steel Catch-Fence Posts (plumb vertical), Cable Rail & Translucent Wire Mesh (slope-aligned)!
           if (i % 4 === 0) {
-            dummy.position.set(pw.x, 1.55, pw.z);
+            dummy.position.set(pw.x, sy + 1.55, pw.z);
+            dummy.rotation.set(0, yaw, 0);
             dummy.updateMatrix();
             posts.push(dummy.matrix.clone());
-            dummy.position.set(pw.x, 2.55, pw.z);
+            dummy.rotation.set(sp, yaw, 0);
+            dummy.position.set(pw.x, sy + 2.55, pw.z);
             dummy.updateMatrix();
             rails.push(dummy.matrix.clone());
-            dummy.position.set(pw.x, 1.72, pw.z);
+            dummy.position.set(pw.x, sy + 1.72, pw.z);
             dummy.updateMatrix();
             meshes.push(dummy.matrix.clone());
           }
 
-          // Refined slim illuminated safety trim (cyan on braking corners, subtle racing red dashes on straights)
-          dummy.position.set(pw.x, 0.89, pw.z);
+          // Refined slim illuminated safety trim (warm amber on braking corners, subtle racing red dashes on straights)
+          dummy.position.set(pw.x, sy + 0.89, pw.z);
           dummy.updateMatrix();
           if (isSharp) neons.push(dummy.matrix.clone());
           else if (i % 10 === 0) redStrips.push(dummy.matrix.clone());
@@ -1168,7 +1239,7 @@ export class TaichungCircuit {
         const f = this.getFrameAtS(apexS - dist);
         const p = f.pos.clone().addScaledVector(f.right, outerSide * (this.halfWidth + 2.1));
         const board = new THREE.Mesh(bGeo, distMats[dist]);
-        board.position.set(p.x, 2.0, p.z);
+        board.position.set(p.x, f.pos.y + 2.0, p.z);
         board.rotation.y = Math.atan2(-f.tan.x, -f.tan.z);
         this.group.add(board);
       }
@@ -1176,7 +1247,7 @@ export class TaichungCircuit {
       const fa = this.getFrameAtS(apexS + 6);
       const pa = fa.pos.clone().addScaledVector(fa.right, outerSide * (this.halfWidth + 2.0));
       const chev = new THREE.Mesh(cGeo, corner.dir === 'R' ? chevR : chevL);
-      chev.position.set(pa.x, 1.85, pa.z);
+      chev.position.set(pa.x, fa.pos.y + 1.85, pa.z);
       chev.rotation.y = Math.atan2(-fa.tan.x, -fa.tan.z) + (corner.dir === 'R' ? 0.25 : -0.25);
       this.group.add(chev);
     }
@@ -1533,22 +1604,23 @@ export class TaichungCircuit {
       for (const side of [-1, 1]) {
         if (side === 1 && smp.u >= this.pitLane.entryStart - 0.006 && smp.u <= this.pitLane.exitEnd + 0.006) continue;
         // Keep coastal ocean/harbor views & ALL spline tunnels 100% unobstructed!
-        if ((this.circuitId === 'beiyi_coast' || this.circuitId === 'taroko_cliff' || this.circuitId === 'kaohsiung_bay') && side === -1 && smp.u < 0.24) continue;
+        if ((this.circuitId === 'beiyi_coast' || this.circuitId === 'taroko_cliff' || this.circuitId === 'kaohsiung_bay' || this.circuitId === 'yilan_9bends') && side === -1 && smp.u < 0.24) continue;
         if (this.isInTunnel(smp.u, 0.012)) continue;
         const p = smp.pos.clone().addScaledVector(smp.right, side * (this.halfWidth + 5.9));
         if (this.circuitId === 'taichung' && Math.hypot(p.x - (-158), p.z - 28) < 62) continue;
         const sc = 0.86 + rand() * 0.34;
         const rotY = rand() * Math.PI * 2;
+        const ty = smp.pos.y;
 
         // Concrete sidewalk tree planter box
-        dummy.position.set(p.x, 0.18, p.z);
+        dummy.position.set(p.x, ty + 0.18, p.z);
         dummy.rotation.set(0, Math.atan2(smp.tan.x, smp.tan.z), 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         planters.push(dummy.matrix.clone());
 
         // Slim natural tapered trunk
-        dummy.position.set(p.x, 2.0 * sc, p.z);
+        dummy.position.set(p.x, ty + 2.0 * sc, p.z);
         dummy.rotation.set(0, rotY, 0);
         dummy.scale.set(sc, sc, sc);
         dummy.updateMatrix();
@@ -1556,7 +1628,7 @@ export class TaichungCircuit {
 
         // Twin V-fork upper branches
         for (const bs of [-1, 1]) {
-          dummy.position.set(p.x + Math.cos(rotY) * bs * 0.42 * sc, 3.65 * sc, p.z + Math.sin(rotY) * bs * 0.42 * sc);
+          dummy.position.set(p.x + Math.cos(rotY) * bs * 0.42 * sc, ty + 3.65 * sc, p.z + Math.sin(rotY) * bs * 0.42 * sc);
           dummy.rotation.set(0.32 * bs, rotY, 0.36 * bs);
           dummy.scale.set(sc, sc, sc);
           dummy.updateMatrix();
@@ -1572,7 +1644,7 @@ export class TaichungCircuit {
           { dy: 4.3, ry: 1.9,           rx: -1.18, sx: 0.90, sy: 0.90 },
         ];
         for (const cs of cardSpecs) {
-          dummy.position.set(p.x, cs.dy * sc, p.z);
+          dummy.position.set(p.x, ty + cs.dy * sc, p.z);
           dummy.rotation.set(cs.rx, rotY + cs.ry, (rand() - 0.5) * 0.25);
           dummy.scale.set(cs.sx * sc, cs.sy * sc, 1);
           dummy.updateMatrix();
@@ -1617,24 +1689,25 @@ export class TaichungCircuit {
         if (noPolesOnStraight && smp.u < 0.22) continue;
         if (this.isInTunnel(smp.u, 0.012)) continue;
         const p = smp.pos.clone().addScaledVector(smp.right, side * (this.halfWidth + 3.8));
-        dummy.position.set(p.x, 4.8, p.z);
+        const ly = smp.pos.y;
+        dummy.position.set(p.x, ly + 4.8, p.z);
         dummy.rotation.set(0, yaw, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         poles.push(dummy.matrix.clone());
 
         const pa = smp.pos.clone().addScaledVector(smp.right, side * (this.halfWidth + 1.8));
-        dummy.position.set(pa.x, 9.4, pa.z);
+        dummy.position.set(pa.x, ly + 9.4, pa.z);
         dummy.updateMatrix();
         arms.push(dummy.matrix.clone());
 
-        dummy.position.set(pa.x, 9.18, pa.z);
+        dummy.position.set(pa.x, ly + 9.18, pa.z);
         dummy.updateMatrix();
         lamps.push(dummy.matrix.clone());
 
         // Glowing light pool on wet asphalt under each streetlamp!
         const pp = smp.pos.clone().addScaledVector(smp.right, side * (this.halfWidth - 2.6));
-        dummy.position.set(pp.x, 0.055, pp.z);
+        dummy.position.set(pp.x, ly + 0.06, pp.z);
         dummy.rotation.set(-Math.PI / 2, 0, 0);
         dummy.updateMatrix();
         pools.push(dummy.matrix.clone());
@@ -1663,7 +1736,7 @@ export class TaichungCircuit {
       const f = this.getFrameAtS(rg.u * this.totalLength);
       const yaw = Math.atan2(-f.tan.x, -f.tan.z);
       const arch = new THREE.Group();
-      arch.position.set(f.pos.x, 0, f.pos.z);
+      arch.position.set(f.pos.x, f.pos.y, f.pos.z);
       arch.rotation.y = yaw;
 
       for (const sgn of [-1, 1]) {
