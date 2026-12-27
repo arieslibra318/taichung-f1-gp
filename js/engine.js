@@ -3,9 +3,9 @@ import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=glass3';
-import { TaichungCircuit } from './track.js?v=pit3';
+import { TaichungCircuit } from './track.js?v=pit4';
 import { ModelBank, RaceVFX, Racer } from './car.js?v=audio2';
-import { RaceAudio } from './audio.js?v=audio3';
+import { RaceAudio } from './audio.js?v=pit4';
 
 const PB_KEY = 'taichung_gp_pb_v1';
 const RELAY_PB_KEY = 'taichung_gp_relay_pb_v1';
@@ -797,9 +797,24 @@ class TaichungGPGame {
     this.raceTime = 0;
     this.countdownTimer = 0;
     this.countdownLit = 0;
+    this._preCountDigit = 3;
+    this._lightsPhaseStarted = false;
+    this._pendingAudioProfile = specP1.audioProfile;
+    this.audio.stopEngine();
+    if (this.track && this.track.setPitGuidance) this.track.setPitGuidance(false);
     this.track.setStartLights(0, false);
     this._updateStartLightUI(0, false);
-    document.getElementById('start-lights').classList.add('show');
+    document.getElementById('start-lights').classList.remove('show');
+    const preEl = document.getElementById('pre-countdown');
+    const preNumEl = document.getElementById('pre-countdown-num');
+    if (preNumEl) preNumEl.textContent = '3';
+    if (preEl) preEl.classList.add('show');
+    const paReset = document.getElementById('pit-call-alert');
+    if (paReset) paReset.classList.remove('show', 'imminent', 'critical');
+    const poReset = document.getElementById('pit-overlay');
+    if (poReset) poReset.classList.remove('show');
+    const hdReset = document.getElementById('hud-dash');
+    if (hdReset) hdReset.classList.remove('pit-urgent');
 
     const ct = CIRCUITS.find((c) => c.id === this.selectedCircuitId) || CIRCUITS[0];
     const towerTitle = document.getElementById('tower-title');
@@ -810,7 +825,7 @@ class TaichungGPGame {
     }
 
     this.showScreen('countdown');
-    this.audio.startEngine(specP1.audioProfile);
+    // Note: Keep initial 3-2-1 completely quiet; engine starts softly only when F1 5 Red Lights appear!
     const welcomeText = (this.selectedMode === 'relay' && this.relay)
       ? `🏆 環台 6 站接力 第 ${this.relay.stageIdx + 1}/6 站：${ct.name}（${ct.region}）！全力衝刺！`
       : ct.radioWelcome;
@@ -949,6 +964,8 @@ class TaichungGPGame {
     document.getElementById('modal-pause').classList.remove('show');
     document.getElementById('modal-results').classList.remove('show');
     document.getElementById('start-lights').classList.remove('show');
+    const preEl = document.getElementById('pre-countdown');
+    if (preEl) preEl.classList.remove('show');
     const pa = document.getElementById('pit-call-alert');
     if (pa) pa.classList.remove('show', 'imminent', 'critical');
     const po = document.getElementById('pit-overlay');
@@ -1064,9 +1081,13 @@ class TaichungGPGame {
     if (type === 'drs_open') {
       this.showTeamRadio('ENGINEER', 'DRS ENABLED！尾翼已開啟，全力衝刺超越前車！');
     } else if (type === 'tire_low') {
-      this.showTeamRadio('BOX BOX!', '輪胎嚴重衰退（<32%）！過起終點直道時向右切入發光 PIT IN 換胎站！');
+      if (racer.lap < this.selectedLaps) {
+        this.showTeamRadio('BOX BOX!', '輪胎耗損（<32%）！過主直道時可向右切入 PIT IN 換胎！');
+      }
     } else if (type === 'damage_low') {
-      this.showTeamRadio('DAMAGE!', '車體空力嚴重受損（耐久 <35%）！請進右側維修站修復車況！');
+      if (racer.lap < this.selectedLaps) {
+        this.showTeamRadio('DAMAGE!', '車體耐久偏低（<35%）！可進右側維修站修復車況！');
+      }
     } else if (type === 'impact') {
       this._impactFlash = Math.min(1.0, Math.max(this._impactFlash, 0.35 + (data.strength || 0.5) * 0.75));
     } else if (type === 'pit_enter') {
@@ -1490,9 +1511,10 @@ class TaichungGPGame {
       }
     }
 
-    // High-Visibility F1 BOX BOX Pit-Stop Alert + Live Meter Countdown + 3D Track Entry Chevrons!
+    // High-Visibility F1 BOX BOX Pit-Stop Alert (DISABLED on Final Lap! Replaces corner banner cleanly so zero double-stack!)
     const cb = document.getElementById('corner-banner');
-    const needPit = (this.p1.tireLife < 38 || this.p1.wingHealth < 38) && this.p1.pitState !== 'servicing' && !this.p1.finished;
+    const isFinalLap = this.p1.lap >= this.selectedLaps;
+    const needPit = !isFinalLap && (this.p1.tireLife < 38 || this.p1.wingHealth < 38) && this.p1.pitState !== 'servicing' && !this.p1.finished;
     if (this.track && this.track.setPitGuidance) this.track.setPitGuidance(needPit);
 
     const pitAlert = document.getElementById('pit-call-alert');
@@ -1520,49 +1542,49 @@ class TaichungGPGame {
         if (tagEl) tagEl.textContent = inEntryWindow ? 'PIT IN ↘↘' : (imminent ? 'BOX NOW ↘' : 'BOX BOX ↘');
         if (mainEl) {
           mainEl.textContent = tireLow
-            ? `輪胎耗損僅剩 ${Math.round(this.p1.tireLife)}% · 建議進站換胎`
-            : `車體耐久僅剩 ${Math.round(this.p1.wingHealth)}% · 建議進站修復`;
+            ? `輪胎 ${Math.round(this.p1.tireLife)}%`
+            : `耐久 ${Math.round(this.p1.wingHealth)}%`;
         }
         if (distEl) {
           if (inEntryWindow) {
-            distEl.textContent = '⚡ 立刻靠右切入發光綠色維修道（2.2秒換胎）↘↘';
+            distEl.textContent = '立刻靠右進維修站 (2.2s) ↘';
           } else if (distM <= 380) {
-            distEl.textContent = `⚡ 前方 ${distM}m 向右切入綠光箭頭維修站 ↘↘`;
+            distEl.textContent = `前方 ${distM}m 靠右切入進站 ↘`;
           } else {
-            distEl.textContent = `距離右側維修站入口 ${distM}m（進入主直道時靠右進站）`;
+            distEl.textContent = `右側維修站 ${distM}m`;
           }
         }
       }
     }
 
-    const approachingPit = needPit && (this.p1.prevU > 0.88 || this.p1.prevU < 0.07);
-    if (this.p1.pitState === 'servicing') {
-      cb.style.opacity = '1';
-      document.getElementById('corner-arrow').textContent = 'PIT';
-      document.getElementById('corner-text').textContent = '維修站 · 閃電換胎＋車體修復中';
-    } else if (this.p1.totalProgress < 15) {
-      const ct = CIRCUITS.find((c) => c.id === this.selectedCircuitId) || CIRCUITS[0];
-      cb.style.opacity = '1';
-      document.getElementById('corner-arrow').textContent = 'START';
-      document.getElementById('corner-text').textContent = `${ct.name} · ${ct.subtitle}`;
-    } else if (approachingPit) {
-      cb.style.opacity = '1';
-      document.getElementById('corner-arrow').textContent = 'PIT ↘';
-      document.getElementById('corner-text').textContent = 'BOX BOX！前方右側切入維修換胎站！';
-    } else if (this.p1.slipstream > 0.25) {
-      cb.style.opacity = '1';
-      document.getElementById('corner-arrow').textContent = 'DRAFT';
-      document.getElementById('corner-text').textContent = '吃進前車尾流 · 空氣阻力大幅降低，加速超車！';
-    } else {
-      const c = this.track.getUpcomingCorner(this.p1.prevU);
-      if (c) {
+    // Hide normal corner banner while Pit Call or Pit Servicing is active so only ONE slim pill sits at the very top!
+    const hideCorner = needPit || this.p1.pitState === 'servicing';
+    if (cb) cb.style.display = hideCorner ? 'none' : 'flex';
+    if (!hideCorner && cb) {
+      if (this.p1.pitState === 'servicing') {
         cb.style.opacity = '1';
-        document.getElementById('corner-arrow').textContent = c.dir === 'L' ? '◀' : '▶';
-        document.getElementById('corner-text').textContent = `${c.name} · ${c.action} (${c.distM}m)`;
+        document.getElementById('corner-arrow').textContent = 'PIT';
+        document.getElementById('corner-text').textContent = '維修站 · 閃電換胎＋車體修復中';
+      } else if (this.p1.totalProgress < 15) {
+        const ct = CIRCUITS.find((c) => c.id === this.selectedCircuitId) || CIRCUITS[0];
+        cb.style.opacity = '1';
+        document.getElementById('corner-arrow').textContent = 'START';
+        document.getElementById('corner-text').textContent = `${ct.name} · ${ct.subtitle}`;
+      } else if (this.p1.slipstream > 0.25) {
+        cb.style.opacity = '1';
+        document.getElementById('corner-arrow').textContent = 'DRAFT';
+        document.getElementById('corner-text').textContent = '吃進前車尾流 · 加速超車！';
       } else {
-        const drsZ = this.track.isInDRS(this.p1.prevU);
-        document.getElementById('corner-arrow').textContent = drsZ ? 'DRS' : '▲';
-        document.getElementById('corner-text').textContent = drsZ ? `${drsZ.name} · 按 Space 開啟尾翼` : this.track.sectorNames[this.track.getSector(this.p1.prevU)];
+        const c = this.track.getUpcomingCorner(this.p1.prevU);
+        if (c) {
+          cb.style.opacity = '1';
+          document.getElementById('corner-arrow').textContent = c.dir === 'L' ? '◀' : '▶';
+          document.getElementById('corner-text').textContent = `${c.name} · ${c.action} (${c.distM}m)`;
+        } else {
+          const drsZ = this.track.isInDRS(this.p1.prevU);
+          document.getElementById('corner-arrow').textContent = drsZ ? 'DRS' : '▲';
+          document.getElementById('corner-text').textContent = drsZ ? `${drsZ.name} · Space 開啟 DRS` : this.track.sectorNames[this.track.getSector(this.p1.prevU)];
+        }
       }
     }
 
@@ -1714,7 +1736,7 @@ class TaichungGPGame {
       const fb = this.track.getFrameAtS(pl.boxCenter * this.track.totalLength);
       const bp = fb.pos.clone().addScaledVector(fb.right, pl.laneCenterLat + 8);
       const bpx = mapX(bp.x), bpy = mapY(bp.z);
-      const needPitNow = this.p1 && (this.p1.tireLife < 38 || this.p1.wingHealth < 38) && this.p1.pitState !== 'servicing' && !this.p1.finished;
+      const needPitNow = this.p1 && this.p1.lap < this.selectedLaps && (this.p1.tireLife < 38 || this.p1.wingHealth < 38) && this.p1.pitState !== 'servicing' && !this.p1.finished;
       if (needPitNow) {
         const pulse = (performance.now() * 0.004) % 1;
         ctx.strokeStyle = `rgba(0, 255, 136, ${(1 - pulse).toFixed(2)})`;
@@ -1815,36 +1837,71 @@ class TaichungGPGame {
       return;
     }
 
-    // F1 5-Red-Lights Countdown Sequence!
+    // Stage 1: Silent 3-2-1 Pre-Countdown (0..2.4s, completely quiet!)
+    // Stage 2: F1 5-Red-Lights Sequence (2.4..6.55s, gentle engine fade-in + soft start lights -> LIGHTS OUT!)
     if (this.screen === 'countdown') {
       this.countdownTimer += dt;
-      const shouldLit = Math.min(5, Math.floor(this.countdownTimer / 0.72) + 1);
-      if (shouldLit > this.countdownLit && this.countdownTimer < 3.65) {
-        this.countdownLit = shouldLit;
-        this.track.setStartLights(shouldLit, false);
-        this._updateStartLightUI(shouldLit, false);
-        this.audio.playStartBeep(false);
-      }
-      // Lights out & away we go!
-      if (this.countdownTimer >= 4.25) {
-        this.track.setStartLights(5, true);
-        this._updateStartLightUI(5, true);
-        this.audio.playStartBeep(true);
-        this.screen = 'racing';
-        const ct = CIRCUITS.find((c) => c.id === this.selectedCircuitId) || CIRCUITS[0];
-        this.showTeamRadio('LIGHTS OUT', ct.radioGo);
-        setTimeout(() => document.getElementById('start-lights').classList.remove('show'), 950);
-      }
-      // Allow revving engine on grid & keep HUD + minimap live during countdown!
+      const preDur = 2.4;
       const inP1 = this._getPlayerInput(1);
-      if (this.p1) {
-        this.p1.throttle = inP1.throttle;
-        this.p1.brake = inP1.brake;
-        this.p1.steerAngle += (inP1.steer - this.p1.steerAngle) * Math.min(1, dt * 10);
-        this.p1.rpmRatio = 0.22 + inP1.throttle * 0.65;
-        this.p1.syncMesh();
+
+      if (this.countdownTimer < preDur) {
+        // Silent 3 -> 2 -> 1 visual pre-countdown (ZERO engine noise, ZERO beeps!)
+        const digit = Math.max(1, 3 - Math.floor(this.countdownTimer / 0.8));
+        if (digit !== this._preCountDigit) {
+          this._preCountDigit = digit;
+          const numEl = document.getElementById('pre-countdown-num');
+          if (numEl) {
+            numEl.textContent = String(digit);
+            numEl.style.animation = 'none';
+            void numEl.offsetWidth;
+            numEl.style.animation = '';
+          }
+        }
+        if (this.p1) {
+          this.p1.throttle = 0;
+          this.p1.brake = inP1.brake;
+          this.p1.steerAngle += (inP1.steer - this.p1.steerAngle) * Math.min(1, dt * 10);
+          this.p1.rpmRatio = 0.14;
+          this.p1.syncMesh();
+        }
+      } else {
+        // Transition into F1 5-Red-Lights + gentle engine warm-up!
+        if (!this._lightsPhaseStarted) {
+          this._lightsPhaseStarted = true;
+          const preEl = document.getElementById('pre-countdown');
+          if (preEl) preEl.classList.remove('show');
+          document.getElementById('start-lights').classList.add('show');
+          this.audio.startEngine(this._pendingAudioProfile || 'v10_scream', true);
+        }
+        const lightT = this.countdownTimer - preDur;
+        const shouldLit = Math.min(5, Math.floor(lightT / 0.70) + 1);
+        if (shouldLit > this.countdownLit && lightT < 3.55) {
+          this.countdownLit = shouldLit;
+          this.track.setStartLights(shouldLit, false);
+          this._updateStartLightUI(shouldLit, false);
+          this.audio.playStartBeep(false);
+        }
+        // Lights out & away we go!
+        if (lightT >= 4.15) {
+          this.track.setStartLights(5, true);
+          this._updateStartLightUI(5, true);
+          this.audio.playStartBeep(true);
+          this.screen = 'racing';
+          const ct = CIRCUITS.find((c) => c.id === this.selectedCircuitId) || CIRCUITS[0];
+          this.showTeamRadio('LIGHTS OUT', ct.radioGo);
+          setTimeout(() => document.getElementById('start-lights').classList.remove('show'), 950);
+        }
+        if (this.p1) {
+          this.p1.throttle = inP1.throttle;
+          this.p1.brake = inP1.brake;
+          this.p1.steerAngle += (inP1.steer - this.p1.steerAngle) * Math.min(1, dt * 10);
+          this.p1.rpmRatio = 0.20 + inP1.throttle * 0.65;
+          this.p1.syncMesh();
+        }
+        // Gentle grid engine volume unless player actively presses gas to rev on grid!
+        const gridScale = 0.36 + inP1.throttle * 0.64;
+        this.audio.updateEngine(0.22 + inP1.throttle * 0.62, inP1.throttle, false, false, 0, 0, 0, 0, 0, gridScale);
       }
-      this.audio.updateEngine(0.25 + inP1.throttle * 0.62, inP1.throttle, false, false, 0);
       this._updateHUD();
     }
 

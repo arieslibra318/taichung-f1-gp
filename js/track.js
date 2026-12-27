@@ -716,7 +716,7 @@ export class TaichungCircuit {
     const walkMat = new THREE.MeshStandardMaterial({ color: 0x3b4456, roughness: 0.65, metalness: 0.1 });
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x263040, roughness: 0.44, metalness: 0.32 });
     const postMat = new THREE.MeshStandardMaterial({ color: 0x7b8aa0, roughness: 0.35, metalness: 0.78 });
-    const neonMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+    const neonMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b }); // Warm FIA amber corner reflector (never confuses racing line!)
     const redStrip = new THREE.MeshBasicMaterial({ color: 0xb91c1c });
 
     // Subtle FIA Diamond Wire-Mesh Catch-Fence Texture
@@ -862,68 +862,93 @@ export class TaichungCircuit {
     pitRoad.receiveShadow = true;
     g.add(pitRoad);
 
-    // 2. Outer Pit Concrete Wall & Illuminated Pit-Island Divider Wall
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x263144, roughness: 0.42, metalness: 0.35 });
-    const cyanLed = new THREE.MeshBasicMaterial({ color: 0x00e5ff });
+    // 2. Spline-Following Pit Concrete Walls with Authentic FIA Red/White Striped Cap (ZERO confusing bright-blue divider!)
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x263144, roughness: 0.46, metalness: 0.28 });
+    const fiaRedMat = new THREE.MeshStandardMaterial({ color: 0xd91c1c, roughness: 0.40, metalness: 0.10 });
+    const fiaWhtMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.40, metalness: 0.10 });
     const amberLed = new THREE.MeshBasicMaterial({ color: 0xffb800 });
 
-    const fStart = this.getFrameAtS(p.laneStart * this.totalLength);
-    const fEnd   = this.getFrameAtS(p.laneEnd * this.totalLength);
-    const laneLen = fStart.pos.distanceTo(fEnd.pos);
-    const fMid = this.getFrameAtS(((p.laneStart + p.laneEnd) * 0.5) * this.totalLength);
-    const yaw = Math.atan2(-fMid.tan.x, -fMid.tan.z);
+    // Clean continuous white painted road-edge line along Main Track right edge across Pit Entry opening
+    // so the main racing line remains unmistakable when NOT entering Pit Lane!
+    const edgeSteps = 32;
+    const ePos = [], eIdx = [];
+    for (let i = 0; i <= edgeSteps; i++) {
+      const u = p.entryStart + (i / edgeSteps) * (p.exitEnd - p.entryStart);
+      const f = this.getFrameAtS(u * this.totalLength);
+      const pL = f.pos.clone().addScaledVector(f.right, this.halfWidth - 0.18);
+      const pR = f.pos.clone().addScaledVector(f.right, this.halfWidth + 0.18);
+      ePos.push(pL.x, 0.048, pL.z, pR.x, 0.048, pR.z);
+      if (i < edgeSteps) {
+        const b = i * 2;
+        eIdx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+      }
+    }
+    const edgeGeo = new THREE.BufferGeometry();
+    edgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(ePos, 3));
+    edgeGeo.setIndex(eIdx);
+    g.add(new THREE.Mesh(edgeGeo, new THREE.MeshBasicMaterial({ color: 0xeaf2fc, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false })));
 
-    // Low Illuminated Pit Island separating Main Track from Pit Lane
-    const islandPos = fMid.pos.clone().addScaledVector(fMid.right, p.islandLat);
-    const island = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.72, laneLen), wallMat);
-    island.position.set(islandPos.x, 0.36, islandPos.z);
-    island.rotation.y = yaw;
-    g.add(island);
-    const islandStrip = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.08, laneLen), cyanLed);
-    islandStrip.position.set(islandPos.x, 0.76, islandPos.z);
-    islandStrip.rotation.y = yaw;
-    g.add(islandStrip);
+    // Segmented Spline-Aligned Pit Island Divider (Red/White FIA concrete barrier — follows EVERY circuit cleanly!)
+    const islandSegs = 26;
+    for (let i = 0; i < islandSegs; i++) {
+      const u0 = p.laneStart + (i / islandSegs) * (p.laneEnd - p.laneStart);
+      const u1 = p.laneStart + ((i + 1) / islandSegs) * (p.laneEnd - p.laneStart);
+      const f0 = this.getFrameAtS(u0 * this.totalLength);
+      const f1 = this.getFrameAtS(u1 * this.totalLength);
+      const p0 = f0.pos.clone().addScaledVector(f0.right, p.islandLat);
+      const p1 = f1.pos.clone().addScaledVector(f1.right, p.islandLat);
+      const segLen = p0.distanceTo(p1) + 0.15;
+      const mid = p0.clone().add(p1).multiplyScalar(0.5);
+      const segYaw = Math.atan2(-(p1.x - p0.x), -(p1.z - p0.z));
 
-    // Outer Pit Wall along Pit Straight + Angled Entry/Exit Wing Walls
-    const outPos = fMid.pos.clone().addScaledVector(fMid.right, p.outerWallLat);
-    const outWall = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.35, laneLen + 14), wallMat);
-    outWall.position.set(outPos.x, 0.68, outPos.z);
-    outWall.rotation.y = yaw;
-    g.add(outWall);
+      const block = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.76, segLen), wallMat);
+      block.position.set(mid.x, 0.38, mid.z);
+      block.rotation.y = segYaw;
+      g.add(block);
 
-    // Painted Glowing Cyan Guide Arrows leading into Pit Entry (u = 0.034..0.068)
-    const arrowMat = new THREE.MeshBasicMaterial({ color: 0x00f5b8, transparent: true, opacity: 0.85 });
-    for (let k = 0; k < 6; k++) {
-      const au = p.entryStart + 0.004 + k * 0.0055;
-      const fa = this.getFrameAtS(au * this.totalLength);
-      const t = Math.min(1, k / 4);
-      const lat = this.halfWidth - 1.2 + t * (p.laneCenterLat - (this.halfWidth - 1.2));
-      const ap = fa.pos.clone().addScaledVector(fa.right, lat);
-      const chevron = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 3.2), arrowMat);
-      chevron.rotation.x = -Math.PI / 2;
-      chevron.rotation.z = Math.atan2(-fa.tan.x, -fa.tan.z) - (k < 4 ? 0.28 : 0);
-      chevron.position.set(ap.x, 0.055, ap.z);
-      g.add(chevron);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.14, segLen), (i % 2 === 0) ? fiaRedMat : fiaWhtMat);
+      cap.position.set(mid.x, 0.80, mid.z);
+      cap.rotation.y = segYaw;
+      g.add(cap);
+
+      // Outer Pit Wall segment aligned strictly along spline
+      const op0 = f0.pos.clone().addScaledVector(f0.right, p.outerWallLat);
+      const op1 = f1.pos.clone().addScaledVector(f1.right, p.outerWallLat);
+      const oLen = op0.distanceTo(op1) + 0.20;
+      const oMid = op0.clone().add(op1).multiplyScalar(0.5);
+      const oYaw = Math.atan2(-(op1.x - op0.x), -(op1.z - op0.z));
+      const oWall = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.35, oLen), wallMat);
+      oWall.position.set(oMid.x, 0.68, oMid.z);
+      oWall.rotation.y = oYaw;
+      g.add(oWall);
     }
 
-    // 3. Overhead Illuminated "PIT IN ↘ 維修換胎站" Entry Portal Arch (spotted from 150m away!)
-    const fEntry = this.getFrameAtS((p.entryStart + 0.006) * this.totalLength);
+    // High-Visibility FIA Amber Nose Attenuator Bollard at the Tip of the Pit Island Divider
+    const fTip = this.getFrameAtS(p.laneStart * this.totalLength);
+    const tipPos = fTip.pos.clone().addScaledVector(fTip.right, p.islandLat);
+    const tipBollard = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 1.05, 12), amberLed);
+    tipBollard.position.set(tipPos.x, 0.52, tipPos.z);
+    g.add(tipBollard);
+
+    // 3. Single Clean High-Clearance Overhead Pit Entry Gantry (strictly OVER Pit Lane — ZERO overhang into main track!)
+    const fEntry = this.getFrameAtS((p.entryStart + 0.008) * this.totalLength);
     const entryGroup = new THREE.Group();
-    const ep = fEntry.pos.clone().addScaledVector(fEntry.right, this.halfWidth + 3.2);
+    const ep = fEntry.pos.clone().addScaledVector(fEntry.right, p.laneCenterLat);
     entryGroup.position.set(ep.x, 0, ep.z);
     entryGroup.rotation.y = Math.atan2(-fEntry.tan.x, -fEntry.tan.z);
     const colMat = new THREE.MeshStandardMaterial({ color: 0x3b485e, metalness: 0.82, roughness: 0.25 });
-    for (const sx of [-4.2, 4.2]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.32, 6.2, 0.32), colMat);
-      leg.position.set(sx, 3.1, 0);
+    for (const sx of [-4.0, 4.0]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.32, 8.2, 0.32), colMat);
+      leg.position.set(sx, 4.1, 0);
       entryGroup.add(leg);
     }
-    const entryTex = this._makeSignTexture('PIT IN ↘ 維修換胎站', 'F1 EXPRESS TIRE CHANGE · 2.2s', '#046c4e', '向右切入換胎');
-    const entrySign = new THREE.Mesh(new THREE.PlaneGeometry(8.6, 2.3), new THREE.MeshBasicMaterial({ map: entryTex, side: THREE.DoubleSide }));
-    entrySign.position.set(0, 5.4, 0);
+    const entryTex = this._makeSignTexture('PIT IN ↘ 維修換胎站', 'EXPRESS 2.2s TIRE & REPAIR', '#046c4e', '靠右切入維修道');
+    const entrySign = new THREE.Mesh(new THREE.PlaneGeometry(8.0, 1.9), new THREE.MeshBasicMaterial({ map: entryTex, side: THREE.DoubleSide }));
+    entrySign.position.set(0, 7.6, 0);
     entryGroup.add(entrySign);
-    const entryGlow = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.14, 0.25), cyanLed);
-    entryGlow.position.set(0, 4.18, 0);
+    this.pitBeaconMat = new THREE.MeshBasicMaterial({ color: 0x00ff88, transparent: true, opacity: 0.25 });
+    const entryGlow = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.24, 0.30), this.pitBeaconMat);
+    entryGlow.position.set(0, 8.75, 0);
     entryGroup.add(entryGlow);
     g.add(entryGroup);
 
@@ -944,7 +969,7 @@ export class TaichungCircuit {
     const roofLed = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.12, 34), new THREE.MeshBasicMaterial({ color: 0xe6f8ff }));
     roofLed.position.set(0.2, 5.52, 0);
     boxGroup.add(roofLed);
-    const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 36.2), cyanLed);
+    const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 36.2), new THREE.MeshBasicMaterial({ color: 0xd91c1c }));
     roofTrim.position.set(-3.8, 5.8, 0);
     boxGroup.add(roofTrim);
 
@@ -1003,16 +1028,16 @@ export class TaichungCircuit {
     boxGroup.add(pitLamp);
     g.add(boxGroup);
 
-    // 5. Pit Exit Portal Sign
+    // 5. Pit Exit Portal Sign (high clearance over Pit Exit lane)
     const fExit = this.getFrameAtS((p.laneEnd + 0.004) * this.totalLength);
     const exP = fExit.pos.clone().addScaledVector(fExit.right, p.laneCenterLat);
     const exitSignTex = this._makeSignTexture('PIT EXIT ↗', 'MERGE TO MAIN CIRCUIT', '#0b5394', '全油門匯入賽道');
-    const exitSign = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 2.0), new THREE.MeshBasicMaterial({ map: exitSignTex, side: THREE.DoubleSide }));
-    exitSign.position.set(exP.x, 4.6, exP.z);
+    const exitSign = new THREE.Mesh(new THREE.PlaneGeometry(7.0, 1.8), new THREE.MeshBasicMaterial({ map: exitSignTex, side: THREE.DoubleSide }));
+    exitSign.position.set(exP.x, 6.8, exP.z);
     exitSign.rotation.y = Math.atan2(-fExit.tan.x, -fExit.tan.z);
     g.add(exitSign);
-    const exitGlow = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.14, 0.25), amberLed);
-    exitGlow.position.set(exP.x, 3.5, exP.z);
+    const exitGlow = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.14, 0.25), amberLed);
+    exitGlow.position.set(exP.x, 5.8, exP.z);
     exitGlow.rotation.y = Math.atan2(-fExit.tan.x, -fExit.tan.z);
     g.add(exitGlow);
 
@@ -1078,30 +1103,6 @@ export class TaichungCircuit {
       this.pitGuideChevrons.push({ mat, idx: k });
     }
 
-    // Tall Illuminated Neon-Green Pit Entry Beacon Arch right at PIT IN (legs aligned cleanly to Pit Island & Outer Wall!)
-    const fIn = this.getFrameAtS((p.entryStart + 0.004) * this.totalLength);
-    const inYaw = Math.atan2(-fIn.tan.x, -fIn.tan.z);
-    const beaconGroup = new THREE.Group();
-    const inMid = fIn.pos.clone().addScaledVector(fIn.right, p.laneCenterLat - 0.3);
-    beaconGroup.position.set(inMid.x, 0, inMid.z);
-    beaconGroup.rotation.y = inYaw;
-
-    this.pitBeaconMat = new THREE.MeshBasicMaterial({
-      color: 0x00ff88, transparent: true, opacity: 0.95,
-    });
-    for (const bx of [-4.0, 4.0]) {
-      const tower = new THREE.Mesh(new THREE.BoxGeometry(0.42, 9.2, 0.42), this.pitBeaconMat);
-      tower.position.set(bx, 4.6, 0);
-      beaconGroup.add(tower);
-    }
-    const topBar = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.48, 0.48), this.pitBeaconMat);
-    topBar.position.set(0, 9.0, 0);
-    beaconGroup.add(topBar);
-    const callTex = this._makeSignTexture('BOX BOX ↘ 維修站入口', 'TURN RIGHT FOR 2.2s PIT STOP', '#058c48', '立即右切換胎修復');
-    const callBoard = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 2.3), new THREE.MeshBasicMaterial({ map: callTex, side: THREE.DoubleSide }));
-    callBoard.position.set(0, 7.3, 0.2);
-    beaconGroup.add(callBoard);
-    guideGroup.add(beaconGroup);
     g.add(guideGroup);
 
     this.group.add(g);
@@ -1110,6 +1111,7 @@ export class TaichungCircuit {
   setPitGuidance(active) {
     this.pitGuideActive = !!active;
     if (this.pitGuideGroup) this.pitGuideGroup.visible = this.pitGuideActive;
+    if (this.pitBeaconMat && !this.pitGuideActive) this.pitBeaconMat.opacity = 0.22;
   }
 
   _buildBrakingBoardsAndChevrons() {
@@ -1659,18 +1661,18 @@ export class TaichungCircuit {
       arch.rotation.y = yaw;
 
       for (const sgn of [-1, 1]) {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 9.2, 8), poleMat);
-        leg.position.set(sgn * (this.halfWidth + 2.8), 4.6, 0);
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 10.6, 8), poleMat);
+        leg.position.set(sgn * (this.halfWidth + 2.8), 5.3, 0);
         arch.add(leg);
       }
-      // Twin steel truss overhead beams
-      for (const by of [8.2, 9.0]) {
+      // Twin steel truss overhead beams (high clearance so signs never obstruct driver sightline!)
+      for (const by of [9.4, 10.2]) {
         const beam = new THREE.Mesh(new THREE.BoxGeometry(this.roadWidth + 6.0, 0.24, 0.24), poleMat);
         beam.position.y = by; arch.add(beam);
       }
       const sTex = this._makeSignTexture(rg.zh, rg.en, rg.bg, 'TAIWAN GRAND PRIX', true);
-      const board = new THREE.Mesh(new THREE.PlaneGeometry(13.5, 3.7), new THREE.MeshBasicMaterial({ map: sTex, side: THREE.DoubleSide }));
-      board.position.set(0, 8.2, 0.22);
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(13.0, 3.0), new THREE.MeshBasicMaterial({ map: sTex, side: THREE.DoubleSide }));
+      board.position.set(0, 9.4, 0.22);
       arch.add(board);
       this.group.add(arch);
     }

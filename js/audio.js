@@ -225,7 +225,7 @@ export class RaceAudio {
     }
   }
 
-  startEngine(profile = 'v6_hybrid') {
+  startEngine(profile = 'v6_hybrid', softStart = false) {
     const ctx = this.ensure();
     if (!ctx) return;
     this.profile = profile;
@@ -398,12 +398,12 @@ export class RaceAudio {
     this._blipBoost = 0;
     this._shiftCutUntil = 0;
     if (this.flags.engine) {
-      outGain.gain.setTargetAtTime(0.32, ctx.currentTime, 0.10);
+      outGain.gain.setTargetAtTime(softStart ? 0.09 : 0.28, ctx.currentTime, softStart ? 0.28 : 0.10);
     }
     if (this.flags.bgm) this.startBGM();
   }
 
-  updateEngine(rpmRatio, throttle, ersActive, drsActive, speedRatio, tireLoad = 0, slipstream = 0, tunnelBlend = 0, kerbIntensity = 0) {
+  updateEngine(rpmRatio, throttle, ersActive, drsActive, speedRatio, tireLoad = 0, slipstream = 0, tunnelBlend = 0, kerbIntensity = 0, gainScale = 1.0) {
     if (!this.ctx || !this.nodes || !this.running) return;
     const now = this.ctx.currentTime;
     const cfg = this.cfg;
@@ -425,9 +425,10 @@ export class RaceAudio {
     // Subtle rev-limiter flutter right at redline (r > 1.01)
     const limiterChop = (!cfg.isEV && r > 1.015 && Math.sin(now * 165) > 0.35) ? 0.42 : 1.0;
 
-    // Master Engine Output Gain (loud & alive under load, slightly hollowed on coasting overrun!)
+    // Master Engine Output Gain (refined quiet purr at standstill idle, alive & fierce under throttle!)
+    const standstillIdle = (speedRatio < 0.02 && throttle < 0.06) ? 0.56 : 1.0;
     const targetGain = this.flags.engine
-      ? Math.max(0.0001, (0.19 + 0.17 * load + (ersActive ? 0.04 : 0)) * limiterChop)
+      ? Math.max(0.0001, (0.19 + 0.17 * load + (ersActive ? 0.04 : 0)) * limiterChop * standstillIdle * Math.max(0.15, gainScale))
       : 0.0001;
     n.outGain.gain.setTargetAtTime(targetGain, now, inCut ? 0.008 : 0.025);
 

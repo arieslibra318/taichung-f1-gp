@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Orbitron:wght@700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/style.css?v=pit3" />
+  <link rel="stylesheet" href="./css/style.css?v=pit4" />
   <script type="importmap">
     {
       "imports": {
@@ -179,6 +179,12 @@
     <div id="p1-split-tag" class="p-tag">P1 · WASD + Shift(DRS) + E(ERS)</div>
     <div id="p2-split-tag" class="p-tag">P2 · 方向鍵 + /(DRS) + .(ERS)</div>
 
+    <!-- Silent 3-2-1 Pre-Countdown Overlay (before F1 5 Red Lights ignite!) -->
+    <div id="pre-countdown" class="pre-countdown">
+      <div id="pre-countdown-num" class="pre-countdown-num">3</div>
+      <div class="pre-countdown-sub">準備起跑 · GET READY</div>
+    </div>
+
     <!-- F1 5-Red-Lights Start Overlay -->
     <div id="start-lights">
       <div id="sl-1" class="light-pod"><div class="light-bulb"></div><div class="light-bulb"></div></div>
@@ -202,10 +208,9 @@
       </div>
       <div id="pit-call-alert" class="pit-call-alert">
         <span id="pit-call-tag" class="pit-call-tag">BOX BOX ↘</span>
-        <div class="pit-call-body">
-          <div id="pit-call-main" class="pit-call-main">輪胎耗損警告 · 建議進站換胎</div>
-          <div id="pit-call-dist" class="pit-call-dist">距離右側維修站入口 240m</div>
-        </div>
+        <span id="pit-call-main" class="pit-call-main">輪胎 28%</span>
+        <span class="pit-call-sep">·</span>
+        <span id="pit-call-dist" class="pit-call-dist">右側維修站 240m</span>
       </div>
       <div id="pit-overlay" class="pit-overlay">
         <div class="pit-head"><span>🔧 BOX BOX · 閃電換胎中</span><span id="pit-clock">0.0s / 2.2s</span></div>
@@ -426,6 +431,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/engine.js?v=pit3"></script>
+  <script type="module" src="./js/engine.js?v=pit4"></script>
 </body>
 </html>

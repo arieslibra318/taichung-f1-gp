@@ -388,6 +388,31 @@ html, body {
 }
 #hud.active { display: block; }
 
+/* Silent 3-2-1 Pre-Countdown Broadcast Overlay */
+.pre-countdown {
+  position: fixed; top: 18%; left: 50%; transform: translateX(-50%);
+  display: none; flex-direction: column; align-items: center; gap: 6px;
+  pointer-events: none; z-index: 29;
+}
+.pre-countdown.show { display: flex; }
+.pre-countdown-num {
+  font-family: var(--font-display); font-size: 86px; font-weight: 900; line-height: 1;
+  color: #ffffff; letter-spacing: 0.04em;
+  text-shadow: 0 0 28px rgba(0, 229, 255, 0.72), 0 8px 26px rgba(0, 0, 0, 0.82);
+  animation: prePop 0.78s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pre-countdown-sub {
+  font-family: var(--font-display); font-size: 12px; font-weight: 800; letter-spacing: 0.22em;
+  color: #b8dcff; background: rgba(8, 12, 22, 0.72); padding: 4px 14px; border-radius: 99px;
+  border: 1px solid rgba(0, 229, 255, 0.32); backdrop-filter: blur(8px);
+}
+@keyframes prePop {
+  0%   { transform: scale(1.42); opacity: 0; }
+  22%  { transform: scale(1.0);  opacity: 1; }
+  85%  { transform: scale(0.98); opacity: 1; }
+  100% { transform: scale(0.90); opacity: 0.35; }
+}
+
 /* 5-Red-Lights Broadcast Overlay */
 #start-lights {
   position: fixed; top: 16%; left: 50%; transform: translateX(-50%);
@@ -432,80 +457,81 @@ html, body {
 .tower-car { font-family: var(--font-display); font-size: 9.5px; color: #9eb0cc; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tower-gap { text-align: right; font-family: var(--font-display); font-size: 10px; color: var(--muted); }
 
-/* Top-Center Corner Prompt + Team Radio Toast */
+/* Top-Center Slim Corner Prompt + Single-Row Pit Call + Team Radio Toast */
 .hud-top-center {
-  position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
-  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  position: fixed; top: 8px; left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
 }
 .corner-banner {
-  display: flex; align-items: center; gap: 10px; white-space: nowrap;
-  background: rgba(8, 12, 22, 0.84); border: 1px solid rgba(255, 255, 255, 0.11);
-  padding: 6px 14px; border-radius: 6px; backdrop-filter: blur(10px);
-  font-size: 12.5px; font-weight: 800; box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+  display: flex; align-items: center; gap: 8px; white-space: nowrap;
+  background: rgba(8, 12, 22, 0.56); border: 1px solid rgba(255, 255, 255, 0.09);
+  padding: 4px 11px; border-radius: 99px; backdrop-filter: blur(6px);
+  font-size: 11.5px; font-weight: 700; color: rgba(235, 244, 255, 0.92);
+  box-shadow: 0 4px 14px rgba(0,0,0,0.32);
 }
 .corner-arrow {
   background: var(--gold); color: #090c14; font-family: var(--font-display);
-  font-weight: 900; padding: 2px 8px; border-radius: 3px;
+  font-size: 10.5px; font-weight: 900; padding: 1px 7px; border-radius: 99px;
 }
 .team-radio {
-  background: rgba(6, 14, 26, 0.90); border-left: 3px solid var(--cyan);
-  padding: 7px 14px; border-radius: 4px; font-size: 12px; color: #e2f5ff;
-  max-width: 420px; text-align: center; opacity: 0; transform: translateY(-6px);
+  background: rgba(6, 14, 26, 0.78); border-left: 3px solid var(--cyan);
+  padding: 5px 12px; border-radius: 4px; font-size: 11px; color: #e2f5ff;
+  max-width: 390px; text-align: center; opacity: 0; transform: translateY(-6px);
   transition: all 0.25s ease;
 }
 .team-radio.show { opacity: 1; transform: translateY(0); }
 .team-radio strong { color: var(--cyan); font-family: var(--font-display); margin-right: 6px; }
 
 .pit-call-alert {
-  display: none; align-items: center; gap: 12px; min-width: 345px; max-width: 470px;
-  background: linear-gradient(95deg, rgba(16, 20, 32, 0.94), rgba(10, 28, 24, 0.94));
-  border: 2px solid #ffb800; border-radius: 9px; padding: 8px 14px;
-  backdrop-filter: blur(12px);
-  box-shadow: 0 0 26px rgba(255, 184, 0, 0.42), 0 8px 24px rgba(0, 0, 0, 0.58);
-  animation: pitAlertPulse 1.1s ease-in-out infinite;
+  display: none; align-items: center; gap: 8px; white-space: nowrap;
+  background: linear-gradient(95deg, rgba(14, 18, 30, 0.88), rgba(8, 26, 22, 0.88));
+  border: 1.5px solid #ffb800; border-radius: 99px; padding: 5px 14px 5px 7px;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 0 20px rgba(255, 184, 0, 0.36), 0 4px 16px rgba(0, 0, 0, 0.45);
+  animation: pitAlertPulse 1.15s ease-in-out infinite;
 }
 .pit-call-alert.show { display: flex; }
 .pit-call-alert.imminent {
   border-color: #00ff88;
-  background: linear-gradient(95deg, rgba(6, 32, 22, 0.96), rgba(6, 46, 32, 0.95));
-  box-shadow: 0 0 34px rgba(0, 255, 136, 0.62), 0 8px 26px rgba(0, 0, 0, 0.65);
-  animation: pitAlertFast 0.55s ease-in-out infinite;
+  background: linear-gradient(95deg, rgba(6, 30, 20, 0.92), rgba(6, 44, 30, 0.90));
+  box-shadow: 0 0 26px rgba(0, 255, 136, 0.56), 0 4px 18px rgba(0, 0, 0, 0.52);
+  animation: pitAlertFast 0.58s ease-in-out infinite;
 }
 .pit-call-alert.critical:not(.imminent) {
   border-color: #ff2e24;
-  background: linear-gradient(95deg, rgba(44, 8, 10, 0.96), rgba(20, 12, 18, 0.95));
-  box-shadow: 0 0 34px rgba(255, 46, 36, 0.62), 0 8px 26px rgba(0, 0, 0, 0.65);
-  animation: pitAlertFast 0.58s ease-in-out infinite;
+  background: linear-gradient(95deg, rgba(44, 8, 10, 0.92), rgba(20, 12, 18, 0.90));
+  box-shadow: 0 0 26px rgba(255, 46, 36, 0.56), 0 4px 18px rgba(0, 0, 0, 0.52);
+  animation: pitAlertFast 0.62s ease-in-out infinite;
 }
 .pit-call-tag {
-  flex-shrink: 0; font-family: var(--font-display); font-size: 13px; font-weight: 900;
-  letter-spacing: 0.06em; padding: 6px 10px; border-radius: 6px;
+  flex-shrink: 0; font-family: var(--font-display); font-size: 11px; font-weight: 900;
+  letter-spacing: 0.05em; padding: 3px 9px; border-radius: 99px;
   background: #ffb800; color: #090d14; white-space: nowrap;
-  box-shadow: 0 0 14px rgba(255, 184, 0, 0.55);
+  box-shadow: 0 0 10px rgba(255, 184, 0, 0.5);
 }
 .pit-call-alert.imminent .pit-call-tag {
   background: #00ff88; color: #03160d;
-  box-shadow: 0 0 16px rgba(0, 255, 136, 0.8);
+  box-shadow: 0 0 12px rgba(0, 255, 136, 0.75);
 }
 .pit-call-alert.critical:not(.imminent) .pit-call-tag {
   background: #ff2e24; color: #fff;
-  box-shadow: 0 0 16px rgba(255, 46, 36, 0.85);
+  box-shadow: 0 0 12px rgba(255, 46, 36, 0.8);
 }
-.pit-call-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .pit-call-main {
-  font-size: 13px; font-weight: 900; color: #fff; letter-spacing: 0.02em; white-space: nowrap;
+  font-size: 12px; font-weight: 900; color: #fff; letter-spacing: 0.02em;
 }
+.pit-call-sep { color: rgba(255,255,255,0.45); font-weight: 900; }
 .pit-call-dist {
-  font-size: 11.5px; font-weight: 800; color: #9effcc; letter-spacing: 0.02em; white-space: nowrap;
+  font-size: 11.5px; font-weight: 800; color: #9effcc; letter-spacing: 0.02em;
 }
 .pit-call-alert.critical:not(.imminent) .pit-call-dist { color: #ffd180; }
 @keyframes pitAlertPulse {
   0%, 100% { transform: scale(1); }
-  50%      { transform: scale(1.022); }
+  50%      { transform: scale(1.018); }
 }
 @keyframes pitAlertFast {
   0%, 100% { transform: scale(1); filter: brightness(1); }
-  50%      { transform: scale(1.036); filter: brightness(1.16); }
+  50%      { transform: scale(1.030); filter: brightness(1.14); }
 }
 
 .pit-overlay {
