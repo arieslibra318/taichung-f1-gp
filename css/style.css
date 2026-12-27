@@ -604,7 +604,7 @@ html, body {
 }
 .hud-btn:hover { border-color: var(--cyan); color: var(--cyan); }
 
-/* Post-Race Live Spectator & Scenic Drone Bar (unobtrusive bottom broadcast dock!) */
+/* Post-Race Live Spectator Bar (unobtrusive bottom broadcast dock!) */
 .spectate-bar {
   position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
   display: none; align-items: center; gap: 14px; pointer-events: auto; z-index: 30;

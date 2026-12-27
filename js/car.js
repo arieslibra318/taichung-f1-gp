@@ -974,6 +974,7 @@ export class Racer {
     this.pitStops = 0;
     this.pitLimiterActive = false;
     this.aiWantPit = false;
+    this.aiDiff = null;
     this.skidTimer = 0;
     this.kerbPhase = 0;
     this.tireWarned = false;
@@ -1010,9 +1011,10 @@ export class Racer {
     this.bestSectors = [Infinity, Infinity, Infinity];
     this.penaltySec = 0;
 
-    // AI smooth lateral lane preference
+    // AI smooth lateral lane preference & active difficulty profile
     this.aiTargetLat = (Math.random() - 0.5) * 7.0;
     this.aiLaneTimer = 1.5 + Math.random() * 2.5;
+    this.aiDiff = null;
     this.sparkTimer = 0;
   }
 
@@ -1056,6 +1058,7 @@ export class Racer {
     this.pitStops = 0;
     this.pitLimiterActive = false;
     this.aiWantPit = false;
+    this.aiDiff = null;
     this.skidTimer = 0;
     this.kerbPhase = 0;
     this.tireWarned = false;
@@ -1208,7 +1211,16 @@ export class Racer {
     } else {
       wingFactor = 0.96 + 0.04 * ((this.wingHealth - 65) / 35);
     }
-    let maxKmh = this.spec.maxSpeedKmh * wingFactor * (0.91 + 0.09 * wearGrip);
+    // Active AI difficulty scaling (lets Extreme rivals brake later, corner harder & exit faster!)
+    const aiD = (!this.isPlayer && !this.finished && this.aiDiff) ? this.aiDiff : null;
+    const baseMaxKmh = aiD && aiD.minBaseSpeed ? Math.max(this.spec.maxSpeedKmh, aiD.minBaseSpeed) : this.spec.maxSpeedKmh;
+    const baseAccel  = aiD && aiD.minBaseAccel ? Math.max(this.spec.accel, aiD.minBaseAccel) : this.spec.accel;
+    const aiSpeedMul = aiD ? (aiD.speedMul || 1.0) : 1.0;
+    const aiAccelMul = aiD ? (aiD.accelMul || 1.0) : 1.0;
+    const aiGripMul  = aiD ? (aiD.gripMul  || 1.0) : 1.0;
+    const aiBrakeMul = aiD && aiD.pace > 1.04 ? 1.24 : 1.0;
+
+    let maxKmh = baseMaxKmh * aiSpeedMul * wingFactor * (0.91 + 0.09 * wearGrip);
     if (this.drsOpen) maxKmh += this.spec.drsBonusKmh;
     if (this.ersActive && !inPitLimiter) maxKmh += this.spec.ersBonusKmh;
     if (this.slipstream > 0.1 && !inPitLimiter) maxKmh += 18 * this.slipstream;
@@ -1221,13 +1233,13 @@ export class Racer {
 
     // Nonlinear high-speed aerodynamic drag wall (noticeable pushback past 260 km/h unless in DRS/Slipstream!)
     const speedFrac = Math.min(1, Math.max(0, this.speed) / maxMs);
-    const accelBoost = (this.ersActive ? 1.26 : 1.0) * (this.drsOpen ? 1.14 : 1.0) * (1 + this.slipstream * 0.14);
+    const accelBoost = (this.ersActive ? 1.26 : 1.0) * (this.drsOpen ? 1.14 : 1.0) * (1 + this.slipstream * 0.14) * aiAccelMul;
     const dragMul = (this.drsOpen ? 0.80 : 1.0) * (1 - this.slipstream * 0.36);
     const absV = Math.abs(this.speed);
     const drag = (0.0020 * absV * absV + 0.000016 * absV * absV * absV) * dragMul;
 
     if (this.throttle > 0) {
-      const a = this.spec.accel * accelBoost * (1.16 - 0.72 * speedFrac) * this.tire.gripMul * wearGrip;
+      const a = baseAccel * accelBoost * (1.16 - 0.72 * speedFrac) * this.tire.gripMul * wearGrip;
       this.speed += (a * this.throttle - drag * 0.28) * dt;
     } else if (Math.abs(this.speed) > 0.001) {
       // Natural engine braking & aerodynamic drag ALWAYS decelerate cleanly toward 0 (never accelerate backwards!)
@@ -1239,7 +1251,7 @@ export class Racer {
       if (this.speed > 1.0) {
         // Punchy high-downforce carbon-ceramic F1 brakes (strong initial bite + aero downforce assist!)
         const aeroBrakeMul = 1.18 + Math.min(0.65, (this.speed / 76) * 0.65);
-        this.speed -= this.spec.brake * aeroBrakeMul * this.brake * (0.74 + 0.26 * wearGrip) * dt;
+        this.speed -= this.spec.brake * aiBrakeMul * aeroBrakeMul * this.brake * (0.74 + 0.26 * wearGrip) * dt;
       } else {
         this.speed = Math.max(-12, this.speed - 16 * this.brake * dt);
       }
@@ -1274,8 +1286,8 @@ export class Racer {
     let yawRate = 0;
     let understeerOverload = 0;
     if (absSpd > 0.2) {
-      const grip = this.spec.grip * this.tire.gripMul * wearGrip * wingFactor;
-      const highSpeedDamp = 1.0 / (1.0 + absSpd * 0.0185);
+      const grip = this.spec.grip * this.tire.gripMul * wearGrip * wingFactor * aiGripMul;
+      const highSpeedDamp = 1.0 / (1.0 + absSpd * (aiD && aiD.pace > 1.04 ? 0.0152 : 0.0185));
       const lowSpeedRamp = Math.min(1.0, absSpd / 10.0);
       const turnDir = this.speed >= 0 ? 1 : -1;
       const desiredYaw = this.steerAngle * this.spec.turnRate * grip * highSpeedDamp * lowSpeedRamp * turnDir;
@@ -1288,10 +1300,10 @@ export class Racer {
         understeerOverload = Math.min(1.0, (reqLatG - maxLatG) / 2.4);
         // Saturate actual turn rate & scrub cornering speed when fighting centrifugal force!
         yawRate = desiredYaw * (0.45 + 0.55 * ratio);
-        this.speed -= understeerOverload * 16.5 * dt;
+        this.speed -= understeerOverload * (aiD && aiD.pace > 1.04 ? 9.0 : 16.5) * dt;
         // Outward centrifugal drift push (left turn -> +right push!)
         const pushSign = Math.sign(desiredYaw);
-        this.lateralSlip += (pushSign * understeerOverload * 7.8 - this.lateralSlip) * Math.min(1, dt * 6.5);
+        this.lateralSlip += (pushSign * understeerOverload * (aiD && aiD.pace > 1.04 ? 4.4 : 7.8) - this.lateralSlip) * Math.min(1, dt * 6.5);
       } else {
         yawRate = desiredYaw;
         this.lateralSlip += (0 - this.lateralSlip) * Math.min(1, dt * 9.0);
@@ -1301,7 +1313,7 @@ export class Racer {
       // Tire scrubbing speed bleed even under normal hard high-G cornering
       const cornerLoad = Math.abs(this.steerAngle) * (absSpd / 74);
       if (cornerLoad > 0.34 && this.speed > 24) {
-        this.speed -= cornerLoad * 9.8 * dt;
+        this.speed -= cornerLoad * (aiD && aiD.pace > 1.04 ? 4.8 : 9.8) * dt;
       }
     } else {
       this.lateralSlip = 0;
@@ -1329,7 +1341,7 @@ export class Racer {
       const cornerWear = Math.abs(this.gLat) * 0.44 + understeerOverload * 0.85;
       const brakeWear = (this.brake > 0.25 && absSpd > 18) ? this.brake * 0.68 : 0;
       const kerbWear = this.onKerb ? 0.35 : 0;
-      const wearPerSec = (baseFriction + cornerWear + brakeWear + kerbWear) * this.tire.wearRate;
+      const wearPerSec = (baseFriction + cornerWear + brakeWear + kerbWear) * this.tire.wearRate * (aiD ? (aiD.wearMul || 1.0) : 1.0);
       this.tireLife = Math.max(5, this.tireLife - wearPerSec * dt);
 
       if (this.isPlayer && !this.tireWarned && this.tireLife < 32) {
@@ -1542,73 +1554,132 @@ export class Racer {
   }
 
   computeAIInput(dt, track, difficulty, leaderProgress, allRacers, totalLaps = 3) {
+    this.aiDiff = difficulty;
+    const pace = difficulty.pace || 0.95;
+    const cornerBoost = difficulty.cornerBoost || 1.0;
+    const apexFocus = difficulty.apexFocus ?? 0.45;
+    const brakeCap = difficulty.brakeCap || 40;
+    const ersMin = difficulty.ersMin ?? 38;
+    const noLeadSlowdown = !!difficulty.noLeadSlowdown;
+
     // AI Pit Strategy: on multi-lap races, AI genuinely peels into the 3D Pit Lane when tires/chassis fade!
-    if (!this.aiWantPit && this.pitCooldown <= 0 && this.lap < totalLaps && (this.tireLife < 32 || this.wingHealth < 30)) {
+    if (!this.aiWantPit && this.pitCooldown <= 0 && this.lap < totalLaps && (this.tireLife < 30 || this.wingHealth < 28)) {
       this.aiWantPit = true;
     }
 
     const pl = track.pitLane;
     const inPitApproach = this.aiWantPit && pl && (this.prevU > 0.90 || this.prevU <= pl.exitEnd);
 
-    // Look ahead along track spline & dynamically brake for upcoming curves!
+    // Multi-point spline look-ahead for true Out-In-Out F1 Apex Racing Line & Late Braking Envelope!
+    const lookDist = inPitApproach
+      ? 14
+      : (track.hasElevation
+          ? (13 + Math.min(24, this.speed * 0.24))
+          : (16 + Math.min(28, this.speed * 0.28)));
+    const fAhead = track.getFrameAtS(this.s + lookDist);
+    const fMid   = track.getFrameAtS(this.s + 52);
+    const fFar   = track.getFrameAtS(this.s + 92);
+
     this.aiLaneTimer -= dt;
     if (inPitApproach) {
       this.aiTargetLat = this.prevU >= pl.entryStart && this.prevU <= pl.laneEnd
         ? pl.laneCenterLat
         : (track.halfWidth - 2.2);
-    } else if (this.aiLaneTimer <= 0) {
-      this.aiLaneTimer = 2.0 + Math.random() * 3.0;
-      this.aiTargetLat = (Math.random() - 0.5) * 8.0;
+    } else {
+      if (this.aiLaneTimer <= 0) {
+        this.aiLaneTimer = 1.6 + Math.random() * 2.2;
+        this._aiWander = (Math.random() - 0.5) * 6.5;
+      }
+      // True racing line: curvature > 0 = Right turn (+right inside apex); curvature < 0 = Left turn (-right inside apex)!
+      let idealLat = 0;
+      const absNear = Math.abs(fAhead.curvature);
+      const absMid  = Math.abs(fMid.curvature);
+      if (absNear > 0.0035) {
+        // Clip the inside apex cleanly with safe inner-wall margin!
+        idealLat = Math.sign(fAhead.curvature) * Math.min(4.9, absNear * 360);
+      } else if (absMid > 0.0065) {
+        // Classic Out-In-Out: open entry wide on the outside before diving into the apex!
+        idealLat = -Math.sign(fMid.curvature) * Math.min(4.2, absMid * 240);
+      }
+      const wander = this._aiWander || 0;
+      const blended = idealLat * apexFocus + wander * (1 - apexFocus);
+      this.aiTargetLat += (blended - this.aiTargetLat) * Math.min(1, dt * 6.5);
     }
 
-    // Overtaking avoidance against slower car directly ahead (disabled while carefully lining up Pit Box!)
+    // Smart overtaking maneuver around slower traffic ahead (never parks behind a slower car!)
     if (!inPitApproach) {
       for (const other of allRacers) {
         if (other === this) continue;
-        const ds = other.s - this.s;
-        if (ds > 2 && ds < 22 && Math.abs(other.lateral - this.lateral) < 3.2) {
-          this.aiTargetLat = other.lateral > 0 ? -4.5 : 4.5;
+        let ds = other.s - this.s;
+        if (ds < -track.totalLength * 0.5) ds += track.totalLength;
+        if (ds > 2.5 && ds < 28 && Math.abs(other.lateral - this.lateral) < 3.4) {
+          // Pick the freer passing side (with wall clearance margin)
+          const passLat = other.lateral > 0.6 ? Math.max(-6.2, other.lateral - 4.4) : Math.min(6.2, other.lateral + 4.4);
+          this.aiTargetLat = passLat;
           break;
         }
       }
     }
 
-    const lookDist = inPitApproach ? 14 : (track.hasElevation ? (15 + Math.min(26, this.speed * 0.28)) : (20 + Math.min(34, this.speed * 0.35)));
-    const fAhead = track.getFrameAtS(this.s + lookDist);
-    const fFar = track.getFrameAtS(this.s + lookDist * 1.9);
     const targetPos = fAhead.pos.clone().addScaledVector(fAhead.right, this.aiTargetLat);
-
     const dx = targetPos.x - this.pos.x;
     const dz = targetPos.z - this.pos.z;
     const desiredYaw = Math.atan2(-dx, -dz);
     let err = desiredYaw - this.yaw;
     while (err > Math.PI) err -= Math.PI * 2;
     while (err < -Math.PI) err += Math.PI * 2;
-    const steer = Math.max(-1, Math.min(1, err * (inPitApproach ? 3.2 : (track.hasElevation ? 3.1 : 2.6))));
+    const steerGain = inPitApproach ? 3.4 : (pace > 1.04 ? 3.45 : (track.hasElevation ? 3.05 : 2.75));
+    const effTurnCap = this.spec.turnRate * this.spec.grip * (difficulty.gripMul || 1.0);
+    const normSteerGain = steerGain * Math.min(1.06, 3.55 / Math.max(2.2, effTurnCap));
+    const steer = Math.max(-1, Math.min(1, err * normSteerGain));
 
-    // Curvature-based target cornering speed (handles ultra-tight 180° mountain hairpins smoothly!)
-    const maxCurv = Math.max(Math.abs(fAhead.curvature), Math.abs(fFar.curvature));
-    let targetKmh = this.spec.maxSpeedKmh * difficulty.pace * this.aiSkill;
+    // Physics-Based Corner Speed & Late-Braking Envelope (stay FLAT OUT until the real braking point!)
+    const baseSpecKmh = difficulty.minBaseSpeed ? Math.max(this.spec.maxSpeedKmh, difficulty.minBaseSpeed) : this.spec.maxSpeedKmh;
+    const effectiveSkill = pace > 1.04 ? (0.985 + (this.aiSkill - 0.95) * 0.45) : this.aiSkill;
+    let targetKmh = (baseSpecKmh * (difficulty.speedMul || pace) + 42) * effectiveSkill;
+
+    const baseLatA = track.hasElevation ? 28.5 : 35.0;
+    const minCorner = track.hasElevation ? (78 * cornerBoost) : (112 * cornerBoost);
+    const cornerSpeedMs = (curv) => {
+      const ac = Math.abs(curv);
+      if (ac < 0.0022) return 140;
+      const kmh = Math.max(minCorner, Math.sqrt(baseLatA / ac) * 3.6 * cornerBoost);
+      return kmh / 3.6;
+    };
+
     if (inPitApproach && this.prevU >= pl.entryStart - 0.02 && this.prevU <= pl.boxEnd + 0.01) {
-      targetKmh = 68;
-    } else if (maxCurv > 0.003) {
-      const minCorner = track.hasElevation ? 76 : 108;
-      const cornerLimit = Math.max(minCorner, 335 - maxCurv * 16500);
-      targetKmh = Math.min(targetKmh, cornerLimit * difficulty.pace);
+      targetKmh = 72;
+    } else {
+      const vNear = cornerSpeedMs(fAhead.curvature);
+      const vMidCorner = cornerSpeedMs(fMid.curvature);
+      const vFarCorner = cornerSpeedMs(fFar.curvature);
+      // Only start braking when distance d actually requires slowing down at brakeCap m/s²!
+      const vAllowMid = Math.sqrt(vMidCorner * vMidCorner + 2 * brakeCap * 38);
+      const vAllowFar = Math.sqrt(vFarCorner * vFarCorner + 2 * brakeCap * 78);
+      const minAllowKmh = Math.min(vNear, vAllowMid, vAllowFar) * 3.6;
+      targetKmh = Math.min(targetKmh, minAllowKmh);
     }
 
-    // Subtle rubber-banding to keep races tense and exciting!
+    // Competitive Catch-Up Logic (Extreme AI pushes hard when behind and NEVER slows down artificially when leading!)
     const gapToLead = leaderProgress - this.totalProgress;
     if (!inPitApproach) {
-      if (gapToLead > 90) targetKmh *= (1 + difficulty.rubberBand);
-      else if (gapToLead < -120) targetKmh *= (1 - difficulty.rubberBand * 0.7);
+      if (gapToLead > (pace > 1.04 ? 28 : 85)) {
+        targetKmh *= (1 + (difficulty.rubberBand || 0.06));
+      } else if (!noLeadSlowdown && gapToLead < -120) {
+        targetKmh *= (1 - (difficulty.rubberBand || 0.06) * 0.65);
+      }
     }
 
     const curKmh = this.speed * 3.6;
-    const throttle = curKmh < targetKmh ? 1 : 0;
-    const brake = curKmh > targetKmh + 14 ? Math.min(1, (curKmh - targetKmh) / 52) : 0;
-    const drs = !inPitApproach && track.isInDRS(this.prevU) && Math.abs(err) < 0.14;
-    const ers = !inPitApproach && this.ersEnergy > 45 && maxCurv < 0.0025 && curKmh > 140;
+    const deltaKmh = curKmh - targetKmh;
+    const throttle = deltaKmh <= 2 ? 1 : (deltaKmh < 10 ? Math.max(0.25, 1 - deltaKmh / 12) : 0);
+    const brakeThresh = pace > 1.04 ? 8 : 14;
+    const brakeRamp = pace > 1.04 ? 28 : 48;
+    const brake = deltaKmh > brakeThresh ? Math.min(1, (deltaKmh - brakeThresh + 4) / brakeRamp) : 0;
+    const drs = !inPitApproach && track.isInDRS(this.prevU) && Math.abs(err) < 0.20 && brake < 0.05;
+    // Deploy ERS aggressively on corner exits & straights (especially on Extreme!)
+    const maxNearCurv = Math.max(Math.abs(fAhead.curvature), Math.abs(fMid.curvature) * 0.6);
+    const ers = !inPitApproach && this.ersEnergy > ersMin && brake < 0.05 && maxNearCurv < (pace > 1.04 ? 0.0085 : 0.0032) && curKmh > (pace > 1.04 ? 95 : 140);
 
     return { throttle, brake, steer, drs, ers };
   }

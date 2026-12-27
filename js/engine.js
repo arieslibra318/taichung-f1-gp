@@ -2,9 +2,9 @@
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=v8relay';
-import { TaichungCircuit } from './track.js?v=penghu1';
-import { ModelBank, RaceVFX, Racer } from './car.js?v=brake2';
+import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=ai2';
+import { TaichungCircuit } from './track.js?v=ai2';
+import { ModelBank, RaceVFX, Racer } from './car.js?v=ai3';
 import { RaceAudio } from './audio.js?v=brake2';
 
 const PB_KEY = 'taichung_gp_pb_v1';
@@ -574,14 +574,12 @@ class TaichungGPGame {
     const resSpecBtn = document.getElementById('btn-res-spectate');
     if (resSpecBtn) resSpecBtn.onclick = (e) => { this._returnToSpectate(); e.currentTarget.blur(); };
 
-    // Post-Race Spectator & Scenic Drone Bar controls
+    // Post-Race Live Spectator Bar controls
     const specPrev = document.getElementById('btn-spec-prev');
     const specNext = document.getElementById('btn-spec-next');
-    const specScenic = document.getElementById('btn-spec-scenic');
     const specResults = document.getElementById('btn-spec-results');
     if (specPrev) specPrev.onclick = (e) => { this._cycleSpectateDriver(-1); e.currentTarget.blur(); };
     if (specNext) specNext.onclick = (e) => { this._cycleSpectateDriver(1); e.currentTarget.blur(); };
-    if (specScenic) specScenic.onclick = (e) => { this._toggleScenicSpectate(); e.currentTarget.blur(); };
     if (specResults) specResults.onclick = (e) => { this._openResultsModal(); e.currentTarget.blur(); };
 
     // Audio toggles, Volume Sliders & Dynamic Braking Racing Line toggle inside Pause modal
@@ -821,9 +819,7 @@ class TaichungGPGame {
     document.getElementById('hud').classList.remove('spectate-active');
     const specBar = document.getElementById('spectate-bar');
     if (specBar) specBar.classList.remove('show');
-    this.spectateMode = 'driver';
     this.spectateIdx = 0;
-    this._scenicAngle = 0;
     document.getElementById('hud').classList.toggle('split-active', isSplit);
     document.getElementById('split-divider').classList.toggle('show', isSplit);
     document.getElementById('hud-p2').classList.toggle('show', isSplit);
@@ -1187,8 +1183,6 @@ class TaichungGPGame {
     // Start spectator camera on an active racing rival if available (or P1 cooldown victory lap in Time Trial)
     const activeRivalIdx = this.racers.findIndex((r) => !r.isPlayer && !r.finished);
     this.spectateIdx = activeRivalIdx >= 0 ? activeRivalIdx : 0;
-    this.spectateMode = this.racers.length > 1 ? 'driver' : 'scenic';
-    this._scenicAngle = 0.35;
 
     document.getElementById('hud').classList.add('spectate-active');
     const specBar = document.getElementById('spectate-bar');
@@ -1200,36 +1194,23 @@ class TaichungGPGame {
     const posEl = document.getElementById('spec-finish-pos');
     if (posEl) posEl.textContent = `🏁 P${p1Pos} / ${sorted.length} · ${fmtTime(this.p1.finishTime || this.raceTime)}`;
 
-    this.showTeamRadio('CHECKERED FLAG', `衝線完賽（P${p1Pos}）！可自由切換觀戰其他車手或高空欣賞風景，隨時點下方「查看成績單」結算！`);
+    this.showTeamRadio('CHECKERED FLAG', `衝線完賽（P${p1Pos}）！可自由切換觀戰場上其他車手，隨時點下方「查看成績單」結算！`);
   }
 
   _cycleSpectateDriver(dir = 1) {
     if (!this.racers.length) return;
-    this.spectateMode = 'driver';
     this.spectateIdx = (this.spectateIdx + dir + this.racers.length) % this.racers.length;
     this._refreshSpectateUI();
   }
 
-  _toggleScenicSpectate() {
-    this.spectateMode = this.spectateMode === 'scenic' ? 'driver' : 'scenic';
-    this._refreshSpectateUI();
-  }
-
   _refreshSpectateUI() {
-    const scBtn = document.getElementById('btn-spec-scenic');
-    if (scBtn) scBtn.classList.toggle('active', this.spectateMode === 'scenic');
     const lbl = document.getElementById('spec-cam-label');
     if (!lbl) return;
-    const ct = CIRCUITS.find((c) => c.id === this.selectedCircuitId) || CIRCUITS[0];
-    if (this.spectateMode === 'scenic') {
-      lbl.textContent = `高空風景巡禮：${ct.name}`;
-    } else {
-      const t = this.racers[this.spectateIdx] || this.p1;
-      if (t) {
-        const kmh = Math.max(0, Math.round(t.speed * 3.6));
-        const st = t.finished ? '榮譽巡航' : `衝刺中 ${kmh} KM/H`;
-        lbl.textContent = `正在觀戰：${t.name} (${t.spec.shortCode}) · ${st}`;
-      }
+    const t = this.racers[this.spectateIdx] || this.p1;
+    if (t) {
+      const kmh = Math.max(0, Math.round(t.speed * 3.6));
+      const st = t.finished ? '榮譽巡航' : `衝刺中 ${kmh} KM/H`;
+      lbl.textContent = `正在觀戰：${t.name} (${t.spec.shortCode}) · ${st}`;
     }
   }
 
@@ -2392,7 +2373,7 @@ class TaichungGPGame {
       this._updateHUD();
       this._drawSpeedFX();
     } else if (this.screen === 'spectate') {
-      // Post-Race Live Spectator & Scenic Aerial Tour: ALL cars continue racing/coasting & scenery stays alive!
+      // Post-Race Live Spectator Mode: ALL cars continue racing/coasting & scenery stays alive!
       this.raceTime += dt;
       const diff = DIFFICULTIES[this.selectedDiff] || DIFFICULTIES.strong;
       let leadProg = -9999;
@@ -2415,7 +2396,7 @@ class TaichungGPGame {
           rows.innerHTML = standings.slice(0, 10).map((r, i) => {
             const gap = r.finished ? 'FIN' : (i === 0 ? 'LEADER' : `+${((lProg - r.totalProgress) / 58).toFixed(1)}s`);
             const carTag = r.spec.shortCode || r.spec.id.toUpperCase();
-            const isWatched = this.spectateMode === 'driver' && r === this.racers[this.spectateIdx];
+            const isWatched = r === this.racers[this.spectateIdx];
             return `
               <div class="tower-row ${isWatched || r.isPlayer ? 'player' : ''}">
                 <span class="tower-pos">${i + 1}</span>
@@ -2440,32 +2421,13 @@ class TaichungGPGame {
       this.sunLight.target.updateMatrixWorld();
     }
 
-    // Render Single-Viewport, Post-Race Spectator / Aerial Scenic Drone, or 2P Split-Screen!
+    // Render Single-Viewport, Post-Race Live Spectator, or 2P Split-Screen!
     const w = window.innerWidth, h = window.innerHeight;
     if (this.screen === 'spectate') {
       this.renderer.setScissorTest(false);
       this.renderer.setViewport(0, 0, w, h);
-      this.cameraP1.aspect = w / Math.max(1, h);
-      if (this.spectateMode === 'scenic') {
-        // Sweeping Aerial Helicopter Scenic Tour overlooking the entire Taiwan circuit & landmarks!
-        this._scenicAngle += dt * 0.14;
-        const b = this.track.minimapBounds || { minX: -450, maxX: 450, minZ: -340, maxZ: 340 };
-        const cx = (b.minX + b.maxX) * 0.5;
-        const cz = (b.minZ + b.maxZ) * 0.5;
-        const rx = Math.max(220, (b.maxX - b.minX) * 0.42);
-        const rz = Math.max(180, (b.maxZ - b.minZ) * 0.42);
-        const alt = (this.track.hasElevation ? 128 : 88) + Math.sin(this._scenicAngle * 1.4) * 24;
-        const camX = cx + Math.cos(this._scenicAngle) * rx;
-        const camZ = cz + Math.sin(this._scenicAngle) * rz;
-        this.cameraP1.fov += (54 - this.cameraP1.fov) * Math.min(1, dt * 4);
-        this.cameraP1.up.set(0, 1, 0);
-        this.cameraP1.position.lerp(new THREE.Vector3(camX, alt, camZ), Math.min(1, dt * 2.5));
-        this.cameraP1.lookAt(cx + Math.cos(this._scenicAngle + 0.6) * rx * 0.25, this.track.hasElevation ? 24 : 8, cz + Math.sin(this._scenicAngle + 0.6) * rz * 0.25);
-        this.cameraP1.updateProjectionMatrix();
-      } else {
-        const targetCar = this.racers[this.spectateIdx] || this.p1;
-        this._updateCamera(this.cameraP1, targetCar, dt, w / Math.max(1, h), 'chase');
-      }
+      const targetCar = this.racers[this.spectateIdx] || this.p1;
+      this._updateCamera(this.cameraP1, targetCar, dt, w / Math.max(1, h), 'chase');
       this.renderer.render(this.scene, this.cameraP1);
     } else if (this.selectedMode === 'split' && this.p1 && this.p2) {
       const halfW = Math.floor(w / 2);

@@ -352,12 +352,53 @@ export const ATMOSPHERES = {
 };
 
 export const DIFFICULTIES = {
-  classic: { name: '經典', pace: 0.86, rubberBand: 0.08 },
-  strong:  { name: '強勁', pace: 0.94, rubberBand: 0.06 },
-  extreme: { name: '極限', pace: 1.01, rubberBand: 0.03 },
+  classic: {
+    name: '經典',
+    pace: 0.88,
+    cornerBoost: 0.90,
+    gripMul: 1.02,
+    accelMul: 0.96,
+    speedMul: 0.92,
+    apexFocus: 0.38,
+    ersMin: 55,
+    brakeCap: 34,
+    wearMul: 1.00,
+    rubberBand: 0.08,
+    noLeadSlowdown: false,
+  },
+  strong: {
+    name: '強勁',
+    pace: 1.00,
+    cornerBoost: 1.08,
+    gripMul: 1.18,
+    accelMul: 1.10,
+    speedMul: 1.01,
+    apexFocus: 0.74,
+    ersMin: 26,
+    brakeCap: 44,
+    wearMul: 0.85,
+    rubberBand: 0.10,
+    noLeadSlowdown: false,
+  },
+  extreme: {
+    name: '極限',
+    pace: 1.12,
+    cornerBoost: 1.32,
+    gripMul: 1.44,
+    accelMul: 1.28,
+    speedMul: 1.07,
+    apexFocus: 0.97,
+    ersMin: 8,
+    brakeCap: 56,
+    wearMul: 0.58,
+    rubberBand: 0.16,
+    noLeadSlowdown: true,
+    minBaseSpeed: 338,
+    minBaseAccel: 36.2,
+  },
 };
 
-// 6 Playable Real-Geography Taiwan Grand Prix Circuits (Central + 2 North + 2 East + 1 South!)
+// 8 Playable Real-Geography Taiwan + Penghu Grand Prix Circuits
 export const CIRCUITS = [
   {
     id: 'taichung',

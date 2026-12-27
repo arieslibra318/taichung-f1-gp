@@ -300,7 +300,7 @@ function buildSplineTunnel(circuit, {
 
   const lampGeo = new THREE.BoxGeometry(0.65, 0.18, 5.2);
   const sideBarGeo = new THREE.BoxGeometry(0.16, 0.22, 4.4);
-  const pillarGeo = new THREE.BoxGeometry(1.15, crownH, 1.8);
+  const pillarGeo = new THREE.BoxGeometry(0.95, crownH, 1.8);
   const fanGeo = new THREE.CylinderGeometry(0.55, 0.55, 2.2, 10);
 
   const lamps = [], sideBars = [], pillars = [], fans = [];
@@ -334,9 +334,9 @@ function buildSplineTunnel(circuit, {
       }
     }
 
-    // Ocean-view concrete gallery pillars on outer left (-X) for Qingshui Cliff semi-open tunnel
+    // Ocean-view concrete gallery pillars on outer left (-X) for Qingshui Cliff semi-open tunnel (cleanly behind barrier!)
     if (style === 'gallery' && i % 2 === 0) {
-      const lat = -(halfSpan - 0.55);
+      const lat = -(halfSpan - 0.25);
       dummy.position.set(f.pos.x + f.right.x * lat, f.pos.y + crownH * 0.5, f.pos.z + f.right.z * lat);
       dummy.rotation.set(0, yaw, 0);
       dummy.scale.set(1, 1, 1);
@@ -757,13 +757,13 @@ export const EXTRA_CIRCUITS = {
       arch.rotation.y = Math.atan2(-fArch.tan.x, -fArch.tan.z);
       const redPillar = new THREE.MeshStandardMaterial({ color: 0xb81414, roughness: 0.35, metalness: 0.15 });
       const roofGold  = new THREE.MeshStandardMaterial({ color: 0xd99b26, emissive: 0x6b4506, emissiveIntensity: 0.4, roughness: 0.3 });
-      for (const px of [-10.8, -8.8, 8.8, 10.8]) {
+      for (const px of [-12.8, -11.3, 11.3, 12.8]) {
         const col = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 10.2, 12), redPillar);
         col.position.set(px, 5.1, 0); arch.add(col);
       }
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(24, 1.8, 1.4), redPillar);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(28.5, 1.8, 1.4), redPillar);
       beam.position.set(0, 9.6, 0); arch.add(beam);
-      const roofMain = new THREE.Mesh(new THREE.BoxGeometry(26.5, 1.3, 3.6), roofGold);
+      const roofMain = new THREE.Mesh(new THREE.BoxGeometry(31.0, 1.3, 3.6), roofGold);
       roofMain.position.set(0, 11.1, 0); arch.add(roofMain);
       const roofTop = new THREE.Mesh(new THREE.BoxGeometry(15.5, 1.4, 3.0), roofGold);
       roofTop.position.set(0, 12.8, 0); arch.add(roofTop);
@@ -793,14 +793,14 @@ export const EXTRA_CIRCUITS = {
       br.position.set(fBr.pos.x, 0, fBr.pos.z);
       br.rotation.y = Math.atan2(-fBr.tan.x, -fBr.tan.z);
       const brSteel = new THREE.MeshStandardMaterial({ color: 0xd91818, emissive: 0x520808, emissiveIntensity: 0.35, roughness: 0.3, metalness: 0.6 });
-      for (const sx of [-10.4, 10.4]) {
+      for (const sx of [-11.5, 11.5]) {
         const rib = new THREE.Mesh(new THREE.TorusGeometry(22, 0.72, 10, 28, Math.PI), brSteel);
         rib.rotation.y = Math.PI / 2;
         rib.position.set(sx, 0, 0);
         br.add(rib);
       }
       for (const bz of [-12, -6, 0, 6, 12]) {
-        const tie = new THREE.Mesh(new THREE.BoxGeometry(21.4, 0.55, 0.55), brSteel);
+        const tie = new THREE.Mesh(new THREE.BoxGeometry(23.6, 0.55, 0.55), brSteel);
         const hArc = Math.sqrt(Math.max(16, 22 * 22 - bz * bz));
         tie.position.set(0, hArc, bz);
         br.add(tie);
@@ -1324,7 +1324,7 @@ export const EXTRA_CIRCUITS = {
       for (const corner of circuit.corners) {
         const fa = circuit.getFrameAtS(corner.sFrac * circuit.totalLength);
         const outerSide = corner.dir === 'R' ? -1 : 1;
-        const mp = fa.pos.clone().addScaledVector(fa.right, outerSide * (circuit.halfWidth + 2.35));
+        const mp = fa.pos.clone().addScaledVector(fa.right, outerSide * (circuit.halfWidth + 2.95));
         const mg = new THREE.Group();
         mg.position.set(mp.x, fa.pos.y, mp.z);
         mg.rotation.y = Math.atan2(-fa.tan.x, -fa.tan.z) + (corner.dir === 'R' ? 0.55 : -0.55);

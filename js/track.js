@@ -1,7 +1,7 @@
 // TAICHUNG GP — High-Fidelity Real Taichung 7th Redevelopment Zone Circuit
 // Real Compass: North = -Z (臺灣大道三段), South = +Z (市政路), West = -X (朝富路/秋紅谷), East = +X (文心路/中捷綠線)
 import * as THREE from '../vendor/three.module.js';
-import { EXTRA_CIRCUITS } from './circuits_taiwan.js?v=penghu1';
+import { EXTRA_CIRCUITS } from './circuits_taiwan.js?v=ai2';
 
 export class TaichungCircuit {
   constructor(scene, gltfLoader, circuitId = 'taichung') {
@@ -1250,13 +1250,15 @@ export class TaichungCircuit {
   }
 
   _buildBrakingBoardsAndChevrons() {
-    // Authentic F1 150m / 100m / 50m Braking Distance Boards + High-Visibility Corner Chevron Boards!
+    // Authentic FIA 150m / 100m / 50m Braking Distance Boards + Flush Wall-Parallel Curving Corner Chevrons!
+    // ZERO road intrusion across ALL 8 circuits (open roads, tunnels, galleries, pit lanes & 9-bends switchbacks!)
     const makeDistTex = (num) => {
       const c = document.createElement('canvas'); c.width = 256; c.height = 160;
       const g = c.getContext('2d');
       g.fillStyle = '#f8fafc'; g.fillRect(0, 0, 256, 160);
-      g.fillStyle = '#e10600'; g.fillRect(0, 0, 256, 26);
-      g.fillStyle = '#0f172a'; g.font = '900 96px "Orbitron", sans-serif';
+      g.fillStyle = '#e10600'; g.fillRect(0, 0, 256, 28);
+      g.strokeStyle = '#0f172a'; g.lineWidth = 6; g.strokeRect(3, 3, 250, 154);
+      g.fillStyle = '#0f172a'; g.font = '900 94px "Orbitron", sans-serif';
       g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText(String(num), 128, 98);
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
@@ -1270,9 +1272,12 @@ export class TaichungCircuit {
     const makeChevTex = (dir) => {
       const c = document.createElement('canvas'); c.width = 512; c.height = 128;
       const g = c.getContext('2d');
-      g.fillStyle = '#111622'; g.fillRect(0, 0, 512, 128);
+      g.fillStyle = '#101622'; g.fillRect(0, 0, 512, 128);
+      // Crisp top/bottom high-vis yellow safety border
       g.fillStyle = '#ffbe0b';
-      for (let x = 24; x < 488; x += 80) {
+      g.fillRect(0, 0, 512, 8);
+      g.fillRect(0, 120, 512, 8);
+      for (let x = 22; x < 486; x += 82) {
         g.beginPath();
         if (dir === 'R') {
           g.moveTo(x, 18); g.lineTo(x + 36, 18); g.lineTo(x + 62, 64);
@@ -1287,27 +1292,74 @@ export class TaichungCircuit {
     };
     const chevR = new THREE.MeshBasicMaterial({ map: makeChevTex('R'), side: THREE.DoubleSide });
     const chevL = new THREE.MeshBasicMaterial({ map: makeChevTex('L'), side: THREE.DoubleSide });
-    const bGeo = new THREE.PlaneGeometry(2.4, 1.5);
-    const cGeo = new THREE.PlaneGeometry(9.0, 2.1);
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.65, roughness: 0.35 });
+    const bGeo = new THREE.PlaneGeometry(1.9, 1.2);
+    const bPostGeo = new THREE.CylinderGeometry(0.06, 0.08, 2.35, 6);
+    const cGeo = new THREE.PlaneGeometry(4.6, 1.15);
+
+    // Helper: ensure a candidate world point never intrudes near ANY non-adjacent track segment (e.g. tight 9-bends switchbacks!)
+    const isClearOfOtherTrack = (pt, selfU) => {
+      const N = this.sampleCount;
+      const selfIdx = Math.floor((((selfU % 1) + 1) % 1) * N);
+      for (let i = 0; i < N; i += 4) {
+        let di = Math.abs(i - selfIdx);
+        di = Math.min(di, N - di);
+        if (di < 26) continue;
+        const sp = this.samples[i].pos;
+        const dx = pt.x - sp.x, dy = pt.y - sp.y, dz = pt.z - sp.z;
+        if (dx * dx + dz * dz < 13.5 * 13.5 && Math.abs(dy) < 6.0) return false;
+      }
+      return true;
+    };
+
+    const inPitOpening = (u, side) =>
+      side === 1 && u >= this.pitLane.entryStart - 0.012 && u <= this.pitLane.exitEnd + 0.012;
 
     for (const corner of this.corners) {
       const apexS = corner.sFrac * this.totalLength;
       const outerSide = corner.dir === 'R' ? -1 : 1; // Outer wall approaching corner
+
+      // 1. FIA 150m / 100m / 50m Braking Distance Boards — placed STRICTLY OUTSIDE the ±10.95m barrier & catch-fence!
       for (const dist of [150, 100, 50]) {
         const f = this.getFrameAtS(apexS - dist);
-        const p = f.pos.clone().addScaledVector(f.right, outerSide * (this.halfWidth + 2.1));
+        // Never jut perpendicular boards into tunnels/galleries or across the right-side Pit Lane opening!
+        if (this.isInTunnel(f.u, 0.009) || inPitOpening(f.u, outerSide)) continue;
+        // Center at ±12.45m with 1.9m width -> inner edge at ±11.50m (> 0.55m outside the ±10.95m barrier wall!)
+        const p = f.pos.clone().addScaledVector(f.right, outerSide * (this.halfWidth + 3.45));
+        if (!isClearOfOtherTrack(p, f.u)) continue;
+
+        const boardGrp = new THREE.Group();
+        boardGrp.position.set(p.x, f.pos.y, p.z);
+        boardGrp.rotation.y = Math.atan2(-f.tan.x, -f.tan.z);
+        const post = new THREE.Mesh(bPostGeo, postMat);
+        post.position.y = 1.15;
+        boardGrp.add(post);
         const board = new THREE.Mesh(bGeo, distMats[dist]);
-        board.position.set(p.x, f.pos.y + 2.0, p.z);
-        board.rotation.y = Math.atan2(-f.tan.x, -f.tan.z);
-        this.group.add(board);
+        board.position.y = 2.05;
+        boardGrp.add(board);
+        this.group.add(boardGrp);
       }
-      // Corner apex outer wall glowing chevron arrow board!
-      const fa = this.getFrameAtS(apexS + 6);
-      const pa = fa.pos.clone().addScaledVector(fa.right, outerSide * (this.halfWidth + 2.0));
-      const chev = new THREE.Mesh(cGeo, corner.dir === 'R' ? chevR : chevL);
-      chev.position.set(pa.x, fa.pos.y + 1.85, pa.z);
-      chev.rotation.y = Math.atan2(-fa.tan.x, -fa.tan.z) + (corner.dir === 'R' ? 0.25 : -0.25);
-      this.group.add(chev);
+
+      // 2. Modular Flush Wall-Parallel Curving Corner Chevron Panels (4 panels hugging the outer barrier — 0.00m road intrusion!)
+      for (const offM of [-24, -10, 4, 18]) {
+        const fa = this.getFrameAtS(apexS + offM);
+        if (inPitOpening(fa.u, outerSide)) continue;
+        const inTun = this.isInTunnel(fa.u, 0.006);
+        // Inside tunnels/galleries: flush right along the outer concrete barrier face (±10.86m, clear of cars & gallery pillars!)
+        // Open track: cleanly behind the ±10.95m concrete wall & catch-fence (±11.36m)!
+        const latOffset = inTun ? (this.halfWidth + 1.86) : (this.halfWidth + 2.36);
+        const pa = fa.pos.clone().addScaledVector(fa.right, outerSide * latOffset);
+        if (!inTun && !isClearOfOtherTrack(pa, fa.u)) continue;
+
+        const chev = new THREE.Mesh(cGeo, corner.dir === 'R' ? chevR : chevL);
+        chev.position.set(pa.x, fa.pos.y + (inTun ? 1.72 : 1.78), pa.z);
+        chev.rotation.order = 'YXZ';
+        const yaw = Math.atan2(-fa.tan.x, -fa.tan.z);
+        // Align panel TANGENT to outer wall so front face points inward toward the road & arrows flow forward into the turn!
+        chev.rotation.y = yaw + (outerSide === -1 ? Math.PI / 2 : -Math.PI / 2);
+        chev.rotation.z = outerSide === -1 ? (fa.pitch || 0) : -(fa.pitch || 0);
+        this.group.add(chev);
+      }
     }
   }
 
