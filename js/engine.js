@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=glass3';
-import { TaichungCircuit } from './track.js?v=pit4';
+import { TaichungCircuit } from './track.js?v=pit5';
 import { ModelBank, RaceVFX, Racer } from './car.js?v=pro2';
 import { RaceAudio } from './audio.js?v=pro2';
 
