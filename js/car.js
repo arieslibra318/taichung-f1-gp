@@ -1147,10 +1147,10 @@ export class Racer {
       return;
     }
 
-    // 1. Determine DRS availability & Smooth Pit Lane Cruise Limiter (110 KM/H — engages cleanly inside separated Pit Lane!)
+    // 1. Determine DRS availability & Gentle Pit Entry Assist (140 KM/H — ONLY before Pit Box, NEVER limits Pit Exit launch!)
     const pl = track.pitLane;
     const inPit = projBefore.u >= pl.entryStart && projBefore.u <= pl.exitEnd && this.lateral > track.halfWidth + 1.2;
-    const inPitLimiter = this.isPlayer && projBefore.u >= pl.laneStart - 0.005 && projBefore.u <= pl.laneEnd && this.lateral > track.halfWidth + 1.35;
+    const inPitLimiter = this.isPlayer && this.pitCooldown <= 0 && projBefore.u >= pl.laneStart - 0.004 && projBefore.u <= pl.boxEnd && this.lateral > track.halfWidth + 1.35;
     this.pitLimiterActive = inPitLimiter;
     const drsZone = track.isInDRS(projBefore.u);
     this.drsAvailable = !!drsZone && !inPit && !inPitLimiter && this.speed > 28;
@@ -1212,7 +1212,7 @@ export class Racer {
     if (this.drsOpen) maxKmh += this.spec.drsBonusKmh;
     if (this.ersActive && !inPitLimiter) maxKmh += this.spec.ersBonusKmh;
     if (this.slipstream > 0.1 && !inPitLimiter) maxKmh += 18 * this.slipstream;
-    if (inPitLimiter) maxKmh = Math.min(maxKmh, 110); // Smooth, natural 110 km/h Pit Lane cruise limit!
+    if (inPitLimiter) maxKmh = Math.min(maxKmh, 140); // Gentle, natural 140 km/h Pit Box approach assist!
     const maxMs = maxKmh / 3.6;
 
     this.throttle = Math.max(0, Math.min(1, input.throttle || 0));
@@ -1237,9 +1237,9 @@ export class Racer {
     }
     if (this.brake > 0) {
       if (this.speed > 1.0) {
-        // Authentic high-downforce carbon brakes (stronger aero braking at high speed, fades with worn tires!)
-        const aeroBrakeMul = 1.0 + Math.min(0.50, (this.speed / 82) * 0.50);
-        this.speed -= this.spec.brake * aeroBrakeMul * this.brake * (0.72 + 0.28 * wearGrip) * dt;
+        // Punchy high-downforce carbon-ceramic F1 brakes (strong initial bite + aero downforce assist!)
+        const aeroBrakeMul = 1.18 + Math.min(0.65, (this.speed / 76) * 0.65);
+        this.speed -= this.spec.brake * aeroBrakeMul * this.brake * (0.74 + 0.26 * wearGrip) * dt;
       } else {
         this.speed = Math.max(-12, this.speed - 16 * this.brake * dt);
       }
@@ -1250,8 +1250,8 @@ export class Racer {
     }
     if (this.speed > maxMs) {
       if (inPitLimiter) {
-        // Silky gradual cruise-control ease down to 110 km/h (zero abrupt braking jolt!)
-        this.speed += (maxMs - this.speed) * Math.min(1, dt * 3.4);
+        // Ultra-soft cruise ease into Pit Box (never jerks or feels stuck!)
+        this.speed += (maxMs - this.speed) * Math.min(1, dt * 1.9);
       } else {
         this.speed += (maxMs - this.speed) * Math.min(1, dt * 4.5);
       }
@@ -1307,21 +1307,21 @@ export class Racer {
       this.lateralSlip = 0;
     }
 
-    // Cinema G-Force Telemetry (Longitudinal & Lateral G) + Punchy 3D Suspension Pitch/Roll!
+    // Cinema G-Force Telemetry (Longitudinal & Lateral G) + Visceral Carbon-Brake Nose-Dive & Roll!
     const rawGLong = dt > 0.001 ? ((this.speed - this.prevSpeed) / dt) / 9.81 : 0;
     const rawGLat = (absSpd * yawRate) / 9.81;
-    this.gLong += (Math.max(-5.5, Math.min(3.2, rawGLong)) - this.gLong) * Math.min(1, dt * 9.5);
+    this.gLong += (Math.max(-6.8, Math.min(3.4, rawGLong)) - this.gLong) * Math.min(1, dt * 12.5);
     this.gLat  += (Math.max(-4.8, Math.min(4.8, rawGLat))  - this.gLat)  * Math.min(1, dt * 9.5);
 
-    const targetPitch = Math.max(-0.075, Math.min(0.048, this.gLong * 0.015));
+    const targetPitch = Math.max(-0.105, Math.min(0.052, this.gLong * 0.022));
     const targetRoll  = Math.max(-0.088, Math.min(0.088, -this.gLat * 0.019));
-    this.pitchAnim += (targetPitch - this.pitchAnim) * Math.min(1, dt * 11);
+    this.pitchAnim += (targetPitch - this.pitchAnim) * Math.min(1, dt * 14);
     this.rollAnim  += (targetRoll - this.rollAnim) * Math.min(1, dt * 10);
 
     // Tire Load (0..1) for audio tire howl & smoke
     const latLoad = Math.max(0, (Math.abs(this.gLat) - 1.35) / 2.2);
-    const brakeLoad = this.brake > 0.45 && this.speed > 26 ? this.brake * 0.85 : 0;
-    this.tireLoad = Math.min(1, Math.max(understeerOverload, latLoad, brakeLoad));
+    const brakeLoad = this.brake > 0.25 && this.speed > 14 ? this.brake * Math.min(1, this.speed / 45) : 0;
+    this.tireLoad = Math.min(1, Math.max(understeerOverload, latLoad, brakeLoad * 0.72));
 
     // Calibrated Meaningful Tire Wear (Soft ~36%/lap -> MUST pit on Lap 2! Medium ~22%/lap, Hard ~12%/lap!)
     if (absSpd > 8 && this.totalProgress > 0) {
@@ -1339,20 +1339,20 @@ export class Racer {
     }
 
     // Tire lock-up, extreme understeer, persistent tarmac skid marks & damaged-engine vapor smoke!
-    const heavyBrake = this.brake > 0.52 && this.speed > 28;
+    const heavyBrake = this.brake > 0.30 && this.speed > 16;
     const hardScrub = understeerOverload > 0.34 || (this.tireLife < 30 && Math.abs(this.gLat) > 1.8);
     const dmgSmoking = this.wingHealth < 45 && this.speed > 6;
     this.smokeTimer -= dt;
     this.skidTimer = Math.max(0, (this.skidTimer || 0) - dt);
-    if (vfx && this.skidTimer <= 0 && (heavyBrake || hardScrub) && this.speed > 18) {
-      this.skidTimer = 0.032;
+    if (vfx && this.skidTimer <= 0 && (heavyBrake || hardScrub) && this.speed > 14) {
+      this.skidTimer = 0.026;
       vfx.emitSkid(this.pos, this.yaw, 1.48, heavyBrake ? -0.95 : 1.25);
     }
     if (vfx && this.smokeTimer <= 0 && (heavyBrake || hardScrub || dmgSmoking)) {
-      this.smokeTimer = dmgSmoking && !heavyBrake ? 0.11 : 0.055;
+      this.smokeTimer = dmgSmoking && !heavyBrake ? 0.11 : 0.048;
       const fwdX0 = -Math.sin(this.yaw), fwdZ0 = -Math.cos(this.yaw);
-      const smokePos = this.pos.clone().addScaledVector(new THREE.Vector3(fwdX0, 0, fwdZ0), heavyBrake ? 1.1 : -1.35);
-      vfx.emitSmoke(smokePos, new THREE.Vector3(-fwdX0 * this.speed * 0.2, 1.1, -fwdZ0 * this.speed * 0.2), dmgSmoking ? 1 : 2);
+      const smokePos = this.pos.clone().addScaledVector(new THREE.Vector3(fwdX0, 0, fwdZ0), heavyBrake ? 1.15 : -1.35);
+      vfx.emitSmoke(smokePos, new THREE.Vector3(-fwdX0 * this.speed * 0.2, 1.1, -fwdZ0 * this.speed * 0.2), heavyBrake ? 2 : (dmgSmoking ? 1 : 2));
       if (dmgSmoking && this.speed > 16 && Math.random() < 0.38) {
         vfx.emitSpark(this.pos.clone().add(new THREE.Vector3(0, 0.22, 0)), new THREE.Vector3(-fwdX0 * this.speed * 0.45, 1.4, -fwdZ0 * this.speed * 0.45), 3, 0.72);
       }

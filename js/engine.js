@@ -4,8 +4,8 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=v8relay';
 import { TaichungCircuit } from './track.js?v=penghu1';
-import { ModelBank, RaceVFX, Racer } from './car.js?v=v8relay';
-import { RaceAudio } from './audio.js?v=v8relay';
+import { ModelBank, RaceVFX, Racer } from './car.js?v=brake2';
+import { RaceAudio } from './audio.js?v=brake2';
 
 const PB_KEY = 'taichung_gp_pb_v1';
 const RELAY_PB_KEY = 'taichung_gp_relay_pb_v2';
@@ -1491,34 +1491,38 @@ class TaichungGPGame {
     const right = new THREE.Vector3(Math.cos(racer.yaw), 0, -Math.sin(racer.yaw));
     const speedRatio = Math.min(1.15, Math.max(0, racer.speed) / 92);
 
-    // Intense Cinema G-Force Camera Feel: Longitudinal Surge/Brake-Lunge, Lateral Dutch-Tilt Roll & Speed Shake!
-    const wantGBack = Math.max(-1.45, Math.min(1.65, racer.gLong * 0.48 + (racer.drsOpen ? 0.45 : 0) + (racer.ersActive ? 0.55 : 0) + racer.slipstream * 0.45));
+    // Intense Cinema G-Force Camera Feel: Longitudinal Surge, Visceral Carbon-Brake Forward Lunge & Nose-Dive!
+    const brakeLunge = racer.gLong < -0.2 ? racer.gLong * 0.72 : racer.gLong * 0.48;
+    const wantGBack = Math.max(-2.15, Math.min(1.65, brakeLunge + (racer.drsOpen ? 0.45 : 0) + (racer.ersActive ? 0.55 : 0) + racer.slipstream * 0.45));
     const wantGLat  = Math.max(-1.05, Math.min(1.05, racer.gLat * 0.25));
     const wantRoll  = Math.max(-0.082, Math.min(0.082, -racer.gLat * 0.021)); // ~4.7 deg dramatic cornering bank!
     if (racer === this.p1) {
-      this._camGBack += (wantGBack - this._camGBack) * Math.min(1, dt * 7.5);
+      this._camGBack += (wantGBack - this._camGBack) * Math.min(1, dt * (racer.brake > 0.2 ? 12.0 : 7.5));
       this._camGLat  += (wantGLat - this._camGLat) * Math.min(1, dt * 8.0);
       this._camRoll  += (wantRoll - this._camRoll) * Math.min(1, dt * 8.5);
-      this._camShakePhase += dt * 44;
+      this._camShakePhase += dt * 48;
     }
     const gBack = racer === this.p1 ? this._camGBack : 0;
     const gLat  = racer === this.p1 ? this._camGLat : 0;
     const cRoll = racer === this.p1 ? this._camRoll : 0;
 
-    // Dramatic Cinema FOV Warp with Speed + DRS + ERS + Slipstream (shrinks slightly on heavy braking!)
-    const brakeFovDrop = racer.brake > 0.25 && racer.speed > 18 ? -5.5 * racer.brake : 0;
+    // Dramatic Cinema FOV Warp with Speed + Crisp Tightening Compression on Heavy Carbon Braking!
+    const brakeFovDrop = (racer.brake > 0.15 && racer.speed > 10)
+      ? (-9.8 * racer.brake * Math.min(1, racer.speed / 45))
+      : 0;
     const targetFov = (mode === 'cockpit' || mode === 'nose' ? 68 : 59)
       + speedRatio * 18.5
       + (racer.drsOpen ? 5.0 : 0)
       + (racer.ersActive ? 5.5 : 0)
       + racer.slipstream * 4.5
       + brakeFovDrop;
-    cam.fov += (targetFov - cam.fov) * Math.min(1, dt * 7.5);
+    cam.fov += (targetFov - cam.fov) * Math.min(1, dt * (racer.brake > 0.2 ? 11.5 : 7.5));
     cam.updateProjectionMatrix();
 
-    // High-speed asphalt rumble + heavy braking / kerb / understeer + VIOLENT COLLISION IMPACT TRAUMA JOLT!
+    // High-speed asphalt rumble + visceral threshold braking shudder + kerb + impact jolt!
     const spdShake = Math.max(0, speedRatio - 0.62) * 0.042;
-    const loadShake = (racer.onKerb ? 0.055 : 0) + racer.tireLoad * 0.032 + (racer.brake > 0.4 && racer.speed > 28 ? 0.025 : 0);
+    const brakeShudder = (racer.brake > 0.22 && racer.speed > 14) ? (0.048 * racer.brake * Math.min(1, racer.speed / 50)) : 0;
+    const loadShake = (racer.onKerb ? 0.055 : 0) + racer.tireLoad * 0.032 + brakeShudder;
     const impactShake = (racer.impactShock || 0) * 0.34;
     const shakeAmp = racer.pitState === 'servicing' ? 0 : (spdShake + loadShake + impactShake);
     const shX = Math.sin(this._camShakePhase * 1.3) * shakeAmp + (racer.impactDir ? racer.impactDir.x * impactShake * 0.8 : 0);
@@ -1527,35 +1531,42 @@ class TaichungGPGame {
     const targetPos = new THREE.Vector3();
     const lookTarget = new THREE.Vector3();
     const slopeSin = Math.sin(racer.roadPitch || 0);
+    const brakeDip = Math.min(0, racer.gLong); // negative G on braking!
 
     if (mode === 'tcam') {
       const [ox, oy, oz] = racer.spec.tcamPos;
-      targetPos.copy(racer.pos).addScaledVector(fwd, -oz - 0.85 - gBack * 0.32).addScaledVector(right, gLat * 0.28).add(new THREE.Vector3(ox + shX * 0.4, oy + 0.25 + shY * 0.4 - slopeSin * 1.1, 0));
-      lookTarget.copy(racer.pos).addScaledVector(fwd, 28).addScaledVector(right, gLat * 0.9).add(new THREE.Vector3(0, 0.75 + slopeSin * 26 + Math.min(0, racer.gLong * 0.08), 0));
-      cam.position.lerp(targetPos, Math.min(1, dt * 20));
+      targetPos.copy(racer.pos)
+        .addScaledVector(fwd, -oz - 0.85 - gBack * 0.62)
+        .addScaledVector(right, gLat * 0.28)
+        .add(new THREE.Vector3(ox + shX * 0.45, oy + 0.25 + shY * 0.45 - slopeSin * 1.1 + brakeDip * 0.032, 0));
+      lookTarget.copy(racer.pos)
+        .addScaledVector(fwd, 28)
+        .addScaledVector(right, gLat * 0.9)
+        .add(new THREE.Vector3(0, 0.75 + slopeSin * 26 + brakeDip * 0.30, 0));
+      cam.position.lerp(targetPos, Math.min(1, dt * 22));
     } else if (mode === 'chase') {
       targetPos.copy(racer.pos)
-        .addScaledVector(fwd, -7.0 - speedRatio * 1.15 - gBack)
+        .addScaledVector(fwd, -7.0 - speedRatio * 1.15 - gBack * 1.05)
         .addScaledVector(right, -gLat + racer.steerAngle * -0.55)
-        .add(new THREE.Vector3(shX, 2.58 + shY - slopeSin * 3.8 - Math.max(0, -racer.gLong) * 0.07, 0));
+        .add(new THREE.Vector3(shX, 2.58 + shY - slopeSin * 3.8 + brakeDip * 0.06, 0));
       lookTarget.copy(racer.pos)
         .addScaledVector(fwd, 13)
         .addScaledVector(right, gLat * 0.6)
-        .add(new THREE.Vector3(0, 0.84 + slopeSin * 13 + Math.min(0, racer.gLong * 0.06), 0));
-      cam.position.lerp(targetPos, Math.min(1, dt * 11));
+        .add(new THREE.Vector3(0, 0.84 + slopeSin * 13 + brakeDip * 0.16, 0));
+      cam.position.lerp(targetPos, Math.min(1, dt * 13));
     } else if (mode === 'rear') {
-      targetPos.copy(racer.pos).addScaledVector(fwd, -5.5 - gBack * 0.75).addScaledVector(right, -gLat * 0.65).add(new THREE.Vector3(shX, 1.52 + shY - slopeSin * 2.5, 0));
-      lookTarget.copy(racer.pos).addScaledVector(fwd, 18).add(new THREE.Vector3(0, 0.72 + slopeSin * 18, 0));
-      cam.position.lerp(targetPos, Math.min(1, dt * 14));
+      targetPos.copy(racer.pos).addScaledVector(fwd, -5.5 - gBack * 0.85).addScaledVector(right, -gLat * 0.65).add(new THREE.Vector3(shX, 1.52 + shY - slopeSin * 2.5 + brakeDip * 0.04, 0));
+      lookTarget.copy(racer.pos).addScaledVector(fwd, 18).add(new THREE.Vector3(0, 0.72 + slopeSin * 18 + brakeDip * 0.18, 0));
+      cam.position.lerp(targetPos, Math.min(1, dt * 15));
     } else if (mode === 'cockpit') {
       const [ox, oy, oz] = racer.spec.cockpitCam;
-      targetPos.copy(racer.pos).addScaledVector(fwd, -oz - gBack * 0.12).add(new THREE.Vector3(ox + shX * 0.3, oy + shY * 0.3, 0));
-      lookTarget.copy(racer.pos).addScaledVector(fwd, 35).add(new THREE.Vector3(0, oy - 0.08 + slopeSin * 34, 0));
+      targetPos.copy(racer.pos).addScaledVector(fwd, -oz - gBack * 0.28).add(new THREE.Vector3(ox + shX * 0.35, oy + shY * 0.35 + brakeDip * 0.022, 0));
+      lookTarget.copy(racer.pos).addScaledVector(fwd, 35).add(new THREE.Vector3(0, oy - 0.08 + slopeSin * 34 + brakeDip * 0.34, 0));
       cam.position.copy(targetPos);
     } else {
       const [ox, oy, oz] = racer.spec.noseCam;
       targetPos.copy(racer.pos).addScaledVector(fwd, -oz).add(new THREE.Vector3(ox + shX * 0.25, oy + shY * 0.25, 0));
-      lookTarget.copy(racer.pos).addScaledVector(fwd, 40).add(new THREE.Vector3(0, oy - 0.05 + slopeSin * 38, 0));
+      lookTarget.copy(racer.pos).addScaledVector(fwd, 40).add(new THREE.Vector3(0, oy - 0.05 + slopeSin * 38 + brakeDip * 0.22, 0));
       cam.position.copy(targetPos);
     }
 
@@ -1598,16 +1609,32 @@ class TaichungGPGame {
       ctx.restore();
     }
 
-    // 2. Heavy Braking (>2.5G) & Collision Impact Amber-Crimson Shock Vignette + Tunnel Daylight Eye-Adaptation!
-    const brakeG = Math.max(0, -this.p1.gLong - 2.0) / 3.2;
+    // 2. Heavy Carbon Braking (>1.2G) & Collision Impact Crimson Tension Vignette + Live Braking-G Indicator!
+    const brakeG = Math.max(0, -this.p1.gLong - 1.15) / 3.8;
     const hitF = this._impactFlash || 0;
-    if (brakeG > 0.05 || hitF > 0.03) {
-      const gr = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.30, w * 0.5, h * 0.5, Math.hypot(w, h) * 0.54);
-      gr.addColorStop(0, 'rgba(255, 80, 12, 0)');
-      const alpha = Math.min(0.48, brakeG * 0.28 + hitF * 0.42);
-      gr.addColorStop(1, hitF > 0.12 ? `rgba(255, 92, 18, ${alpha.toFixed(3)})` : `rgba(225, 18, 12, ${alpha.toFixed(3)})`);
+    if (brakeG > 0.04 || hitF > 0.03) {
+      const gr = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.28, w * 0.5, h * 0.5, Math.hypot(w, h) * 0.54);
+      gr.addColorStop(0, 'rgba(255, 60, 12, 0)');
+      const alpha = Math.min(0.46, brakeG * 0.34 + hitF * 0.42);
+      gr.addColorStop(1, hitF > 0.12 ? `rgba(255, 92, 18, ${alpha.toFixed(3)})` : `rgba(230, 22, 14, ${alpha.toFixed(3)})`);
       ctx.fillStyle = gr;
       ctx.fillRect(0, 0, w, h);
+    }
+    // Crisp live F1 Braking-G readout pill above pedals when hard braking!
+    if (this.screen === 'racing' && this.selectedMode !== 'split' && this.p1.brake > 0.2 && this.p1.gLong < -1.4 && this.p1.speed > 10) {
+      const gVal = Math.abs(this.p1.gLong).toFixed(1);
+      ctx.save();
+      const bx = w * 0.5 + 36, by = h - 144;
+      ctx.fillStyle = 'rgba(225, 16, 12, 0.88)';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(bx - 46, by - 12, 92, 22, 11);
+      else ctx.rect(bx - 46, by - 12, 92, 22);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 11px "Orbitron", sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(`BRAKE −${gVal}G`, bx, by - 0.5);
+      ctx.restore();
     }
     if (this._tunnelExitFlash > 0.02) {
       const fa = Math.min(0.36, this._tunnelExitFlash * 0.52);
@@ -1799,8 +1826,8 @@ class TaichungGPGame {
         const tagEl = document.getElementById('pit-call-tag');
         const mainEl = document.getElementById('pit-call-main');
         const distEl = document.getElementById('pit-call-dist');
-        if (tagEl) tagEl.textContent = 'PIT LIMITER';
-        if (mainEl) mainEl.textContent = '平順限速 110 KM/H';
+        if (tagEl) tagEl.textContent = 'PIT ASSIST';
+        if (mainEl) mainEl.textContent = '順暢進站輔助 140 KM/H';
         if (distEl) distEl.textContent = '滑入前方綠色 PIT BOX 換胎格';
       } else if (needPit) {
         const pl = this.track.pitLane;
@@ -1922,7 +1949,7 @@ class TaichungGPGame {
     }
     const drsEl = document.getElementById('flag-drs');
     drsEl.className = 'flag-pill';
-    if (this.p1.pitLimiterActive) { drsEl.classList.add('pit-lim'); drsEl.textContent = 'PIT LIM 110'; }
+    if (this.p1.pitLimiterActive) { drsEl.classList.add('pit-lim'); drsEl.textContent = 'PIT LIM 140'; }
     else if (this.p1.drsOpen) { drsEl.classList.add('drs-open'); drsEl.textContent = 'DRS OPEN'; }
     else if (this.p1.drsAvailable) { drsEl.classList.add('drs-avail'); drsEl.textContent = 'DRS READY'; }
     else { drsEl.textContent = 'DRS (Space)'; }
@@ -2359,7 +2386,7 @@ class TaichungGPGame {
         this.audio.updateEngine(
           this.p1.rpmRatio, this.p1.throttle, this.p1.ersActive, this.p1.drsOpen,
           Math.min(1.15, Math.max(0, this.p1.speed) / 92), this.p1.tireLoad, this.p1.slipstream,
-          this._tunnelBlend, kerbInt, 1.0, !!this.p1.pitLimiterActive
+          this._tunnelBlend, kerbInt, 1.0, !!this.p1.pitLimiterActive, this.p1.brake
         );
       }
       this._updateHUD();

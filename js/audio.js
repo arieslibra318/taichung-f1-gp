@@ -414,6 +414,18 @@ export class RaceAudio {
     kerbOsc.connect(kerbFilt); kerbFilt.connect(kerbGain); kerbGain.connect(this.master);
     kerbOsc.start();
 
+    // 9. Weighty Carbon-Ceramic Disc Brake Friction & Pad-Bite Layer (warm mechanical roar, zero shrill squeal!)
+    const brakeSrc = ctx.createBufferSource();
+    brakeSrc.buffer = this._noiseBuf; brakeSrc.loop = true;
+    const brakeBP = ctx.createBiquadFilter();
+    brakeBP.type = 'bandpass'; brakeBP.frequency.value = 540; brakeBP.Q.value = 1.6;
+    const brakeLP = ctx.createBiquadFilter();
+    brakeLP.type = 'lowpass'; brakeLP.frequency.value = 1450; brakeLP.Q.value = 0.8;
+    const brakeGain = ctx.createGain();
+    brakeGain.gain.value = 0.0001;
+    brakeSrc.connect(brakeBP); brakeBP.connect(brakeLP); brakeLP.connect(brakeGain); brakeGain.connect(this.master);
+    brakeSrc.start();
+
     this.nodes = {
       oscA, oscB, oscSub, oscTop, gA, gB, gSub, gTop, jitSrc, jitGain,
       preMix, shaper, f1, f2, f3, toneLP, hpCut, outGain,
@@ -424,6 +436,7 @@ export class RaceAudio {
       tireSrc, tireFilt, tireGain,
       tunnelConv, tunnelRes, tunnelGain,
       kerbOsc, kerbFilt, kerbGain,
+      brakeSrc, brakeBP, brakeLP, brakeGain,
     };
     this.running = true;
     this._blipBoost = 0;
@@ -435,7 +448,7 @@ export class RaceAudio {
     if (this.flags.bgm) this.startBGM();
   }
 
-  updateEngine(rpmRatio, throttle, ersActive, drsActive, speedRatio, tireLoad = 0, slipstream = 0, tunnelBlend = 0, kerbIntensity = 0, gainScale = 1.0, pitLimiter = false) {
+  updateEngine(rpmRatio, throttle, ersActive, drsActive, speedRatio, tireLoad = 0, slipstream = 0, tunnelBlend = 0, kerbIntensity = 0, gainScale = 1.0, pitLimiter = false, brakeAmount = 0) {
     if (!this.ctx || !this.nodes || !this.running) return;
     const now = this.ctx.currentTime;
     const cfg = this.cfg;
@@ -550,6 +563,15 @@ export class RaceAudio {
     const ki = Math.max(0, Math.min(1, kerbIntensity));
     n.kerbGain.gain.setTargetAtTime(this.flags.sfx ? Math.max(0.0001, ki * 0.25) : 0.0001, now, 0.02);
     n.kerbOsc.frequency.setTargetAtTime(24 + spd * 44, now, 0.025);
+
+    // Weighty Carbon-Ceramic Brake Disc Bite Friction (strong tactile braking feedback without shrillness!)
+    if (n.brakeGain && n.brakeBP) {
+      const bAmt = Math.max(0, Math.min(1, brakeAmount));
+      const bForce = (bAmt > 0.08 && spd > 0.06) ? bAmt * Math.min(1.0, spd * 1.8) : 0;
+      const bVol = this.flags.sfx ? Math.max(0.0001, bForce * 0.26) : 0.0001;
+      n.brakeGain.gain.setTargetAtTime(bVol, now, 0.025);
+      n.brakeBP.frequency.setTargetAtTime(340 + spd * 520 + bAmt * 140, now, 0.03);
+    }
   }
 
   _playExhaustPop(strength = 0.5) {
@@ -628,7 +650,7 @@ export class RaceAudio {
     this.nodes = null;
     if (this.ctx) {
       const now = this.ctx.currentTime;
-      for (const gn of [n.outGain, n.windGain, n.tireGain, n.kerbGain, n.tunnelGain]) {
+      for (const gn of [n.outGain, n.windGain, n.tireGain, n.kerbGain, n.tunnelGain, n.brakeGain]) {
         if (!gn) continue;
         try {
           gn.gain.cancelScheduledValues(now);
@@ -639,10 +661,10 @@ export class RaceAudio {
     }
     setTimeout(() => {
       try {
-        for (const s of [n.oscA, n.oscB, n.oscSub, n.oscTop, n.jitSrc, n.intakeSrc, n.gearOsc, n.turboOsc, n.windSrc, n.tireSrc, n.kerbOsc]) {
+        for (const s of [n.oscA, n.oscB, n.oscSub, n.oscTop, n.jitSrc, n.intakeSrc, n.gearOsc, n.turboOsc, n.windSrc, n.tireSrc, n.kerbOsc, n.brakeSrc]) {
           if (s) s.stop();
         }
-        for (const gn of [n.outGain, n.windGain, n.tireGain, n.kerbGain, n.tunnelGain]) {
+        for (const gn of [n.outGain, n.windGain, n.tireGain, n.kerbGain, n.tunnelGain, n.brakeGain]) {
           if (gn) gn.disconnect();
         }
       } catch (_) {}
@@ -654,7 +676,7 @@ export class RaceAudio {
     const now = this.ctx.currentTime;
     const n = this.nodes;
     if (paused) {
-      for (const gn of [n.outGain, n.windGain, n.tireGain, n.kerbGain, n.tunnelGain]) {
+      for (const gn of [n.outGain, n.windGain, n.tireGain, n.kerbGain, n.tunnelGain, n.brakeGain]) {
         if (!gn) continue;
         try { gn.gain.setTargetAtTime(0.0001, now, 0.03); } catch (_) {}
       }
@@ -675,7 +697,7 @@ export class RaceAudio {
       for (const s of [n.oscA, n.oscB, n.oscSub, n.oscTop, n.jitSrc, n.intakeSrc, n.gearOsc, n.turboOsc, n.windSrc, n.tireSrc, n.kerbOsc]) {
         if (s) s.stop();
       }
-      for (const gn of [n.outGain, n.windGain, n.tireGain, n.kerbGain, n.tunnelGain]) {
+      for (const gn of [n.outGain, n.windGain, n.tireGain, n.kerbGain, n.tunnelGain, n.brakeGain]) {
         if (gn) gn.disconnect();
       }
     } catch (_) {}
