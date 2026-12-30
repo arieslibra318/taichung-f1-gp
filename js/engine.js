@@ -2,16 +2,16 @@
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=pit5';
-import { TaichungCircuit } from './track.js?v=pit5';
-import { ModelBank, RaceVFX, Racer } from './car.js?v=pit5';
-import { Cockpit } from './carlook.js?v=pit5';
-import { GameUI, setText } from './ui.js?v=pit5';
-import { RaceAudio } from './audio.js?v=pit5';
-import { WORLD_ATMOS, skyEnvironment, U } from './realism.js?v=pit5';
-import { RoadMirror, MIRROR } from './mirror.js?v=pit5';
-import { PostFX } from './postfx.js?v=pit5';
-import { collideCars, loadMasses, resetBody } from './impact.js?v=pit5';
+import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=pit6';
+import { TaichungCircuit } from './track.js?v=pit6';
+import { ModelBank, RaceVFX, Racer } from './car.js?v=pit6';
+import { Cockpit } from './carlook.js?v=pit6';
+import { GameUI, setText } from './ui.js?v=pit6';
+import { RaceAudio } from './audio.js?v=pit6';
+import { WORLD_ATMOS, skyEnvironment, U } from './realism.js?v=pit6';
+import { RoadMirror, MIRROR } from './mirror.js?v=pit6';
+import { PostFX } from './postfx.js?v=pit6';
+import { collideCars, loadMasses, resetBody } from './impact.js?v=pit6';
 
 const PB_KEY = 'taichung_gp_pb_v1';
 const RELAY_PB_KEY = 'taichung_gp_relay_pb_v2';
@@ -253,18 +253,23 @@ class TaichungGPGame {
     this.post.samples = q === 'low' || this._perf.step >= 4 ? 0 : 4;
     this.post.bloom = this._perf.step < 5;
     this.mirror.on = q !== 'low' && this._perf.step < 5; this.mirror.scale = q === 'high' ? 0.6 : (this._perf.step >= 3 ? 0.35 : 0.5);
+    this._lodBias = q === 'low' || this._perf.step >= 3 ? 0.55 : 1; // 其他車更早換成單一網格
     if (this._worldRace !== undefined) this._setShadowRange(this._worldRace ? (q === 'low' ? 30 : 58) : 22);
   }
 
-  // 自動畫質：連續 1.5 秒低於約 42 FPS 就降一級，不會自己升回去以免畫面跳動
+  // 自動畫質：連續 1.5 秒低於約 45 FPS 就降一級。先減少繪圖指令，再降解析度；
+  // 降了解析度卻沒變快，表示瓶頸在處理器，就把清晰度還回去，不讓畫面白白變糊
   _watchPerf(rawDt) {
-    if (this.quality !== 'auto' || this._perfHold || document.hidden) return;
+    if (this.quality !== 'auto' || this._perfHold || document.hidden || rawDt > 0.25) return;
     const p = this._perf; p.t += rawDt; p.n++;
     if (p.t < 1.5) return;
     const avg = p.t / p.n; p.t = 0; p.n = 0;
-    if (avg > 0.024 && p.step < 6) {
-      p.step++; this._resScale = [1, 0.85, 0.72, 0.62, 0.62, 0.55, 0.5][p.step]; this._applyQuality();
-    }
+    if (p.skip > 0) { p.skip--; return; } // 剛切換設定，先讓它穩定
+    if (p.trial) { const gain = p.trial.avg / avg, back = p.trial.scale; p.trial = null; if (gain < 1.07) { this._resScale = back; p.resUseless = true; this._applyQuality(); p.skip = 1; return; } }
+    if (avg < 0.0222 || p.step >= 6 || (p.step >= 4 && avg < 0.030)) return; // 倒影與光暈留到真的很慢才關
+    p.step++; const want = [1, 1, 0.86, 0.86, 0.74, 0.74, 0.64][p.step];
+    if (want < this._resScale) { if (p.resUseless) { this._applyQuality(); p.skip = 1; return; } p.trial = { avg, scale: this._resScale }; this._resScale = want; }
+    this._applyQuality(); p.skip = 1;
   }
 
   _setupShowroomIBL() {
@@ -1452,11 +1457,16 @@ class TaichungGPGame {
   _renderMirror(cam) {
     const T = this.track, f0 = this.screen === 'splash' && this._cover ? T.getFrameAtS(this._cover.s) : null, p = this.p1;
     if (!f0 && !p) { MIRROR.uMirOn.value = 0; return; }
-    this._mf = (this._mf || 0) + 1; if (this.quality !== 'high' && this.mirror.rt && MIRROR.uMirOn.value && this._mf % 2 && !f0 && this._mc === cam && cam.position.distanceTo(this._mp) < 2 && Math.abs(cam.quaternion.dot(this._mq)) > 0.99995) return; // 隔幀更新，倒影本來就是模糊的
+    // 隔幀更新（自動畫質吃緊時隔兩幀）；換鏡頭或急轉時立刻更新，倒影才不會歪
+    this._mf = (this._mf || 0) + 1; const every = this.quality === 'high' ? 1 : (this._perf.step >= 1 ? 3 : 2);
+    if (!f0 && this.mirror.rt && MIRROR.uMirOn.value && this._mf % every && this._mc === cam && cam.position.distanceTo(this._mp) < 2.6 * every && Math.abs(cam.quaternion.dot(this._mq)) > 0.9993) return;
     this._mc = cam; (this._mp = this._mp || new THREE.Vector3()).copy(cam.position); (this._mq = this._mq || new THREE.Quaternion()).copy(cam.quaternion);
     const f = f0 || T.getFrameAtS(p.s + (this.screen === 'splash' ? 0 : 6)), n = this._mn = this._mn || new THREE.Vector3(); n.crossVectors(f.right, f.tan).normalize(); if (n.y < 0) n.negate();
-    if (!T._noMirror) { T._noMirror = []; T.group.traverse((o) => { if (o.userData.noMirror) T._noMirror.push(o); }); }
-    const sw = this.racers.filter((r) => r !== p && r.rig.lod && r.rig.detail.visible); for (const r of sw) { r.rig.detail.visible = false; r.rig.lod.visible = true; }
+    if (!T._noMirror) { // 倒影是模糊的：貼地面片和小零件不必再畫一次
+      T._noMirror = []; const bb = new THREE.Box3(), sz = new THREE.Vector3();
+      T.group.traverse((o) => { if (o.userData.noMirror) { T._noMirror.push(o); return; } if (!o.isMesh || o.isInstancedMesh || o.frustumCulled === false) return; bb.setFromObject(o).getSize(sz); if (sz.y < 0.35 || sz.length() < 3) T._noMirror.push(o); });
+    }
+    const sw = this.racers.filter((r) => (r !== p || !f0) && r.rig.lod && r.rig.detail.visible); for (const r of sw) { r.rig.detail.visible = false; r.rig.lod.visible = true; }
     this.mirror.render(this.scene, cam, f.pos, n, [...T._noMirror, this.cockpit && this.cockpit.root, this.vfx.impact.smoke.mesh, this.vfx.skidMesh, this.vfx.impact.scars]);
     for (const r of sw) { r.rig.detail.visible = true; r.rig.lod.visible = false; }
   }
@@ -1482,7 +1492,7 @@ class TaichungGPGame {
     for (const r of this.racers) {
       if (!r.rig.lod) continue;
       let d = Infinity; for (const c of cams) d = Math.min(d, c.position.distanceTo(r.mesh.position) * (c.fov / 60));
-      const far = r.rig.lod.visible ? d > 46 : d > 54, near = !far;
+      const b = this._lodBias || 1, far = r.rig.lod.visible ? d > 34 * b : d > 40 * b, near = !far;
       if (r.rig.detail.visible !== near) { r.rig.detail.visible = near; r.rig.lod.visible = far; r.rig.caster.visible = near; }
     }
   }
