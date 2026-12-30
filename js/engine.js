@@ -1872,6 +1872,20 @@ class TaichungGPGame {
     }
   }
 
+  // 手機的圓形地圖：車頭朝上、跟著車走
+  _drawMinimapLocal(ctx, w, h) {
+    const p = this.p1, sc = w / 640, cs = Math.cos(p.yaw), sn = Math.sin(p.yaw), cx = w / 2, cy = h * 0.60, S = this.track.samples;
+    const P = (x, z) => { const dx = x - p.pos.x, dz = z - p.pos.z; return [cx + (dx * cs - dz * sn) * sc, cy + (dx * sn + dz * cs) * sc]; };
+    const path = (n0, n1, step, f) => { ctx.beginPath(); for (let i = n0; i <= n1; i += step) { const q = f(i), [a, b] = P(q.x, q.z); if (i === n0) ctx.moveTo(a, b); else ctx.lineTo(a, b); } };
+    ctx.lineJoin = ctx.lineCap = 'round'; const at = (i) => S[i % S.length].pos;
+    path(0, S.length + 3, 3, at); ctx.strokeStyle = 'rgba(10,14,16,0.60)'; ctx.lineWidth = 7.4; ctx.stroke(); ctx.strokeStyle = 'rgba(255,255,255,0.90)'; ctx.lineWidth = 4; ctx.stroke();
+    const pl = this.track.pitLane, L = this.track.totalLength;
+    if (pl) { path(0, 12, 1, (k) => { const f = this.track.getFrameAtS((pl.entryStart + (k / 12) * (pl.exitEnd - pl.entryStart)) * L); return f.pos.clone().addScaledVector(f.right, k > 1 && k < 11 ? pl.laneCenterLat + 5 : 0); }); ctx.strokeStyle = '#19d98a'; ctx.lineWidth = 2.8; ctx.stroke(); }
+    const sf = this.track.getFrameAtS(0), A = P(sf.pos.x - sf.right.x * 16, sf.pos.z - sf.right.z * 16), B = P(sf.pos.x + sf.right.x * 16, sf.pos.z + sf.right.z * 16); ctx.beginPath(); ctx.moveTo(...A); ctx.lineTo(...B); ctx.strokeStyle = '#f6c500'; ctx.lineWidth = 2.6; ctx.stroke();
+    for (const r of this.racers) { if (r === p) continue; const [a, b] = P(r.pos.x, r.pos.z); ctx.beginPath(); ctx.arc(a, b, 4, 0, 6.2832); ctx.fillStyle = r.livery.badge; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = '#0c1012'; ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(cx, cy - 10); ctx.lineTo(cx + 7, cy + 7.5); ctx.lineTo(cx, cy + 3.5); ctx.lineTo(cx - 7, cy + 7.5); ctx.closePath(); ctx.fillStyle = '#f6c500'; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = '#14181a'; ctx.stroke();
+  }
+
   _drawMinimap() {
     const cvs = document.getElementById('minimap-canvas');
     const ctx = cvs.getContext('2d');
@@ -1879,6 +1893,7 @@ class TaichungGPGame {
     ctx.setTransform(cvs.width / w, 0, 0, cvs.height / h, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
+    if (this.p1 && this.selectedMode !== 'split' && document.documentElement.classList.contains('touch-on')) { this._drawMinimapLocal(ctx, w, h); return; }
     // Dynamic auto-scaled compass bounds for ALL 5 Taiwan GP circuits!
     const b = this.track.minimapBounds || { minX: -495, maxX: 515, minZ: -365, maxZ: 285 };
     const spanX = Math.max(100, b.maxX - b.minX);

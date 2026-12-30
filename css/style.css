@@ -284,23 +284,7 @@ legend { font-weight: 700; font-size: 15px; color: var(--muted); margin-bottom: 
 #hud.split-active .hud-quickbar { top: auto; bottom: 16px; right: 50%; transform: translateX(50%); }
 
 /* ==================== 觸控 ==================== */
-.touch { display: none; }
-.touch-on #hud:not(.split-active) .touch { display: block; }
-.steer-pad { position: fixed; left: calc(18px + var(--sl)); bottom: calc(18px + var(--sb)); width: clamp(210px, 34vw, 300px); height: clamp(104px, 30vh, 134px); border-radius: 67px; background: rgba(24, 30, 33, 0.42); box-shadow: inset 0 0 0 3px rgba(244, 245, 239, 0.42); pointer-events: auto; touch-action: none; }
-.steer-pad i { position: absolute; top: 50%; width: 20px; height: 26px; margin-top: -13px; background: rgba(244, 245, 239, 0.7); clip-path: polygon(0 50%, 100% 0, 100% 100%); } .steer-pad .l { left: 16px; } .steer-pad .r { right: 16px; transform: scaleX(-1); }
-.steer-knob { position: absolute; left: 50%; top: 50%; width: 76px; height: 76px; margin: -38px; border-radius: 50%; background: rgba(244, 245, 239, 0.88); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4); }
-.t-right { position: fixed; right: calc(18px + var(--sr)); bottom: calc(18px + var(--sb)); display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; width: clamp(212px, 32vw, 280px); pointer-events: auto; }
-.t-right button { touch-action: none; font-weight: 900; border-radius: 12px; }
-.t-small { grid-column: span 2; min-height: 46px; background: rgba(24, 30, 33, 0.62); box-shadow: inset 0 0 0 2px rgba(244, 245, 239, 0.5); font-size: 15px; } .t-small.avail { background: var(--sign); } .t-small.pressed { background: var(--line); color: var(--asphalt); }
-.t-pedal { grid-column: span 3; height: clamp(84px, 26vh, 116px); font-size: 20px; } .t-pedal.brk { background: rgba(212, 42, 47, 0.78); } .t-pedal.gas { background: rgba(0, 105, 74, 0.86); }
-.t-pedal { box-shadow: inset 0 0 0 3px rgba(244, 245, 239, 0.66); } .t-pedal.pressed { filter: brightness(1.45); transform: scale(0.97); }
 /* 觸控時：儀表移到下方中間並縮小，鍵盤用的輸入條收起來 */
-.touch-on #hud:not(.split-active) .hud-dash { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(14px + var(--sb)); }
-.touch-on #hud:not(.split-active) :is(.inputs, .dash-flags) { display: none; }
-.touch-on #hud:not(.split-active) .dash-main { width: 178px; padding: 9px 12px; } .touch-on #hud:not(.split-active) .car-state { display: none; }
-.touch-on #hud:not(.split-active) .gear { font-size: 46px; min-width: 32px; } .touch-on #hud:not(.split-active) .speed b { font-size: 34px; }
-.touch-on #hud:not(.split-active) .hud-minimap { bottom: auto; top: calc(150px + var(--st)); padding: 4px; } .touch-on #minimap-canvas { width: 104px; height: 104px; }
-.touch-on .hud-btn { min-height: 44px; min-width: 44px; justify-content: center; }
 
 /* ==================== 視窗 ==================== */
 .modal-backdrop { position: fixed; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center; padding: max(14px, var(--st)) max(14px, var(--sr)) max(14px, var(--sb)) max(14px, var(--sl)); background: rgba(15, 19, 21, 0.72); }
@@ -357,10 +341,6 @@ kbd { display: inline-block; min-width: 28px; padding: 1px 8px 0; border-radius:
 }
 /* 直式觸控：操作區在下，儀表在操作區上方 */
 @media (orientation: portrait) {
-  .touch-on #hud:not(.split-active) .hud-dash { bottom: calc(212px + var(--sb)); }
-  #btn-cam-cycle span { display: none; }
-  .touch-on .steer-pad { width: 44vw; bottom: calc(34px + var(--sb)); } .touch-on .t-right { width: 44vw; bottom: calc(34px + var(--sb)); gap: 8px; } .t-pedal { height: 104px; } .t-small { font-size: 14px; }
-  .touch-on #hud:not(.split-active) .hud-minimap { top: auto; bottom: calc(212px + var(--sb)); left: calc(14px + var(--sl)); } .touch-on #minimap-canvas { width: 84px; height: 84px; }
   .hud-quickbar { top: calc(140px + var(--st)); }
 }
 /* 矮螢幕：手機橫式 */
@@ -376,8 +356,6 @@ kbd { display: inline-block; min-width: 28px; padding: 1px 8px 0; border-radius:
   .hud-top-right { top: calc(8px + var(--st)); right: calc(10px + var(--sr)); padding: 6px 10px 7px; gap: 10px; } .pos-box b { font-size: 38px; } .pos-box span { font-size: 15px; } .time-box { width: 126px; } .clock { font-size: 20px; } .delta-row { height: 21px; margin: 1px 0 3px; } #delta-canvas { width: 62px; height: 18px; } .hud-delta { font-size: 16px; line-height: 21px; } .sec { font-size: 12px; }
   .hud-quickbar { top: calc(108px + var(--st)); right: calc(10px + var(--sr)); } .hud-btn span { display: none; } .hud-btn { padding: 0 8px; }
   .hud-top-center { top: calc(8px + var(--st)); width: calc(100vw - 158px - 220px - 56px); } .corner-banner { padding: 5px 12px 5px 6px; font-size: 14px; gap: 8px; } .corner-arrow { height: 25px; line-height: 26px; } #corner-text { white-space: nowrap; } .team-radio { font-size: 13px; padding: 4px 10px; }
-  .touch-on #hud:not(.split-active) .hud-minimap { top: calc(112px + var(--st)); left: calc(10px + var(--sl)); } .touch-on #minimap-canvas { width: 92px; height: 92px; }
-  .t-right { gap: 7px; } .t-small { min-height: 40px; } .t-pedal { height: 84px; } .steer-pad { height: 104px; }
   .modal-head { padding: 10px 18px 6px; } .modal-head h2 { font-size: 20px; } .pause-grid { grid-template-columns: 170px 1fr; padding: 4px 18px 14px; } .pause-actions .go { min-height: 48px; } .res-sign { padding: 12px 20px; } .results-table td { padding-block: 5px; } .res-actions { padding: 8px 18px 12px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; } }

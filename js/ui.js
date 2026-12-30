@@ -109,10 +109,10 @@ export class GameUI {
     hold('ctrl-gas', () => { sc.throttle = 1; }, () => { sc.throttle = 0; }); hold('ctrl-brake', () => { sc.brake = 1; }, () => { sc.brake = 0; });
     for (const id of ['flag-drs', 't-drs']) hold(id, () => { sc.drs = true; }, () => { sc.drs = false; }); for (const id of ['flag-ers', 't-ers']) hold(id, () => { sc.ers = true; }, () => { sc.ers = false; }); hold('t-hand', () => { sc.hand = true; }, () => { sc.hand = false; });
     // 轉向：手指落在哪裡就從哪裡開始算，中間細、兩端粗
-    const pad = $('steer-pad'), knob = $('steer-knob'); let pid = null, x0 = 0, R = 90; const set = (d) => { const k = Math.max(-1, Math.min(1, d / R)); sc.dragSteer = -Math.sign(k) * Math.abs(k) ** 1.35; knob.style.transform = `translateX(${k * R}px)`; };
-    pad.addEventListener('pointerdown', (e) => { e.preventDefault(); pid = e.pointerId; try { pad.setPointerCapture(pid); } catch (_) {} const b = pad.getBoundingClientRect(); R = b.width / 2 - 40; const d = e.clientX - (b.left + b.width / 2); x0 = Math.abs(d) > R * 0.45 ? b.left + b.width / 2 : e.clientX; sc.dragging = true; set(e.clientX - x0); });
+    const pad = $('steer-pad'); let pid = null, x0 = 0, R = 90; const set = (d) => { const k = Math.max(-1, Math.min(1, d / R)); sc.dragSteer = -Math.sign(k) * Math.abs(k) ** 1.35; pad.style.setProperty('--l', Math.max(0, -k).toFixed(2)); pad.style.setProperty('--r', Math.max(0, k).toFixed(2)); pad.style.setProperty('--x', k.toFixed(2)); };
+    pad.addEventListener('pointerdown', (e) => { e.preventDefault(); pid = e.pointerId; try { pad.setPointerCapture(pid); } catch (_) {} const b = pad.getBoundingClientRect(); R = b.width * 0.36; const d = e.clientX - (b.left + b.width / 2); x0 = Math.abs(d) > R * 0.30 ? b.left + b.width / 2 : e.clientX; sc.dragging = true; pad.classList.add('pressed'); set(e.clientX - x0); if (navigator.vibrate && e.pointerType === 'touch') navigator.vibrate(6); });
     pad.addEventListener('pointermove', (e) => { if (e.pointerId === pid) set(e.clientX - x0); });
-    const end = (e) => { if (e.pointerId !== pid) return; pid = null; sc.dragging = false; set(0); }; for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(t, end);
+    const end = (e) => { if (e.pointerId !== pid) return; pid = null; sc.dragging = false; pad.classList.remove('pressed'); set(0); }; for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(t, end);
   }
 
   goFullscreen() { // 手機上開賽時進全螢幕並鎖橫向；不支援就照常玩
@@ -148,12 +148,12 @@ export class GameUI {
     const lit = Math.round(p.rpmRatio * 16); if (lit !== this._lit) { this._lit = lit; this.revs.forEach((e, i) => { e.className = i < lit ? (i > 13 ? 'on max' : (i > 10 ? 'on hi' : 'on')) : ''; }); }
     for (const [k, v] of [['abs', p.absOn], ['tcs', p.tcsOn], ['esc', ASSISTS.esc && p.slide > 0.35 ? 1 : 0]]) $(`lamp-${k}`).classList.toggle('on', v > 0.2);
     setCss('in-steer', 'transform', `translateX(${Math.round(-p.steerAngle * 108)}px)`); setCss('in-gas', 'transform', `scaleX(${p.throttle.toFixed(2)})`); setCss('in-brk', 'transform', `scaleX(${p.brake.toFixed(2)})`);
-    setCls('flag-drs', `flag ${pitLim ? 'pit' : (p.drsOpen ? 'open' : (p.drsAvailable ? 'avail' : ''))}`); setText('flag-drs', pitLim ? '限速 140' : (p.drsOpen ? 'DRS 開' : 'DRS')); setCls('t-drs', `t-small ${p.drsAvailable ? 'avail' : ''}`);
-    setCls('flag-ers', `flag ${p.ersActive ? 'on' : ''}`); setCss('ers-fill', 'transform', `scaleX(${(p.ersEnergy / 100).toFixed(2)})`); setText('ers-pct', Math.round(p.ersEnergy));
+    setCls('flag-drs', `flag ${pitLim ? 'pit' : (p.drsOpen ? 'open' : (p.drsAvailable ? 'avail' : ''))}`); setText('flag-drs', pitLim ? '限速 140' : (p.drsOpen ? 'DRS 開' : 'DRS')); $('t-drs').classList.toggle('avail', !!p.drsAvailable && !p.drsOpen); $('t-drs').classList.toggle('open', !!p.drsOpen); $('t-ers').classList.toggle('on', !!p.ersActive);
+    setCls('flag-ers', `flag ${p.ersActive ? 'on' : ''}`); setCss('ers-fill', 'transform', `scaleX(${(p.ersEnergy / 100).toFixed(2)})`); setText('ers-pct', Math.round(p.ersEnergy)); setCss('m-ers', 'transform', `scaleX(${(p.ersEnergy / 100).toFixed(2)})`); const eq = (p.ersEnergy / 100).toFixed(2); if (eq !== this._eq) { this._eq = eq; $('t-ers').style.setProperty('--q', eq); }
     // 車況圖
     const z = p.zones || {}; for (const k of ['f', 'l', 'r', 'b']) { const c = heat(Math.min(1, z[k] || 0)); if (this.zones[k]._c !== c) { this.zones[k]._c = c; this.zones[k].style.fill = c; } }
     const tw = 1 - p.tireLife / 100; this.wheels.forEach((e, i) => { const c = i < 2 && p.lockF > 0.3 ? '#fff' : (i > 1 && p.spin > 0.3 ? '#fff' : heat(Math.min(1, tw * 1.25 + (i < 2 ? (p.flatSpot || 0) * 0.3 : 0)))); if (e._c !== c) { e._c = c; e.style.fill = c; } });
-    const t = Math.round(p.tireLife), hp = Math.round(p.wingHealth); setText('tire-pct', t); setText('hp-pct', hp); setCls('tire-pct', t < 32 ? 'bad' : ''); setCls('hp-pct', hp < 35 ? 'bad' : ''); $('hud-dash').classList.toggle('pit-urgent', needPit);
+    const t = Math.round(p.tireLife), hp = Math.round(p.wingHealth); setText('tire-pct', t); setText('hp-pct', hp); setText('m-tire', t); setText('m-hp', hp); setCls('m-tire', t < 32 ? 'bad' : ''); setCls('m-hp', hp < 35 ? 'bad' : ''); setCls('tire-pct', t < 32 ? 'bad' : ''); setCls('hp-pct', hp < 35 ? 'bad' : ''); $('hud-dash').classList.toggle('pit-urgent', needPit);
     if (G.selectedMode !== 'split') { this._t.tower -= dt; if (this._t.tower <= 0) { this._t.tower = 0.2; this.tower(standings); } this._t.map -= dt; if (this._t.map <= 0) { this._t.map = 0.05; G._drawMinimap(); } }
   }
 }

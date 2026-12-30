@@ -12,6 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./css/style.css?v=pit3" />
+  <link rel="stylesheet" href="./css/touch.css?v=pit3" />
   <script type="importmap">
     {
       "imports": {
@@ -210,9 +211,11 @@
 
     <!-- 右下：儀表與車況 -->
     <div id="hud-dash" class="hud-dash">
+      <svg class="dash-plate" viewBox="0 0 300 62" preserveAspectRatio="none" aria-hidden="true"><path d="M26 2h248l24 34-14 24H16L2 36z"/></svg>
       <div class="dash-main">
         <div id="rev" class="rev"></div>
-        <div class="dash-nums"><div id="dash-gear" class="gear">1</div><div class="speed"><b id="dash-speed">0</b><span>km/h</span></div><div class="lamps"><i id="lamp-abs">ABS</i><i id="lamp-tcs">TCS</i><i id="lamp-esc">ESC</i></div></div>
+        <div class="dash-nums"><div class="dash-wear"><span>輪胎 <b id="m-tire">100</b></span><span>車體 <b id="m-hp">100</b></span></div><div id="dash-gear" class="gear">1</div><div class="speed"><b id="dash-speed">0</b><span>km/h</span></div><div class="lamps"><i id="lamp-abs">ABS</i><i id="lamp-tcs">TCS</i><i id="lamp-esc">ESC</i></div></div>
+        <div class="dash-ers" aria-hidden="true"><i id="m-ers"></i></div>
         <div class="inputs" aria-hidden="true"><div class="in-steer"><i id="in-steer"></i></div><div class="in-bar gas"><i id="in-gas"></i></div><div class="in-bar brk"><i id="in-brk"></i></div></div>
         <div class="dash-flags"><button id="flag-drs" class="flag" title="空白鍵">DRS</button><button id="flag-ers" class="flag" title="E"><span id="ers-fill"></span><em>ERS <span id="ers-pct">100</span></em></button></div>
       </div>
@@ -233,11 +236,15 @@
 
     <!-- 觸控操作 -->
     <div id="touch" class="touch">
-      <div id="steer-pad" class="steer-pad" aria-label="左右滑動轉向"><i class="l"></i><i class="r"></i><div id="steer-knob" class="steer-knob"></div></div>
-      <div class="t-right">
-        <button id="t-drs" class="t-small">DRS</button><button id="t-ers" class="t-small ers">ERS</button><button id="t-hand" class="t-small">手煞車</button>
-        <button id="ctrl-brake" class="t-pedal brk">煞車</button><button id="ctrl-gas" class="t-pedal gas">油門</button>
+      <div id="steer-pad" class="steer-pad" aria-label="左右轉向，按越外側轉越多">
+        <svg class="chev l" viewBox="0 0 64 56"><path d="M34 4 10 28l24 24h12L22 28 46 4z"/><path d="M56 4 32 28l24 24h8V48L44 28 64 8V4z"/></svg>
+        <svg class="chev r" viewBox="0 0 64 56"><path d="M34 4 10 28l24 24h12L22 28 46 4z"/><path d="M56 4 32 28l24 24h8V48L44 28 64 8V4z"/></svg>
       </div>
+      <button id="ctrl-gas" class="tc tc-gas" aria-label="油門"><svg viewBox="0 0 64 64"><g transform="rotate(16 32 32)"><path d="M23 7h18a5 5 0 0 1 5 5l-2 32a5 5 0 0 1-5 4H25a5 5 0 0 1-5-4l-2-32a5 5 0 0 1 5-5z"/><path d="M25 17h14M25.500 26h13M26 35h12"/><path d="M32 48v9M24 58h20"/></g></svg></button>
+      <button id="ctrl-brake" class="tc tc-brake" aria-label="煞車"><svg class="hex" viewBox="0 0 100 88" preserveAspectRatio="none"><path d="M12 2h76l10 12v42L78 86H22L2 56V14z"/></svg><svg class="ped" viewBox="6 12 52 36"><path d="M14 16h36a4 4 0 0 1 4 4v14a10 10 0 0 1-10 10H20a10 10 0 0 1-10-10V20a4 4 0 0 1 4-4z"/><path d="M20 24v11M28 24v12M36 24v12M44 24v11"/></svg><em>煞車</em></button>
+      <button id="t-hand" class="tc tc-sm tc-hand" aria-label="手煞車"><svg viewBox="0 0 64 64"><path d="M12 52h30"/><path d="M22 52 25 42 44 14l9 6-19 28-4 4" /><path d="M46 11l9 6"/></svg><em>手煞</em></button>
+      <button id="t-ers" class="tc tc-sm tc-ers" aria-label="ERS 電能"><svg viewBox="0 0 64 64"><path d="M36 6 16 36h14l-4 22 22-32H34z"/></svg><em>ERS</em></button>
+      <button id="t-drs" class="tc tc-sm tc-drs" aria-label="DRS 尾翼"><svg viewBox="0 0 64 64"><path d="M8 40c12-6 30-6 48 0M10 24l40-9 4 6-40 9z"/><path d="M12 46v8M52 46v8"/></svg><em>DRS</em></button>
     </div>
 
     <!-- 完賽後觀戰 -->
