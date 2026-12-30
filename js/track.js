@@ -1,11 +1,11 @@
 // TAICHUNG GP — High-Fidelity Real Taichung 7th Redevelopment Zone Circuit
 // Real Compass: North = -Z (臺灣大道三段), South = +Z (市政路), West = -X (朝富路/秋紅谷), East = +X (文心路/中捷綠線)
 import * as THREE from '../vendor/three.module.js';
-import { EXTRA_CIRCUITS } from './circuits_taiwan.js?v=real1';
+import { EXTRA_CIRCUITS } from './circuits_taiwan.js?v=pit1';
 import {
   createSky, setSkyAtmos, WORLD_ATMOS, U, rng, roadMaterial, groundMaterial, barrierMaterial, tyreStackGeometry, facadeMaterial,
   plant, plantGrass, facadeBox, addShophouses, addFarRanges, instanced, concreteTex,
-} from './realism.js?v=real1';
+} from './realism.js?v=pit1';
 
 export class TaichungCircuit {
   constructor(scene, gltfLoader, circuitId = 'taichung') {
@@ -492,7 +492,7 @@ export class TaichungCircuit {
     g.fillText(titleZh, 512, withArrows ? 96 : 112);
 
     g.fillStyle = '#d8f5e5';
-    g.font = '800 36px "Orbitron", sans-serif';
+    g.font = '800 36px "Overpass", sans-serif';
     g.fillText(titleEn, 512, withArrows ? 168 : 196);
 
     if (withArrows) {
@@ -1063,7 +1063,7 @@ export class TaichungCircuit {
     bg.fillStyle = 'rgba(0, 245, 140, 0.16)'; bg.fillRect(0, 0, 256, 512);
     bg.strokeStyle = '#00ff88'; bg.lineWidth = 14; bg.strokeRect(10, 10, 236, 492);
     bg.strokeStyle = '#00e5ff'; bg.lineWidth = 6; bg.strokeRect(28, 28, 200, 456);
-    bg.fillStyle = '#ffffff'; bg.font = '900 44px "Orbitron", sans-serif';
+    bg.fillStyle = '#ffffff'; bg.font = '900 44px "Overpass", sans-serif';
     bg.textAlign = 'center'; bg.textBaseline = 'middle';
     bg.fillText('PIT BOX', 128, 210);
     bg.fillStyle = '#00ff88'; bg.font = '900 32px "Noto Sans TC", sans-serif';
@@ -1183,7 +1183,7 @@ export class TaichungCircuit {
       g.fillStyle = '#f8fafc'; g.fillRect(0, 0, 256, 160);
       g.fillStyle = '#e10600'; g.fillRect(0, 0, 256, 28);
       g.strokeStyle = '#0f172a'; g.lineWidth = 6; g.strokeRect(3, 3, 250, 154);
-      g.fillStyle = '#0f172a'; g.font = '900 94px "Orbitron", sans-serif';
+      g.fillStyle = '#0f172a'; g.font = '900 94px "Overpass", sans-serif';
       g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText(String(num), 128, 98);
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
@@ -1677,6 +1677,7 @@ export class TaichungCircuit {
         }
       });
       this.setStartLights(0, false);
+      this._dressGantry(model);
       this.group.add(model);
       this.setAtmosphere(this.currentAtmos);
     });
@@ -1719,6 +1720,23 @@ export class TaichungCircuit {
       this.group.add(brt2);
       this.setAtmosphere(this.currentAtmos);
     });
+  }
+
+  // 起跑門架：原本的紅底青邊改成公路路牌，維修站玻璃改成室內暖光
+  _dressGantry(model) {
+    let banner = null;
+    model.traverse((o) => {
+      if (!o.isMesh || !o.material || o.material.userData.signal) return; const m = o.material, n = m.name;
+      if (/Banner/.test(n)) { banner = o; m.color.set(0x00694a); m.emissive.set(0x00694a); m.emissiveIntensity = 0.25; }
+      else if (/CyanTrim/.test(n)) { m.color.set(0xf4f5ef); m.emissive.set(0xf4f5ef); m.emissiveIntensity = 0.22; }
+      else if (/Glass/i.test(n)) { m.color.set(0x2b3438); if (m.emissive) { m.emissive.set(0xffd9a0); m.emissiveIntensity = 0.55; } m.userData.emi0 = 0.55; }
+    });
+    if (!banner) return;
+    model.updateWorldMatrix(true, true); const b = new THREE.Box3().setFromObject(banner).applyMatrix4(model.matrixWorld.clone().invert()), c = b.getCenter(new THREE.Vector3()), w = b.max.x - b.min.x, h = b.max.y - b.min.y;
+    const cv = document.createElement('canvas'); cv.width = 2048; cv.height = Math.max(96, Math.round(2048 * h / w)); const g = cv.getContext('2d'), H = cv.height; g.fillStyle = '#00694a'; g.fillRect(0, 0, 2048, H); g.strokeStyle = '#f4f5ef'; g.lineWidth = H * 0.05; g.strokeRect(H * 0.09, H * 0.09, 2048 - H * 0.18, H * 0.82);
+    g.fillStyle = '#f4f5ef'; g.textBaseline = 'middle'; g.textAlign = 'center'; g.font = `900 ${H * 0.52}px "Noto Sans TC", "Microsoft JhengHei", sans-serif`; g.fillText('起點', 1024, H * 0.53); g.font = `800 ${H * 0.44}px Overpass, Arial, sans-serif`; g.fillText('TAICHUNG GP', 470, H * 0.55); g.fillText('START / FINISH', 1580, H * 0.55);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.42, roughness: 0.6 });
+    for (const s of [1, -1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); p.position.set(c.x, c.y, s > 0 ? b.max.z + 0.03 : b.min.z - 0.03); if (s < 0) p.rotation.y = Math.PI; model.add(p); }
   }
 
   update(dt) {

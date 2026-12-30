@@ -468,6 +468,10 @@ export function skyEnvironment(renderer, sky) { // 用同一片天空產生反�
     const lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(7, 5.6, 3.8).multiplyScalar(U.uNight.value) });
     for (const x of [-7, 7]) for (let z = -36; z <= 36; z += 9) { const q = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 0.5), lamp); q.position.set(x, 7, z); s.add(q); }
   }
+  // 地面與建築剪影：車身上才看得到明暗分界，不會整片都是天空色
+  const a = sky.material.uniforms, dim = a.uHor.value.clone().multiplyScalar(0.30), r = rng(77), gd = new THREE.Mesh(new THREE.CircleGeometry(60, 32), new THREE.MeshBasicMaterial({ color: a.uGround.value.clone().multiplyScalar(0.42) }));
+  gd.rotation.x = -Math.PI / 2; gd.position.y = -0.9; s.add(gd);
+  for (let i = 0; i < 26; i++) { const t = (i / 26) * 6.283, h = 3 + r() * 9, b = new THREE.Mesh(new THREE.BoxGeometry(5 + r() * 5, h, 4), new THREE.MeshBasicMaterial({ color: dim.clone().multiplyScalar(0.6 + r() * 0.8) })); b.position.set(Math.cos(t) * 34, h / 2 - 0.9, Math.sin(t) * 34); b.lookAt(0, b.position.y, 0); s.add(b); }
   k.value = 1; const rt = pm.fromScene(s, 0.01, 0.1, 200); k.value = 0; pm.dispose();
   return rt;
 }

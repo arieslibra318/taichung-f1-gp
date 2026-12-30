@@ -150,56 +150,6 @@ export function recover(r, frame, wantsGo, dt) {
 }
 
 // ==================== 車體變形與零件脫落 ====================
-const DETACH = /FW_|FWing|FrontSplitter|HammerNose|NoseFence|Mirror(?!less)|AeroWinglets/i;
-const NO_DENT = /Wheel|Tire|Brake|Caliper|Seat|Steering|Helmet|Visor|Interior|Engine|Coil|Cockpit|Suspension/i;
-
-export class CarBody {
-  constructor(rig) {
-    this.rig = rig; this.parts = []; this.lost = [];
-    const inv = new THREE.Matrix4(); rig.root.updateWorldMatrix(true, true); inv.copy(rig.root.matrixWorld).invert();
-    rig.root.traverse((o) => {
-      if (!o.isMesh || !o.name) return;
-      let p = o, wheel = false; while (p && p !== rig.root) { if (/Wheel|_Spin|_Steer|Door_/.test(p.name)) wheel = true; p = p.parent; }
-      const M = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
-      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
-      const S = o.geometry.boundingSphere.clone().applyMatrix4(M);
-      this.parts.push({ mesh: o, M, I: M.clone().invert(), S, geo0: o.geometry, own: null, dent: !wheel && !NO_DENT.test(o.name), loose: !wheel && DETACH.test(o.name) });
-    });
-  }
-
-  // p：接觸點（車身座標），d：推擠方向（車身座標），amt：凹陷深度（公尺）
-  dent(p, d, amt, radius) {
-    const v = new THREE.Vector3(), q = new THREE.Vector3(), o = new THREE.Vector3();
-    for (const k of this.parts) {
-      if (!k.dent || k.mesh.visible === false || k.S.center.distanceTo(p) > k.S.radius + radius) continue;
-      const src = (k.own || k.geo0).attributes.position, base = k.geo0.attributes.position; let touched = false;
-      for (let i = 0; i < src.count; i++) {
-        v.fromBufferAttribute(src, i).applyMatrix4(k.M);
-        const dist = Math.hypot(v.x - p.x, (v.y - p.y) * 0.7, v.z - p.z); if (dist > radius) continue;
-        const w = (1 - (dist / radius) ** 2) ** 2, crumple = 0.72 + 0.56 * Math.abs(Math.sin(v.x * 17.3 + v.z * 23.1 + v.y * 31.7));
-        v.addScaledVector(d, amt * w * crumple); v.y -= amt * w * 0.16;
-        q.fromBufferAttribute(base, i).applyMatrix4(k.M); o.subVectors(v, q); if (o.length() > 0.42) v.copy(q).addScaledVector(o.normalize(), 0.42);
-        if (!touched) { touched = true; if (!k.own) { k.own = k.geo0.clone(); k.mesh.geometry = k.own; } }
-        v.applyMatrix4(k.I); k.own.attributes.position.setXYZ(i, v.x, v.y, v.z);
-      }
-      if (touched) { k.own.attributes.position.needsUpdate = true; k.own.computeVertexNormals(); }
-    }
-  }
-
-  // 取出靠近撞擊點、可脫落的零件
-  tear(p, radius, max = 3) {
-    const out = [];
-    for (const k of this.parts) if (k.loose && k.mesh.visible && out.length < max && k.S.center.distanceTo(p) < k.S.radius + radius) { k.mesh.updateWorldMatrix(true, false); out.push({ mesh: k.mesh, world: k.mesh.matrixWorld.clone(), center: k.S.center.clone() }); k.mesh.visible = false; this.lost.push(k); }
-    return out;
-  }
-
-  repair() {
-    for (const k of this.parts) if (k.own) { k.mesh.geometry = k.geo0; k.own.dispose(); k.own = null; }
-    for (const k of this.lost) k.mesh.visible = true;
-    this.lost = [];
-  }
-  dispose() { for (const k of this.parts) if (k.own) k.own.dispose(); }
-}
 
 // ==================== 碎片、粉塵、刮痕、三角錐 ====================
 const N_SHARD = 220, N_PUFF = 70, N_SCAR = 140;

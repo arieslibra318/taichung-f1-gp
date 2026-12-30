@@ -2,12 +2,16 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TAICHUNG GP — 台灣 8 大賽道 F1 實景大獎賽</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#1d2326" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>TAICHUNG GP 台中大獎賽：台灣 8 條實景賽道</title>
+  <link rel="preload" href="./vendor/fonts/overpass-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Orbitron:wght@700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/style.css?v=v8relay" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/style.css?v=pit1" />
   <script type="importmap">
     {
       "imports": {
@@ -21,447 +25,309 @@
   <canvas id="gl-canvas"></canvas>
   <canvas id="speedfx-canvas"></canvas>
 
-  <!-- ==================== 1. SPLASH / TITLE SCREEN (LIVE 3D CINEMA STAGE) ==================== -->
+  <!-- ==================== 1. 片頭：門型路牌 ==================== -->
   <section id="splash">
-    <div class="splash-vignette"></div>
-
-    <div class="splash-top">
-      <div class="brand-pill"><span class="dot"></span>TAICHUNG GP · 台灣 F1 實景大獎賽</div>
-    </div>
-
-    <div class="splash-center">
-      <div class="splash-kicker">TAIWAN GRAND PRIX · 8 CIRCUITS · 8 CARS</div>
-      <h1 class="splash-title">TAICHUNG <span>GP</span></h1>
-      <p class="splash-sub">全台 8 大實景賽道（含九彎十八拐・澎湖跨海大橋） · 環台 8 站接力賽 · 8 款跨世代傳奇超跑</p>
-      <div class="splash-actions">
-        <button id="btn-enter-garage" class="btn-f1 primary"><span>進入 PADDOCK 車庫</span></button>
-        <button id="btn-open-promo" class="btn-f1 promo"><span>▶ 觀看 30 秒宣傳片</span></button>
+    <div class="gantry">
+      <div class="gantry-beam" aria-hidden="true"></div>
+      <div class="sign sign-title">
+        <h1>台中大獎賽<span lang="en">TAICHUNG GP</span></h1>
+        <p>台灣 8 條實景賽道，8 款跨世代賽車，環島 8 站接力</p>
+      </div>
+      <div class="gantry-exits">
+        <button id="btn-enter-garage" class="sign sign-exit primary"><b>進車庫</b><i class="arrow" aria-hidden="true"></i></button>
+        <button id="btn-open-promo" class="sign sign-exit"><b>看宣傳片</b><small>30 秒</small></button>
       </div>
     </div>
   </section>
 
-  <!-- ==================== 2. 360° INTERACTIVE PADDOCK GARAGE ==================== -->
-  <section id="garage">
-    <div class="garage-top">
-      <div class="garage-brand">
-        <span class="badge">PADDOCK</span>
-        <span>TAICHUNG GP 360° 賽車展間</span>
+  <!-- ==================== 2. 車庫：選車、選賽道、比賽設定 ==================== -->
+  <section id="garage" data-step="car">
+    <header class="g-top">
+      <button id="btn-back-splash" class="g-brand" title="回片頭">TAICHUNG GP</button>
+      <nav class="steps" aria-label="賽前步驟">
+        <button class="step" data-step="car"><i>1</i><span>選車</span></button>
+        <button class="step" data-step="track"><i>2</i><span>選賽道</span></button>
+        <button class="step" data-step="race"><i>3</i><span>比賽設定</span></button>
+      </nav>
+      <div class="g-tools">
+        <button id="btn-garage-promo" class="tool">宣傳片</button>
+        <button id="btn-help" class="tool">操作說明</button>
       </div>
-      <div class="top-tools">
-        <button id="btn-clean-view" class="tool-btn">👁 純淨賞車</button>
-        <button id="btn-back-splash" class="tool-btn">片頭海報</button>
-        <button id="btn-garage-promo" class="tool-btn">▶ 30 秒宣傳片</button>
-        <button id="btn-help" class="tool-btn">操作說明</button>
-      </div>
-    </div>
+    </header>
 
-    <div class="garage-main">
-      <!-- LEFT PANEL: 8 BLENDER VEHICLES & SPECS -->
-      <aside class="garage-panel">
-        <div>
-          <div class="section-lbl"><span>選擇戰車 · 8 款實車</span><span id="pb-display" style="color:#ffd016;font-size:10px;"></span></div>
-          <div id="car-list" class="car-list"></div>
+    <!-- 1 選車 -->
+    <div class="pane pane-car">
+      <div class="car-info">
+        <h2 id="car-name">TC-26 APEX</h2>
+        <p id="car-sub" class="car-sub"></p>
+        <p id="car-desc" class="car-desc"></p>
+        <div class="stats">
+          <div class="stat"><span>極速</span><div class="bar"><div id="stat-speed"></div></div><b id="stat-speed-v"></b></div>
+          <div class="stat"><span>加速</span><div class="bar"><div id="stat-accel"></div></div><b id="stat-accel-v"></b></div>
+          <div class="stat"><span>過彎</span><div class="bar"><div id="stat-hand"></div></div><b id="stat-hand-v"></b></div>
+          <div class="stat"><span>下壓力</span><div class="bar"><div id="stat-aero"></div></div><b id="stat-aero-v"></b></div>
         </div>
-
-        <div>
-          <div class="section-lbl"><span>車隊塗裝</span><span id="livery-name" style="color:#fff;"></span></div>
+        <div class="livery">
+          <div class="livery-head"><span>塗裝</span><b id="livery-name"></b></div>
           <div id="livery-swatches" class="swatches"></div>
         </div>
-
-        <div>
-          <div class="section-lbl"><span>性能遙測</span></div>
-          <div class="stat-row"><span>極速</span><div class="stat-bar"><div id="stat-speed" class="stat-fill"></div></div><span id="stat-speed-v" class="stat-val"></span></div>
-          <div class="stat-row"><span>加速</span><div class="stat-bar"><div id="stat-accel" class="stat-fill"></div></div><span id="stat-accel-v" class="stat-val"></span></div>
-          <div class="stat-row"><span>過彎</span><div class="stat-bar"><div id="stat-hand" class="stat-fill"></div></div><span id="stat-hand-v" class="stat-val"></span></div>
-          <div class="stat-row"><span>空力</span><div class="stat-bar"><div id="stat-aero" class="stat-fill"></div></div><span id="stat-aero-v" class="stat-val"></span></div>
-          <p id="car-desc" style="font-size:11.5px;color:#9eb0cc;line-height:1.5;margin-top:8px;"></p>
-        </div>
-      </aside>
-
-      <!-- CENTER BOTTOM INTERACTIVE SHOWROOM DOCK -->
-      <div class="garage-center-dock">
-        <button id="btn-toggle-drs" class="dock-btn">⚡ 試開 DRS 尾翼</button>
-        <button id="btn-toggle-doors" class="dock-btn hidden">🦋 開啟蝴蝶門</button>
-        <button id="btn-auto-orbit" class="dock-btn active">↻ 360° 自動環視</button>
       </div>
-
-      <!-- RIGHT PANEL: CIRCUIT, RACE FORMAT, TIRES, ATMOSPHERE & LAUNCH -->
-      <aside class="garage-panel">
-        <div>
-          <div class="section-lbl"><span>台灣實景賽道 · 8 站巡迴</span><span id="circuit-region-tag" style="color:#ffd016;font-size:10px;">中部</span></div>
-          <div id="circuit-preview" class="circuit-preview">
-            <img id="circuit-preview-img" src="./images/circuit_taichung.svg?v=relay1" alt="賽道代表插圖" />
-            <div class="circuit-preview-grad"></div>
-            <svg id="circuit-preview-svg" class="circuit-preview-svg" viewBox="0 0 86 60"></svg>
-            <div class="circuit-preview-meta">
-              <div id="circuit-preview-name" class="circuit-preview-name">台中七期市政街道賽</div>
-              <div id="circuit-preview-sub" class="circuit-preview-sub">臺灣大道 · 國家歌劇院 · 市政府</div>
-            </div>
-          </div>
-          <div id="circuit-list" class="circuit-list"></div>
-        </div>
-
-        <div>
-          <div class="section-lbl"><span>賽事模式</span></div>
-          <div class="pill-group two">
-            <button class="pill-opt active" data-group="mode" data-val="gp">AI 大獎賽</button>
-            <button class="pill-opt" data-group="mode" data-val="relay">🏆 環台 8 站接力</button>
-            <button class="pill-opt" data-group="mode" data-val="tt">單人計時</button>
-            <button class="pill-opt" data-group="mode" data-val="split">雙人分割 PK</button>
-          </div>
-        </div>
-
-        <div id="relay-info-box" class="relay-info-box">
-          <strong>環台 8 站順序：</strong>台北 101 → 北宜 → 宜蘭九彎 → 太魯閣 → 台東 → 高雄港 → 澎湖跨海大橋 → 台中七期。每站可換車，8 站完賽自動統整總積分與總時間！
-          <div id="relay-resume-row" class="relay-resume-row"></div>
-        </div>
-
-        <div id="p2-select-box" class="p2-select-box">
-          <div class="section-lbl" style="margin-bottom:2px;"><span>P2 挑戰者車款（方向鍵操作）</span></div>
-          <select id="p2-car-select"></select>
-        </div>
-
-        <div>
-          <div class="section-lbl"><span>輪胎配方 (抓地 / 磨耗)</span></div>
-          <div class="pill-group">
-            <button class="pill-opt active" data-group="tire" data-val="soft"><span class="tire-dot" style="background:#ff2424;"></span>軟胎 S</button>
-            <button class="pill-opt" data-group="tire" data-val="medium"><span class="tire-dot" style="background:#ffd016;"></span>中胎 M</button>
-            <button class="pill-opt" data-group="tire" data-val="hard"><span class="tire-dot" style="background:#f1f5f9;"></span>硬胎 H</button>
-          </div>
-        </div>
-
-        <div>
-          <div class="section-lbl"><span>賽道時段氛圍</span></div>
-          <div class="pill-group">
-            <button class="pill-opt cyan active" data-group="atmos" data-val="night">🌃 藍調夜賽</button>
-            <button class="pill-opt cyan" data-group="atmos" data-val="day">☀️ 晴朗日間</button>
-            <button class="pill-opt cyan" data-group="atmos" data-val="dusk">🌇 金橘黃昏</button>
-          </div>
-        </div>
-
-        <div style="display:grid;grid-template-columns:1.25fr 1fr;gap:8px;">
-          <div>
-            <div class="section-lbl"><span>每站圈數</span></div>
-            <div class="pill-group">
-              <button class="pill-opt" data-group="laps" data-val="1">1 圈</button>
-              <button class="pill-opt active" data-group="laps" data-val="3">3 圈</button>
-              <button class="pill-opt" data-group="laps" data-val="5">5 圈</button>
-            </div>
-          </div>
-          <div>
-            <div class="section-lbl"><span>起跑車數</span></div>
-            <div class="pill-group two">
-              <button class="pill-opt active" data-group="grid" data-val="6">6 車</button>
-              <button class="pill-opt" data-group="grid" data-val="10">10 車</button>
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <div class="section-lbl"><span>AI 對手強度</span></div>
-          <div class="pill-group">
-            <button class="pill-opt" data-group="diff" data-val="classic">經典</button>
-            <button class="pill-opt active" data-group="diff" data-val="strong">強勁</button>
-            <button class="pill-opt" data-group="diff" data-val="extreme">極限</button>
-          </div>
-        </div>
-
-        <div class="start-cta-sticky">
-          <button id="btn-start-race" class="start-race-btn">LIGHTS OUT · 立即發車 🏁</button>
-        </div>
-      </aside>
+      <div class="dock">
+        <button id="btn-toggle-drs" class="chip">開尾翼</button>
+        <button id="btn-toggle-doors" class="chip hidden">開車門</button>
+        <button id="btn-auto-orbit" class="chip active">自動環繞</button>
+        <button id="btn-clean-view" class="chip">只看車</button>
+      </div>
+      <div id="car-list" class="car-strip" role="listbox" aria-label="選擇賽車"></div>
     </div>
+
+    <!-- 2 選賽道 -->
+    <div class="pane pane-track">
+      <div class="track-view">
+        <div class="track-art"><img id="circuit-preview-img" src="./images/circuit_taichung.svg?v=relay1" alt="" /></div>
+        <div class="track-facts">
+          <h2 id="circuit-preview-name"></h2>
+          <p id="circuit-preview-sub"></p>
+          <dl>
+            <div><dt>地區</dt><dd id="circuit-region-tag"></dd></div>
+            <div><dt>全長</dt><dd id="circuit-length"></dd></div>
+            <div><dt>最快單圈</dt><dd id="pb-display"></dd></div>
+          </dl>
+        </div>
+      </div>
+      <div id="circuit-list" class="track-signs" role="listbox" aria-label="選擇賽道"></div>
+    </div>
+
+    <!-- 3 比賽設定 -->
+    <div class="pane pane-race">
+      <div class="modes" role="radiogroup" aria-label="賽事模式">
+        <button class="mode active" data-group="mode" data-val="gp"><b>大獎賽</b><span>跟 AI 車手比名次</span></button>
+        <button class="mode" data-group="mode" data-val="relay"><b>環島接力</b><span>8 站連跑，累積積分與總時間</span></button>
+        <button class="mode" data-group="mode" data-val="tt"><b>單人計時</b><span>追自己最快圈的幽靈車</span></button>
+        <button class="mode" data-group="mode" data-val="split"><b>雙人對戰</b><span>同一台電腦，左右分割畫面</span></button>
+      </div>
+      <div id="relay-info-box" class="note">
+        台北 101、北宜、宜蘭九彎、太魯閣、台東、高雄港、澎湖跨海大橋、台中七期。每一站都能換車。
+        <div id="relay-resume-row" class="relay-resume-row"></div>
+      </div>
+      <div id="p2-select-box" class="note">
+        <label for="p2-car-select">2P 的車（方向鍵操作）</label>
+        <select id="p2-car-select"></select>
+      </div>
+      <div class="settings">
+        <fieldset><legend>輪胎</legend>
+          <div class="seg tyres">
+            <button class="active" data-group="tire" data-val="soft"><i style="--c:#ff2a2a"></i>軟胎<small>最黏，約 2 圈</small></button>
+            <button data-group="tire" data-val="medium"><i style="--c:#ffd016"></i>中胎<small>均衡，約 3 圈</small></button>
+            <button data-group="tire" data-val="hard"><i style="--c:#f1f5f9"></i>硬胎<small>耐跑，免進站</small></button>
+          </div></fieldset>
+        <fieldset><legend>時段</legend>
+          <div class="seg">
+            <button data-group="atmos" data-val="day">白天</button>
+            <button data-group="atmos" data-val="dusk">黃昏</button>
+            <button class="active" data-group="atmos" data-val="night">夜晚</button>
+          </div></fieldset>
+        <fieldset><legend>圈數</legend>
+          <div class="seg">
+            <button data-group="laps" data-val="1">1 圈</button>
+            <button class="active" data-group="laps" data-val="3">3 圈</button>
+            <button data-group="laps" data-val="5">5 圈</button>
+          </div></fieldset>
+        <fieldset><legend>車數</legend>
+          <div class="seg">
+            <button class="active" data-group="grid" data-val="6">6 台</button>
+            <button data-group="grid" data-val="10">10 台</button>
+          </div></fieldset>
+        <fieldset><legend>對手強度</legend>
+          <div class="seg">
+            <button data-group="diff" data-val="classic">輕鬆</button>
+            <button class="active" data-group="diff" data-val="strong">強勁</button>
+            <button data-group="diff" data-val="extreme">極限</button>
+          </div></fieldset>
+        <fieldset><legend>駕駛輔助</legend>
+          <div class="toggles">
+            <label class="tgl"><input type="checkbox" data-assist="abs" checked /><span>ABS<small>煞車不鎖死</small></span></label>
+            <label class="tgl"><input type="checkbox" data-assist="tcs" checked /><span>TCS<small>補油不空轉</small></span></label>
+            <label class="tgl"><input type="checkbox" data-assist="esc" checked /><span>ESC<small>自動救甩尾</small></span></label>
+          </div></fieldset>
+      </div>
+    </div>
+
+    <footer class="g-foot">
+      <button id="btn-step-back" class="btn">上一步</button>
+      <p id="g-summary" class="g-summary"></p>
+      <button id="btn-step-next" class="btn">下一步</button>
+      <button id="btn-start-race" class="btn go">出發</button>
+    </footer>
   </section>
 
-  <!-- ==================== 3. IN-RACE BROADCAST HUD ==================== -->
+  <!-- ==================== 3. 比賽中畫面 ==================== -->
   <section id="hud">
     <div id="split-divider"></div>
-    <div id="p1-split-tag" class="p-tag">P1 · WASD + Shift(DRS) + E(ERS)</div>
-    <div id="p2-split-tag" class="p-tag">P2 · 方向鍵 + /(DRS) + .(ERS)</div>
+    <div id="p1-split-tag" class="p-tag">1P　WASD 開車，左 Shift DRS，E ERS，Q 手煞車</div>
+    <div id="p2-split-tag" class="p-tag">2P　方向鍵開車，/ DRS，. ERS，, 手煞車</div>
 
-    <!-- Silent 3-2-1 Pre-Countdown Overlay (before F1 5 Red Lights ignite!) -->
-    <div id="pre-countdown" class="pre-countdown">
-      <div id="pre-countdown-num" class="pre-countdown-num">3</div>
-      <div class="pre-countdown-sub">準備起跑 · GET READY</div>
-    </div>
-
-    <!-- F1 5-Red-Lights Start Overlay -->
+    <div id="pre-countdown" class="pre-countdown"><div id="pre-countdown-num" class="pre-countdown-num">3</div></div>
     <div id="start-lights">
-      <div id="sl-1" class="light-pod"><div class="light-bulb"></div><div class="light-bulb"></div></div>
-      <div id="sl-2" class="light-pod"><div class="light-bulb"></div><div class="light-bulb"></div></div>
-      <div id="sl-3" class="light-pod"><div class="light-bulb"></div><div class="light-bulb"></div></div>
-      <div id="sl-4" class="light-pod"><div class="light-bulb"></div><div class="light-bulb"></div></div>
-      <div id="sl-5" class="light-pod"><div class="light-bulb"></div><div class="light-bulb"></div></div>
+      <div id="sl-1" class="light-pod"><i></i><i></i></div><div id="sl-2" class="light-pod"><i></i><i></i></div><div id="sl-3" class="light-pod"><i></i><i></i></div><div id="sl-4" class="light-pod"><i></i><i></i></div><div id="sl-5" class="light-pod"><i></i><i></i></div>
     </div>
 
-    <!-- Top-Left Timing Tower -->
+    <!-- 左上：排名 -->
     <div class="hud-tower">
-      <div class="tower-head"><span id="tower-title">TAICHUNG GP</span><span>LIVE</span></div>
+      <div class="tower-head"><span id="tower-title">TAICHUNG GP</span><span id="hud-lap">1 / 3 圈</span></div>
       <div id="tower-rows" class="tower-rows"></div>
     </div>
 
-    <!-- Top-Center Corner Guidance + Team Radio + Live Pit Stop Banner -->
+    <!-- 中上：彎道提示、進站、無線電 -->
     <div class="hud-top-center">
-      <div id="corner-banner" class="corner-banner">
-        <span id="corner-arrow" class="corner-arrow">▲</span>
-        <span id="corner-text">S1 台灣大道主直道</span>
-      </div>
-      <div id="pit-call-alert" class="pit-call-alert">
-        <span id="pit-call-tag" class="pit-call-tag">BOX BOX ↘</span>
-        <span id="pit-call-main" class="pit-call-main">輪胎 28%</span>
-        <span class="pit-call-sep">·</span>
-        <span id="pit-call-dist" class="pit-call-dist">右側維修站 240m</span>
-      </div>
+      <div id="corner-banner" class="corner-banner"><span id="corner-arrow" class="corner-arrow"></span><span id="corner-text"></span></div>
+      <div id="pit-call-alert" class="pit-call-alert"><span id="pit-call-tag" class="pit-call-tag">進站</span><span id="pit-call-main"></span><span id="pit-call-dist"></span></div>
       <div id="pit-overlay" class="pit-overlay">
-        <div class="pit-head"><span>🔧 BOX BOX · 閃電換胎中</span><span id="pit-clock">0.0s / 2.2s</span></div>
-        <div class="pit-bar"><div id="pit-bar-fill" class="pit-bar-fill"></div></div>
+        <div class="pit-head"><span>換胎中</span><span id="pit-clock">0.0 / 2.2 秒</span></div>
+        <div class="bar"><div id="pit-bar-fill"></div></div>
       </div>
       <div id="team-radio" class="team-radio"></div>
     </div>
 
-    <!-- Top-Right Position, Clock & Sector Splits -->
+    <!-- 右上：名次、計時、和最快圈的差距 -->
     <div class="hud-top-right">
-      <div class="lap-badge">
-        <span id="hud-lap">LAP 1 / 3</span>
-        <span id="hud-pos" class="pos-big">P1 / 6</span>
-      </div>
-      <div class="clock-row">
-        <div id="hud-clock" class="clock-big">00:00.000</div>
-        <div id="hud-delta" class="hud-delta"></div>
-      </div>
-      <div class="sectors-row">
-        <div id="sec-1" class="sec-pill">S1 --.-</div>
-        <div id="sec-2" class="sec-pill">S2 --.-</div>
-        <div id="sec-3" class="sec-pill">S3 --.-</div>
+      <div class="pos-box"><b id="hud-pos">1</b><span id="hud-pos-n">/ 6</span></div>
+      <div class="time-box">
+        <div id="hud-clock" class="clock">0:00.000</div>
+        <div class="delta-row"><canvas id="delta-canvas" width="220" height="44" aria-hidden="true"></canvas><div id="hud-delta" class="hud-delta"></div></div>
+        <div class="sectors"><div id="sec-1" class="sec">S1</div><div id="sec-2" class="sec">S2</div><div id="sec-3" class="sec">S3</div></div>
       </div>
     </div>
-
-    <!-- Bottom-Left Minimap -->
-    <div class="hud-minimap">
-      <canvas id="minimap-canvas" width="160" height="160"></canvas>
-    </div>
-
-    <!-- Bottom-Left P2 Split-Screen Telemetry -->
-    <div id="hud-p2">
-      <div style="display:flex;justify-content:space-between;align-items:baseline;">
-        <div><span id="p2-speed" style="font-family:var(--font-display);font-size:36px;font-weight:900;">0</span> <span style="font-size:11px;color:#93a2bd;">KM/H</span></div>
-        <div id="p2-gear" class="dash-gear" style="font-size:24px;">1</div>
-      </div>
-      <div id="p2-meta" style="margin-top:6px;font-size:11.5px;color:#00e5ff;font-weight:700;">P2 · LAP 1/3</div>
-    </div>
-
-    <!-- Post-Race Live Spectator Floating Bar -->
-    <div id="spectate-bar" class="spectate-bar">
-      <div class="spec-badge">
-        <span id="spec-finish-pos" class="spec-pos">🏁 P1</span>
-        <span id="spec-cam-label" class="spec-label">正在觀戰：你 (P1) · 榮譽巡航中</span>
-      </div>
-      <div class="spec-actions">
-        <button id="btn-spec-prev" class="spec-btn" title="上一位車手">◀</button>
-        <button id="btn-spec-next" class="spec-btn">🏎️ 切換觀戰車手</button>
-        <button id="btn-spec-results" class="spec-btn primary">📊 查看成績單</button>
-      </div>
-    </div>
-
-    <!-- Bottom-Center Quick Actions (Minimalist) -->
     <div class="hud-quickbar">
-      <button id="btn-cam-cycle" class="hud-btn">視角: T-CAM 轉播 (C)</button>
-      <button id="btn-pause" class="hud-btn">⏸ 暫停 (P)</button>
+      <button id="btn-cam-cycle" class="hud-btn" title="切換視角 (C)"><svg viewBox="0 0 24 24"><path d="M4 7h11v10H4zM15 11l5-3v8l-5-3z"/></svg><span id="cam-label">轉播</span></button>
+      <button id="btn-pause" class="hud-btn" title="暫停 (P)"><svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg><span>暫停</span></button>
     </div>
 
-    <!-- MINIMALIST LUXURY SIM-RACING CONTROLLER (STEERING WHEEL + BRAKE & GAS PEDALS) -->
-    <div id="sim-console" class="sim-console">
-      <div class="sim-steer-row">
-        <button id="ctrl-left" class="sim-steer-btn" title="左轉 (A / ←)">◀</button>
-        <div class="sim-wheel-wrap" id="sim-wheel-drag" title="按 A/D 或拖曳方向盤轉向">
-          <svg id="sim-wheel-svg" viewBox="0 0 120 78" width="92" height="60">
-            <defs>
-              <linearGradient id="carbGrad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#2c3648"/>
-                <stop offset="100%" stop-color="#0d111a"/>
-              </linearGradient>
-            </defs>
-            <path d="M18,12 C34,5 86,5 102,12 C112,18 115,38 109,58 C105,70 91,70 83,61 L75,52 L45,52 L37,61 C29,70 15,70 11,58 C5,38 8,18 18,12 Z" fill="url(#carbGrad)" stroke="#556786" stroke-width="2.2"/>
-            <rect x="57" y="6" width="6" height="8" rx="1.5" fill="#e10600"/>
-            <rect x="17" y="25" width="12" height="26" rx="6" fill="#060910" stroke="#3c4961" stroke-width="1.2"/>
-            <rect x="91" y="25" width="12" height="26" rx="6" fill="#060910" stroke="#3c4961" stroke-width="1.2"/>
-            <rect x="40" y="20" width="40" height="19" rx="3.5" fill="#07131f" stroke="rgba(0,229,255,0.55)" stroke-width="1.2"/>
-            <line x1="46" y1="26" x2="74" y2="26" stroke="#00f57a" stroke-width="2.2" stroke-linecap="round"/>
-            <line x1="49" y1="33" x2="71" y2="33" stroke="#00e5ff" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
-            <circle cx="48" cy="45" r="2.8" fill="#e10600"/>
-            <circle cx="60" cy="45" r="2.8" fill="#ffb800"/>
-            <circle cx="72" cy="45" r="2.8" fill="#00e5ff"/>
-          </svg>
-        </div>
-        <button id="ctrl-right" class="sim-steer-btn" title="右轉 (D / →)">▶</button>
-      </div>
+    <!-- 左下：小地圖 -->
+    <div class="hud-minimap"><canvas id="minimap-canvas" width="320" height="320"></canvas></div>
 
-      <div class="sim-divider"></div>
-
-      <div class="sim-pedals-box">
-        <button id="ctrl-brake" class="pedal-pad brake" title="煞車 / 倒車 (S / ↓)">
-          <div class="pedal-meter"><div id="meter-brake" class="pedal-fill brake"></div></div>
-          <div class="pedal-plate">
-            <span class="pedal-en">BRAKE</span>
-            <span class="pedal-name">煞車</span>
-            <span class="pedal-key">S</span>
-          </div>
-        </button>
-        <button id="ctrl-gas" class="pedal-pad gas" title="油門加速 (W / ↑)">
-          <div class="pedal-meter"><div id="meter-gas" class="pedal-fill gas"></div></div>
-          <div class="pedal-plate">
-            <span class="pedal-en">GAS</span>
-            <span class="pedal-name">油門</span>
-            <span class="pedal-key">W</span>
-          </div>
-        </button>
-      </div>
-    </div>
-
-    <!-- Bottom-Right P1 Broadcast Telemetry Dashboard -->
+    <!-- 右下：儀表與車況 -->
     <div id="hud-dash" class="hud-dash">
-      <div class="rpm-leds">
-        <div id="led-0" class="rpm-led"></div><div id="led-1" class="rpm-led"></div><div id="led-2" class="rpm-led"></div>
-        <div id="led-3" class="rpm-led"></div><div id="led-4" class="rpm-led"></div><div id="led-5" class="rpm-led"></div>
-        <div id="led-6" class="rpm-led"></div><div id="led-7" class="rpm-led"></div><div id="led-8" class="rpm-led"></div>
-        <div id="led-9" class="rpm-led"></div><div id="led-10" class="rpm-led"></div><div id="led-11" class="rpm-led"></div>
-        <div id="led-12" class="rpm-led"></div><div id="led-13" class="rpm-led"></div><div id="led-14" class="rpm-led"></div>
+      <div class="dash-main">
+        <div id="rev" class="rev"></div>
+        <div class="dash-nums"><div id="dash-gear" class="gear">1</div><div class="speed"><b id="dash-speed">0</b><span>km/h</span></div><div class="lamps"><i id="lamp-abs">ABS</i><i id="lamp-tcs">TCS</i><i id="lamp-esc">ESC</i></div></div>
+        <div class="inputs" aria-hidden="true"><div class="in-steer"><i id="in-steer"></i></div><div class="in-bar gas"><i id="in-gas"></i></div><div class="in-bar brk"><i id="in-brk"></i></div></div>
+        <div class="dash-flags"><button id="flag-drs" class="flag" title="空白鍵">DRS</button><button id="flag-ers" class="flag" title="E"><span id="ers-fill"></span><em>ERS <span id="ers-pct">100</span></em></button></div>
       </div>
-      <div class="dash-mid">
-        <div><span id="dash-speed" class="dash-speed">0</span><span class="dash-unit">KM/H</span></div>
-        <div id="dash-gear" class="dash-gear">1</div>
+      <div class="car-state" title="車況：顏色越紅越嚴重">
+        <svg id="car-map" viewBox="0 0 60 108">
+          <path data-z="f" d="M8 6h44v9l-14 3-2 12h-12l-2-12-14-3z"/>
+          <path data-z="l" d="M23 32h6v44h-8q-5-12-3-30z"/>
+          <path data-z="r" d="M37 32h-6v44h8q5-12 3-30z"/>
+          <path data-z="b" d="M21 78h18l3 12h10v10H8V90h10z"/>
+          <rect data-w="0" x="4" y="22" width="9" height="19" rx="2"/><rect data-w="1" x="47" y="22" width="9" height="19" rx="2"/><rect data-w="2" x="3" y="66" width="11" height="21" rx="2"/><rect data-w="3" x="46" y="66" width="11" height="21" rx="2"/>
+        </svg>
+        <div class="car-nums"><span>輪胎 <b id="tire-pct">100</b></span><span>車體 <b id="hp-pct">100</b></span></div>
       </div>
-      <div class="dash-flags">
-        <div id="flag-drs" class="flag-pill" title="進入 DRS 區按 Space 或點擊開啟">DRS (Space)</div>
-        <div id="flag-ers" class="flag-pill" title="按 E 或長按啟動電能超車">ERS (E)</div>
+    </div>
+
+    <!-- 雙人模式 2P 儀表 -->
+    <div id="hud-p2"><div id="p2-gear" class="gear">1</div><div class="speed"><b id="p2-speed">0</b><span>km/h</span></div><div id="p2-meta"></div></div>
+
+    <!-- 觸控操作 -->
+    <div id="touch" class="touch">
+      <div id="steer-pad" class="steer-pad" aria-label="左右滑動轉向"><i class="l"></i><i class="r"></i><div id="steer-knob" class="steer-knob"></div></div>
+      <div class="t-right">
+        <button id="t-drs" class="t-small">DRS</button><button id="t-ers" class="t-small ers">ERS</button><button id="t-hand" class="t-small">手煞車</button>
+        <button id="ctrl-brake" class="t-pedal brk">煞車</button><button id="ctrl-gas" class="t-pedal gas">油門</button>
       </div>
-      <div class="bars-grid">
-        <div class="mini-bar-wrap">
-          <label><span>ERS</span><span id="ers-pct">100%</span></label>
-          <div class="mini-bar"><div id="ers-fill" class="mini-bar-fill ers" style="width:100%;"></div></div>
-        </div>
-        <div class="mini-bar-wrap">
-          <label><span>輪胎</span><span id="tire-pct">100%</span></label>
-          <div class="mini-bar"><div id="tire-fill" class="mini-bar-fill tire" style="width:100%;"></div></div>
-        </div>
-        <div class="mini-bar-wrap">
-          <label><span>耐久</span><span id="hp-pct">100%</span></label>
-          <div class="mini-bar"><div id="hp-fill" class="mini-bar-fill hp" style="width:100%;"></div></div>
-        </div>
-      </div>
+    </div>
+
+    <!-- 完賽後觀戰 -->
+    <div id="spectate-bar" class="spectate-bar">
+      <span id="spec-finish-pos" class="spec-pos"></span><span id="spec-cam-label" class="spec-label"></span>
+      <button id="btn-spec-prev" class="btn sm" aria-label="上一位車手">上一位</button><button id="btn-spec-next" class="btn sm">下一位</button><button id="btn-spec-results" class="btn sm go">看成績單</button>
     </div>
   </section>
 
-  <!-- ==================== 4. MODALS ==================== -->
-  <!-- Promo Video Cinema Modal -->
+  <!-- ==================== 4. 彈出視窗 ==================== -->
   <div id="modal-promo" class="modal-backdrop">
-    <div class="modal-box">
-      <div class="modal-head">
-        <span>🎬 TAICHUNG GP — 30 秒電影級宣傳片 (Google Flow)</span>
-        <button id="btn-close-promo" class="modal-close">✕</button>
-      </div>
-      <div class="modal-body">
-        <div class="promo-stage">
-          <video id="promo-video" src="./video/taichung_gp_promo_30s.mp4" poster="./images/hero_taichung_gp_2k.png" controls playsinline preload="auto" style="display:block;"></video>
-        </div>
-      </div>
-    </div>
+    <div class="modal wide"><div class="modal-head"><h2>宣傳片</h2><button id="btn-close-promo" class="tool">關閉</button></div>
+      <video id="promo-video" src="./video/taichung_gp_promo_30s.mp4" poster="./images/hero_taichung_gp_2k.png" controls playsinline preload="none"></video></div>
   </div>
 
-  <!-- Pause Modal -->
   <div id="modal-pause" class="modal-backdrop">
-    <div class="modal-box" style="max-width:460px;">
-      <div class="modal-head"><span>⏸ 比賽暫停</span></div>
-      <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;">
-        <div class="vol-sliders">
-          <div class="vol-row">
-            <label for="vol-master"><span>🔊 主音量</span><span id="vol-master-val">68%</span></label>
-            <input id="vol-master" type="range" min="0" max="100" step="1" value="68" />
+    <div class="modal">
+      <div class="modal-head"><h2>比賽暫停</h2></div>
+      <div class="pause-grid">
+        <div class="pause-actions">
+          <button id="btn-resume" class="btn go">繼續比賽</button>
+          <button id="btn-restart" class="btn">重新起跑</button>
+          <button id="btn-to-garage" class="btn">回車庫</button>
+        </div>
+        <div class="pause-opts">
+          <h3>駕駛輔助</h3>
+          <div class="toggles">
+            <label class="tgl"><input type="checkbox" data-assist="abs" checked /><span>ABS</span></label>
+            <label class="tgl"><input type="checkbox" data-assist="tcs" checked /><span>TCS</span></label>
+            <label class="tgl"><input type="checkbox" data-assist="esc" checked /><span>ESC</span></label>
+            <label class="tgl"><input id="opt-racing-line" type="checkbox" checked /><span>煞車提示線</span></label>
           </div>
-          <div class="vol-row">
-            <label for="vol-engine"><span>🏎️ 引擎聲浪音量</span><span id="vol-engine-val">72%</span></label>
-            <input id="vol-engine" type="range" min="0" max="100" step="1" value="72" />
+          <h3>畫面與操作</h3>
+          <div class="row"><label for="opt-quality">畫質</label><select id="opt-quality"><option value="auto">自動（跟著效能調整）</option><option value="high">高</option><option value="medium">中</option><option value="low">低（舊電腦、手機）</option></select></div>
+          <div class="row"><label for="opt-touch">螢幕按鈕</label><select id="opt-touch"><option value="auto">自動（觸控裝置才顯示）</option><option value="on">一直顯示</option><option value="off">隱藏</option></select></div>
+          <h3>聲音</h3>
+          <div class="row"><label for="vol-master">主音量</label><input id="vol-master" type="range" min="0" max="100" value="68" /><output id="vol-master-val">68%</output></div>
+          <div class="row"><label for="vol-engine">引擎</label><input id="vol-engine" type="range" min="0" max="100" value="72" /><output id="vol-engine-val">72%</output></div>
+          <div class="toggles">
+            <label class="tgl"><input id="aud-engine" type="checkbox" checked /><span>引擎</span></label>
+            <label class="tgl"><input id="aud-sfx" type="checkbox" checked /><span>音效</span></label>
+            <label class="tgl"><input id="aud-bgm" type="checkbox" /><span>配樂</span></label>
+            <label class="tgl"><input id="aud-radio" type="checkbox" checked /><span>無線電訊息</span></label>
           </div>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:13px;">
-          <label><input id="aud-engine" type="checkbox" checked /> 引擎聲浪</label>
-          <label><input id="aud-sfx" type="checkbox" checked /> 賽道音效</label>
-          <label><input id="aud-bgm" type="checkbox" /> 夜賽電音配樂</label>
-          <label><input id="aud-radio" type="checkbox" checked /> Team Radio 播報</label>
-          <label style="grid-column:span 2;padding-top:4px;border-top:1px solid rgba(255,255,255,0.1);color:#00f59b;"><input id="opt-racing-line" type="checkbox" checked /> 賽道動態煞車輔助線（綠加速 → 紅煞車）</label>
-          <label style="grid-column:span 2;display:flex;justify-content:space-between;align-items:center;gap:10px;">畫質
-            <select id="opt-quality" style="background:#121a2b;color:#fff;border:1px solid rgba(255,255,255,0.25);border-radius:6px;padding:6px 10px;font:inherit;">
-              <option value="auto">自動（跟著效能調整）</option><option value="high">高</option><option value="medium">中</option><option value="low">低（舊電腦、手機）</option>
-            </select></label>
-        </div>
-        <button id="btn-resume" class="start-race-btn">繼續比賽</button>
-        <button id="btn-restart" class="tool-btn" style="padding:11px;">重新起跑 (R)</button>
-        <button id="btn-to-garage" class="tool-btn" style="padding:11px;">返回 Paddock 車庫</button>
       </div>
     </div>
   </div>
 
-  <!-- Results & 8-Stage Taiwan Relay Championship Summary Modal -->
   <div id="modal-results" class="modal-backdrop">
-    <div class="modal-box" style="max-width:740px;max-height:88vh;display:flex;flex-direction:column;">
-      <div class="modal-head"><span id="results-headline">🏁 賽事成績</span></div>
-      <div class="modal-body" style="overflow-y:auto;">
+    <div class="modal results">
+      <div class="sign res-sign"><h2 id="results-headline"></h2><div id="res-facts" class="res-facts"></div></div>
+      <div class="results-body">
         <div id="relay-summary-banner" class="relay-summary-banner"></div>
-        <div id="relay-breakdown-wrap" style="display:none;margin-bottom:10px;">
-          <div class="relay-section-hdr">🏆 台灣 8 站環島接力 · 分站戰績統整</div>
-          <table class="results-table">
-            <thead><tr><th>站次</th><th>台灣賽道</th><th>戰車</th><th>名次</th><th>完賽時間</th><th>最速單圈</th><th>積分</th></tr></thead>
-            <tbody id="relay-breakdown-tbody"></tbody>
-          </table>
+        <div id="relay-breakdown-wrap" style="display:none">
+          <h3>各站成績</h3>
+          <table class="results-table"><thead><tr><th>站</th><th>賽道</th><th>車</th><th>名次</th><th>時間</th><th>最快圈</th><th>積分</th></tr></thead><tbody id="relay-breakdown-tbody"></tbody></table>
         </div>
-        <div id="results-table-hdr" class="relay-section-hdr" style="display:none;">🏆 全場車手 8 站總成績排行榜</div>
-        <table class="results-table">
-          <thead id="results-thead"><tr><th>名次</th><th>車手</th><th>車款</th><th>最速單圈</th><th>成績 / 秒差</th></tr></thead>
-          <tbody id="results-tbody"></tbody>
-        </table>
-        <div id="relay-next-car-wrap" class="relay-next-car">
-          <label for="relay-next-car">🔄 下一站接力換車：</label>
-          <select id="relay-next-car"></select>
-        </div>
-        <div style="display:flex;gap:10px;margin-top:6px;flex-wrap:wrap;">
-          <button id="btn-res-next-stage" class="start-race-btn" style="flex:1.5;display:none;">下一站接力 🏁</button>
-          <button id="btn-res-spectate" class="tool-btn" style="flex:1;padding:12px;border-color:rgba(0,229,255,0.45);color:#7ceeff;">🎬 返回賽道觀戰</button>
-          <button id="btn-res-restart" class="start-race-btn" style="flex:1;">再跑一場 🏁</button>
-          <button id="btn-res-garage" class="tool-btn" style="flex:0.85;padding:12px;">回車庫</button>
-        </div>
+        <h3 id="results-table-hdr" style="display:none"></h3>
+        <table class="results-table"><thead id="results-thead"></thead><tbody id="results-tbody"></tbody></table>
+        <div id="relay-next-car-wrap" class="note"><label for="relay-next-car">下一站的車</label><select id="relay-next-car"></select></div>
+      </div>
+      <div class="res-actions">
+        <button id="btn-res-garage" class="btn">回車庫</button>
+        <button id="btn-res-spectate" class="btn">繼續觀戰</button>
+        <button id="btn-res-restart" class="btn go">再跑一場</button>
+        <button id="btn-res-next-stage" class="btn go" style="display:none"></button>
       </div>
     </div>
   </div>
 
-  <!-- Help / Controls Modal -->
   <div id="modal-help" class="modal-backdrop">
-    <div class="modal-box" style="max-width:660px;">
-      <div class="modal-head">
-        <span>🎮 操作與賽道指南</span>
-        <button id="btn-close-help" class="modal-close">✕</button>
-      </div>
-      <div class="modal-body">
-        <div class="help-grid">
-          <div class="help-card">
-            <h4>單人 / P1 操作（支援鍵盤・滑鼠踏板・實體手把）</h4>
-            <p><span class="kbd">W</span> / <span class="kbd">↑</span> 油門衝刺 · <span class="kbd">S</span> / <span class="kbd">↓</span> 煞車 / 倒車</p>
-            <p style="margin-top:6px;"><span class="kbd">A</span> <span class="kbd">D</span> / <span class="kbd">←</span> <span class="kbd">→</span> 轉向（或直接拖曳下方 F1 方向盤）</p>
-            <p style="margin-top:6px;"><span class="kbd">Space</span> / <span class="kbd">Shift</span> 開啟 DRS 尾翼 · <span class="kbd">E</span> 啟動 ERS 電能超車</p>
-            <p style="margin-top:6px;"><span class="kbd">C</span> 切換 5 種賽車視角 · <span class="kbd">P</span> 暫停 · <span class="kbd">R</span> 重新起跑</p>
-            <p style="margin-top:6px;color:#00e5ff;">插入 Xbox / PS 手把或 USB 方向盤將自動支援類比油門與煞車！</p>
-          </div>
-          <div class="help-card">
-            <h4>2P 分割畫面 · P2 操作</h4>
-            <p><span class="kbd">↑</span> 油門 ／ <span class="kbd">↓</span> 煞車</p>
-            <p style="margin-top:6px;"><span class="kbd">←</span> <span class="kbd">→</span> 轉向</p>
-            <p style="margin-top:6px;"><span class="kbd">/</span> 或 <span class="kbd">R-Shift</span> 開啟 DRS 尾翼</p>
-            <p style="margin-top:6px;"><span class="kbd">.</span> 啟動 ERS 電能加速</p>
-          </div>
-        </div>
+    <div class="modal">
+      <div class="modal-head"><h2>操作說明</h2><button id="btn-close-help" class="tool">關閉</button></div>
+      <div class="help-body">
+        <table class="keys">
+          <thead><tr><th></th><th>鍵盤（單人／1P）</th><th>2P</th><th>手把</th></tr></thead>
+          <tbody>
+            <tr><th>油門、煞車</th><td><kbd>W</kbd> <kbd>S</kbd> 或 <kbd>↑</kbd> <kbd>↓</kbd></td><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>RT、LT</td></tr>
+            <tr><th>轉向</th><td><kbd>A</kbd> <kbd>D</kbd> 或 <kbd>←</kbd> <kbd>→</kbd></td><td><kbd>←</kbd> <kbd>→</kbd></td><td>左類比</td></tr>
+            <tr><th>手煞車</th><td><kbd>Q</kbd></td><td><kbd>,</kbd></td><td>X</td></tr>
+            <tr><th>DRS 尾翼</th><td><kbd>空白鍵</kbd></td><td><kbd>/</kbd></td><td>A</td></tr>
+            <tr><th>ERS 電能</th><td><kbd>E</kbd></td><td><kbd>.</kbd></td><td>B</td></tr>
+            <tr><th>視角、暫停、重來</th><td><kbd>C</kbd> <kbd>P</kbd> <kbd>R</kbd></td><td></td><td></td></tr>
+          </tbody>
+        </table>
+        <p>手機、平板會自動出現螢幕按鈕：左手滑動轉向，右手踩油門與煞車。</p>
+        <p>想甩尾，把 TCS 和 ESC 關掉：進彎拉一下手煞車，車尾出去後反打方向盤、補油維持。關掉 ABS 時煞車踩滿會鎖死，前輪冒煙、轉不動，鬆一點才會恢復。</p>
       </div>
     </div>
   </div>
 
-  <script type="module" src="./js/engine.js?v=real1"></script>
+  <script type="module" src="./js/engine.js?v=pit1"></script>
 </body>
 </html>

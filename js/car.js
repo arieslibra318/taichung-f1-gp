@@ -1,12 +1,15 @@
 // TAICHUNG GP — Blender GLB Model Bank, Livery Rig, Arcade-Sim F1 Physics & AI
 import * as THREE from '../vendor/three.module.js';
-import { VEHICLES, TIRES } from './config.js?v=glass3';
-import { ImpactFX, initBody, resetBody, stepBody, collideWall, recover, CarBody, SURFACES } from './impact.js?v=real1';
+import { VEHICLES, TIRES } from './config.js?v=pit1';
+import { ImpactFX, initBody, resetBody, stepBody, collideWall, recover, SURFACES } from './impact.js?v=pit1';
+import { bakeTemplate, assemble, farGeometry, CarBody } from './carbake.js?v=pit1';
+import { paintify, tyreMaterial, addWheelOverlays } from './carlook.js?v=pit1';
 
 // ==================== PROCEDURAL AAA AUTOMOTIVE PBR MATERIAL LAB ====================
 // Generates high-resolution metallic micro-flake clearcoat normals, 2x2 diagonal twill carbon weave,
 // brushed billet metal grain, vulcanized tire rubber, cross-drilled brake rotors, grounding AO shadow & light flares!
 let _autoLab = null;
+const BLACK = new THREE.Color(0, 0, 0);
 function getAutoMaterialLab() {
   if (_autoLab) return _autoLab;
 
@@ -244,7 +247,7 @@ function getAutoMaterialLab() {
   return _autoLab;
 }
 
-function upgradeAutomotiveMaterial(orig, { liveryTargets, emissiveTargets, stripeTargets, liv, tire, lab }) {
+function upgradeAutomotiveMaterial(orig, { liveryTargets, emissiveTargets, stripeTargets, liv, tire, lab, wear }) {
   const name = orig.name || '';
   const hasTex = !!orig.map;
   const isLivery = liveryTargets.includes(name);
@@ -256,19 +259,17 @@ function upgradeAutomotiveMaterial(orig, { liveryTargets, emissiveTargets, strip
     const col = new THREE.Color(liv.color);
     const isPearlOrSilver = /SilverPearl|Stealth/i.test(name);
     const isPapaya = /Papaya/i.test(name);
-    return new THREE.MeshPhysicalMaterial({
+    return paintify(new THREE.MeshPhysicalMaterial({
       name,
       color: col,
-      metalness: isPearlOrSilver ? 0.76 : (isPapaya ? 0.56 : 0.48),
-      roughness: isPearlOrSilver ? 0.13 : 0.15,
+      metalness: isPearlOrSilver ? 0.62 : 0.10, // 底漆偏非金屬，顏色才不會被藍天反射染偏
+      roughness: isPearlOrSilver ? 0.30 : 0.36,
       normalMap: lab.paintFlakeNormal,
-      normalScale: new THREE.Vector2(0.04, 0.04),
+      normalScale: new THREE.Vector2(0.05, 0.05),
       clearcoat: 1.0,
-      clearcoatRoughness: 0.025,
-      ior: 1.54,
-      reflectivity: 1.0,
-      envMapIntensity: 2.15,
-    });
+      clearcoatRoughness: 0.03,
+      envMapIntensity: isPearlOrSilver ? 1.25 : 1.05,
+    }), wear);
   }
 
   // 0b. PRIORITY #2: Livery Emissive Neon Glow (e.g. NEON-X 2035 Cyan/Purple/Red/Lime energy strips!)
@@ -389,15 +390,7 @@ function upgradeAutomotiveMaterial(orig, { liveryTargets, emissiveTargets, strip
 
   // 6. Grained Matte Vulcanized Motorsport Slick Tires (NEVER shiny plastic!)
   if ((/Tire|Skirt/i.test(name)) && !/TireWhite|TireRed/i.test(name)) {
-    return new THREE.MeshStandardMaterial({
-      name,
-      color: new THREE.Color(0x191b21),
-      normalMap: lab.tireNormal,
-      normalScale: new THREE.Vector2(0.24, 0.24),
-      roughness: 0.88,
-      metalness: 0.02,
-      envMapIntensity: 0.42,
-    });
+    return tyreMaterial(name, lab.tireNormal);
   }
 
   // 7. Optical Translucent Automotive Glass, Windshields, Canopies & Mirror Visors
@@ -450,19 +443,17 @@ function upgradeAutomotiveMaterial(orig, { liveryTargets, emissiveTargets, strip
       return cm;
     }
     const col = orig.color ? orig.color.clone() : new THREE.Color(0xc40810);
-    return new THREE.MeshPhysicalMaterial({
+    return paintify(new THREE.MeshPhysicalMaterial({
       name,
       color: col,
-      metalness: 0.44,
-      roughness: 0.16,
+      metalness: 0.10,
+      roughness: 0.36,
       normalMap: lab.paintFlakeNormal,
-      normalScale: new THREE.Vector2(0.04, 0.04),
+      normalScale: new THREE.Vector2(0.05, 0.05),
       clearcoat: 1.0,
       clearcoatRoughness: 0.03,
-      ior: 1.54,
-      reflectivity: 1.0,
-      envMapIntensity: 2.05,
-    });
+      envMapIntensity: 1.05,
+    }), wear);
   }
 
   // 10. Dark Recesses, Grilles, Leather & Fallback Structural Parts
@@ -481,7 +472,7 @@ export class ModelBank {
     if (this.cache.has(vehicleId)) return this.cache.get(vehicleId);
     const spec = VEHICLES.find((v) => v.id === vehicleId) || VEHICLES[0];
     const p = new Promise((resolve, reject) => {
-      this.loader.load(spec.modelUrl, (gltf) => resolve(gltf.scene), undefined, reject);
+      this.loader.load(spec.modelUrl, (gltf) => resolve(bakeTemplate(gltf.scene)), undefined, reject);
     });
     this.cache.set(vehicleId, p);
     return p;
@@ -493,8 +484,7 @@ export class ModelBank {
 
   async instantiate(vehicleId, liveryIdx = 0, tireId = 'soft', isGhost = false, isShowroom = false) {
     const spec = VEHICLES.find((v) => v.id === vehicleId) || VEHICLES[0];
-    const template = await this.load(vehicleId);
-    const clone = template.clone(true);
+    const bake = await this.load(vehicleId);
     const lab = getAutoMaterialLab();
 
     // Clone & upgrade materials to Photorealistic Automotive Physical PBR!
@@ -503,58 +493,40 @@ export class ModelBank {
     const liveryTargets = spec.liveryTargets || [];
     const emissiveTargets = spec.emissiveTargets || [];
     const stripeTargets = spec.tireStripeTargets || [];
+    const wear = { value: new THREE.Vector3(0, 0, Math.random()) }; // 髒污、刮痕、亂數
+    const upgrade = (m) => upgradeAutomotiveMaterial(m, { liveryTargets, emissiveTargets, stripeTargets, liv, tire, lab, wear });
 
-    const rig = {
-      root: clone,
-      steerNodes: [],
-      spinNodes: [],
-      drsNode: null,
-      doorL: null,
-      doorR: null,
-      tailLightMats: [],
-      rainLightMats: [],
-      brakeDiscMats: [],
-      brakeFlares: [],
-      exhaustFlames: [],
-      headlightBeamMat: null,
-      baseBeamOpacity: 0.32,
+    const makeMat = (m) => {
+      if (!isGhost) return upgrade(m);
+      const cm = m.clone();
+      cm.color.setHex(0x9fd8ff);
+      if (cm.emissive) { cm.emissive.setHex(0x4aa3ff); cm.emissiveIntensity = 0.65; }
+      cm.transparent = true; cm.opacity = 0.34; cm.depthWrite = false;
+      return cm;
     };
-
-    clone.traverse((obj) => {
-      if (obj.name.includes('_Steer')) rig.steerNodes.push(obj);
-      if (obj.name.includes('_Spin')) rig.spinNodes.push(obj);
-      if (obj.name === 'EMPTY_DRS_Hinge') rig.drsNode = obj;
-      if (obj.name === 'EMPTY_Door_L') rig.doorL = obj;
-      if (obj.name === 'EMPTY_Door_R') rig.doorR = obj;
-
-      if (obj.isMesh && obj.material) {
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        const clonedMats = mats.map((m) => {
-          if (isGhost) {
-            const cm = m.clone();
-            cm.color.setHex(0x00e5ff);
-            if (cm.emissive) {
-              cm.emissive.setHex(0x00b8ff);
-              cm.emissiveIntensity = 0.65;
-            }
-            cm.transparent = true;
-            cm.opacity = 0.34;
-            cm.depthWrite = false;
-            return cm;
-          }
-          const upgraded = upgradeAutomotiveMaterial(m, { liveryTargets, emissiveTargets, stripeTargets, liv, tire, lab });
-          if (upgraded.userData.role === 'taillight') rig.tailLightMats.push(upgraded);
-          if (upgraded.userData.role === 'rainlight') rig.rainLightMats.push(upgraded);
-          if (upgraded.userData.role === 'brakedisc') rig.brakeDiscMats.push(upgraded);
-          return upgraded;
-        });
-        obj.material = Array.isArray(obj.material) ? clonedMats : clonedMats[0];
-        // 小零件不投影，省下一半以上的陰影繪製次數
-        if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
-        obj.castShadow = !isGhost && obj.geometry.boundingSphere.radius > 0.30;
-        obj.receiveShadow = !isGhost;
-      }
+    // 遠景單一網格的頂點色：取升級後材質的底色，發光件用發光色
+    const far = isGhost ? null : farGeometry(bake, `${liveryIdx}|${tireId}`, (m) => {
+      const u = upgrade(m), c = u.color.clone(); const e = u.emissive && u.emissiveIntensity > 0.5 ? u.emissive : null;
+      const skip = u.transparent && u.opacity < 0.3; if (/Carbon/i.test(m.name)) c.setHex(0x1c1e22); if (/Tire/i.test(m.name) && !/White|Red/i.test(m.name)) c.setHex(0x1b1c20); if (e && !e.equals(BLACK)) c.lerp(e, 0.8);
+      u.dispose(); return skip ? null : c;
     });
+    const car = assemble(bake, makeMat, { shadow: true, far, receive: !isGhost });
+    const clone = car.root, rig = {
+      ...car, wear,
+      steerNodes: car.nodes.filter((o) => o.name.includes('_Steer')),
+      spinNodes: car.nodes.filter((o) => o.name.includes('_Spin')),
+      drsNode: car.nodes.find((o) => o.name === 'EMPTY_DRS_Hinge') || null,
+      doorL: car.nodes.find((o) => o.name === 'EMPTY_Door_L') || null,
+      doorR: car.nodes.find((o) => o.name === 'EMPTY_Door_R') || null,
+      tailLightMats: [], rainLightMats: [], brakeDiscMats: [],
+      brakeFlares: [], exhaustFlames: [], headlightBeamMat: null, baseBeamOpacity: 0.32, wheelBlur: { value: 0 },
+    };
+    for (const m of car.mats.values()) {
+      if (m.userData.role === 'taillight') rig.tailLightMats.push(m);
+      if (m.userData.role === 'rainlight') rig.rainLightMats.push(m);
+      if (m.userData.role === 'brakedisc') rig.brakeDiscMats.push(m);
+    }
+    if (!isGhost) addWheelOverlays(rig, bake, tire, /TireWhite|TireRed|CyanGlow/);
 
     if (!isGhost) {
       // 1. Feathered Under-Car Grounding AO Contact Shadow (eliminates floating-plastic-toy look on tarmac & turntable!)
@@ -600,7 +572,7 @@ export class ModelBank {
           const beam = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 14.5), beamMat);
           beam.rotation.x = -Math.PI / 2;
           beam.position.set(bx, 0.048, -9.2);
-          clone.add(beam);
+          car.detail.add(beam);
         }
 
         // Titanium Exhaust Blue-Orange Upshift Backfire Flame Sprites!
@@ -934,6 +906,9 @@ export class RaceVFX {
 }
 
 // Individual Racing Car Entity (Player 1, Player 2, or AI Competitor)
+// 駕駛輔助：abs 防鎖死、tcs 循跡、esc 穩定控制。AI 一律視為全開
+export const ASSISTS = { abs: true, tcs: true, esc: true };
+
 export class Racer {
   constructor(opts) {
     this.id = opts.id;
@@ -1004,6 +979,10 @@ export class Racer {
     this.tireLife = 100;
     this.wingHealth = 100;
     this.wheelSpin = 0;
+    this.wheelSpinR = 0;
+    this.zones = { f: 0, b: 0, l: 0, r: 0 };
+    this.lockF = 0; this.spin = 0; this.slide = 0; this.absOn = 0; this.tcsOn = 0; this.driftT = 0; this.flatSpot = 0; // 前輪鎖死、後輪空轉、甩尾程度、輔助介入燈
+    this.wt = 0; // 重心轉移：正值往後、負值往前
 
     // Track & Timing State
     this.s = 0;
@@ -1079,6 +1058,8 @@ export class Racer {
     this.impactShock = 0;
     this.impactDir.set(0, 0, 0);
     resetBody(this);
+    this.zones = { f: 0, b: 0, l: 0, r: 0 };
+    this.lockF = this.spin = this.slide = this.absOn = this.tcsOn = this.wt = this.flatSpot = this.driftT = 0;
     this._latCmd = lat;
     this.aiTargetLat = lat;
     this.body.repair();
@@ -1102,6 +1083,7 @@ export class Racer {
       const dmg = Math.min(34, h.dv * 1.05) * (h.material === 'tyre_wall' ? 0.5 : 1) * (this.isPlayer ? 1 : 0.6);
       this.wingHealth = Math.max(0, this.wingHealth - dmg);
       this.loose = Math.min(1, Math.max(this.loose, Math.max(0, h.dv - 2.5) / 15));
+      const zk = lz < -1.0 ? 'f' : (lz > 1.0 ? 'b' : (lx < 0 ? 'l' : 'r')); this.zones[zk] = Math.min(1, this.zones[zk] + dmg / 26);
       if (front) this.frontDamage = Math.min(1, this.frontDamage + dmg * 0.022);
       if (h.dv > 5) this.steerPull = Math.max(-0.055, Math.min(0.055, this.steerPull - Math.sign(lx) * k * 0.028));
       this.impactShock = Math.min(1, this.impactShock + 0.15 + k * 0.85);
@@ -1172,7 +1154,7 @@ export class Racer {
         this.pitStops += 1;
         this.aiWantPit = false;
         this.tireLife = 100;
-        this.wingHealth = 100;
+        this.wingHealth = 100; this.flatSpot = 0; this.zones = { f: 0, b: 0, l: 0, r: 0 }; this.lockF = this.spin = this.slide = 0;
         this.ersEnergy = Math.max(this.ersEnergy, 65);
         this.tireWarned = false;
         this.dmgWarned = false;
@@ -1275,6 +1257,25 @@ export class Racer {
     this.brake = Math.max(0, Math.min(1, input.brake || 0));
     this.prevSpeed = this.speed;
 
+    // 玩家車的輪胎極限：驅動輪空轉、前輪鎖死、重心轉移
+    const human = this.isPlayer && !this.finished, A = ASSISTS, vNow = Math.max(0, this.speed), downforce = Math.min(1, vNow / 72);
+    this.absOn = Math.max(0, this.absOn - dt * 5); this.tcsOn = Math.max(0, this.tcsOn - dt * 5);
+    if (human) {
+      this.wt += (Math.max(-1, Math.min(1, this.gLong / 3.2)) - this.wt) * Math.min(1, dt * 7);
+      // 驅動力需求：低速扭力大；橫向已經用掉的抓地力會讓後輪更容易空轉
+      const latUse = Math.min(1.1, Math.abs(this.gLat) / 3.9), rearGrip = (0.76 + 0.50 * downforce + 0.12 * Math.max(0, this.wt)) * this.tire.gripMul * (0.62 + 0.38 * wearGrip) * (1 - 0.40 * Math.min(1, this.slide));
+      const drive = this.throttle * (1.50 - 1.22 * Math.min(1, vNow / 74)) * (this.ersActive ? 1.16 : 1) * (this.spec.accel / 35);
+      const over = Math.hypot(drive, latUse * 0.96) / rearGrip - 1.02; let wantSpin = Math.max(0, Math.min(1, over * 1.9)) * (this.throttle > 0.15 ? 1 : 0);
+      if (A.tcs && wantSpin > 0.02) { if (wantSpin > 0.12) this.tcsOn = 1; wantSpin = Math.min(wantSpin, 0.05); }
+      this.hand = input.hand && vNow > 4 ? Math.min(1, (this.hand || 0) + dt * 9) : Math.max(0, (this.hand || 0) - dt * 7); // 手煞車
+      this.spin += (wantSpin - this.spin) * Math.min(1, dt * (wantSpin > this.spin ? 7 : 9));
+      // 煞車需求超過前輪抓地力就鎖死
+      const lockAt = (0.60 + 0.42 * downforce) * (0.70 + 0.30 * wearGrip) * (1 - 0.20 * Math.min(1, Math.abs(this.steerAngle))); let wantLock = vNow > 6 && this.brake > lockAt ? Math.min(1, (this.brake - lockAt) * 3.2) : 0;
+      if (A.abs && wantLock > 0) { this.absOn = 1; wantLock = 0; }
+      this.lockF += (wantLock - this.lockF) * Math.min(1, dt * (wantLock > this.lockF ? 8 : 11));
+      if (this.lockF > 0.4) { this.flatSpot = Math.min(1, this.flatSpot + this.lockF * dt * 0.22); this.tireLife = Math.max(5, this.tireLife - this.lockF * dt * 5.5); }
+    } else { this.spin = this.lockF = this.hand = 0; this.wt = 0; }
+
     // Nonlinear high-speed aerodynamic drag wall (noticeable pushback past 260 km/h unless in DRS/Slipstream!)
     const speedFrac = Math.min(1, Math.max(0, this.speed) / maxMs);
     const accelBoost = (this.ersActive ? 1.26 : 1.0) * (this.drsOpen ? 1.14 : 1.0) * (1 + this.slipstream * 0.14) * aiAccelMul;
@@ -1283,7 +1284,7 @@ export class Racer {
     const drag = (0.0020 * absV * absV + 0.000016 * absV * absV * absV) * dragMul;
 
     if (this.throttle > 0) {
-      const a = baseAccel * accelBoost * (1.16 - 0.72 * speedFrac) * this.tire.gripMul * wearGrip * (1 - 0.55 * this.loose);
+      const a = baseAccel * accelBoost * (1.16 - 0.72 * speedFrac) * this.tire.gripMul * wearGrip * (1 - 0.55 * this.loose) * (1 - 0.42 * this.spin) * (1 - 0.55 * Math.min(1, this.slide)) * (1 - 0.9 * (this.hand || 0));
       this.speed += (a * this.throttle - drag * 0.28) * dt;
     } else if (Math.abs(this.speed) > 0.001) {
       // Natural engine braking & aerodynamic drag ALWAYS decelerate cleanly toward 0 (never accelerate backwards!)
@@ -1295,7 +1296,7 @@ export class Racer {
       if (this.speed > 1.0) {
         // Punchy high-downforce carbon-ceramic F1 brakes (strong initial bite + aero downforce assist!)
         const aeroBrakeMul = 1.18 + Math.min(0.65, (this.speed / 76) * 0.65);
-        this.speed -= this.spec.brake * aiBrakeMul * aeroBrakeMul * this.brake * (0.74 + 0.26 * wearGrip) * dt;
+        this.speed -= this.spec.brake * aiBrakeMul * aeroBrakeMul * this.brake * (0.74 + 0.26 * wearGrip) * (1 - 0.26 * this.lockF) * dt;
       } else {
         this.speed = Math.max(-12, this.speed - 16 * this.brake * dt);
       }
@@ -1334,7 +1335,8 @@ export class Racer {
       const highSpeedDamp = 1.0 / (1.0 + absSpd * (aiD && aiD.pace > 1.04 ? 0.0152 : 0.0185));
       const lowSpeedRamp = Math.min(1.0, absSpd / 10.0);
       const turnDir = this.speed >= 0 ? 1 : -1;
-      const bite = (1 - 0.70 * this.loose) * (1 - 0.16 * this.frontDamage);           // 打滑或鼻翼受損時轉向變鈍
+      // 打滑、鼻翼受損、前輪鎖死都會讓轉向變鈍；煞車時前輪受壓轉向更利，補油時反之
+      const bite = (1 - 0.70 * this.loose) * (1 - 0.16 * this.frontDamage) * (1 - 0.78 * this.lockF) * (1 - 0.06 * this.wt) * (1 - 0.35 * Math.min(1, this.slide));
       const desiredYaw = (this.steerAngle * bite + this.steerPull * Math.min(1, absSpd / 30)) * this.spec.turnRate * grip * highSpeedDamp * lowSpeedRamp * turnDir;
 
       // Physical lateral G ceiling: charging into a sharp corner too fast triggers REAL understeer push & tire scrub!
@@ -1351,9 +1353,10 @@ export class Racer {
         this.lateralSlip += (pushSign * understeerOverload * (aiD && aiD.pace > 1.04 ? 4.4 : 7.8) - this.lateralSlip) * Math.min(1, dt * 6.5 * (1 - 0.8 * this.loose));
       } else {
         yawRate = desiredYaw;
-        this.lateralSlip += (0 - this.lateralSlip) * Math.min(1, dt * 9.0 * (1 - 0.86 * this.loose));
+        this.lateralSlip += (0 - this.lateralSlip) * Math.min(1, dt * 9.0 * (1 - 0.86 * Math.max(this.loose, Math.min(0.97, this.slide * 0.8 + this.spin * 1.2 + (this.hand || 0)))));
       }
       this.yaw += yawRate * dt;
+      if (human) this._rearSlide(dt, yawRate, absSpd, input);
 
       // Tire scrubbing speed bleed even under normal hard high-G cornering
       const cornerLoad = Math.abs(this.steerAngle) * (absSpd / 74);
@@ -1379,6 +1382,7 @@ export class Racer {
     const latLoad = Math.max(0, (Math.abs(this.gLat) - 1.35) / 2.2);
     const brakeLoad = this.brake > 0.25 && this.speed > 14 ? this.brake * Math.min(1, this.speed / 45) : 0;
     this.tireLoad = Math.min(1, Math.max(understeerOverload, latLoad, brakeLoad * 0.72));
+    this.scrub = understeerOverload; // 給聲音用
 
     // Calibrated Meaningful Tire Wear (Soft ~36%/lap -> MUST pit on Lap 2! Medium ~22%/lap, Hard ~12%/lap!)
     if (absSpd > 8 && this.totalProgress > 0) {
@@ -1396,13 +1400,14 @@ export class Racer {
     }
 
     // Tire lock-up, extreme understeer, persistent tarmac skid marks & damaged-engine vapor smoke!
-    const heavyBrake = this.brake > 0.30 && this.speed > 16;
+    const locked = this.lockF > 0.25, spinning = this.spin > 0.18, drifting = (this.slide > 0.45 || (this.hand || 0) > 0.5) && Math.abs(this.speed) > 8;
+    const heavyBrake = (this.isPlayer ? locked : this.brake > 0.30) && this.speed > 16;
     const sliding = Math.abs(this.lateralSlip) > 4.5 && this.loose > 0.05;
-    const hardScrub = sliding || understeerOverload > 0.34 || (this.tireLife < 30 && Math.abs(this.gLat) > 1.8);
+    const hardScrub = sliding || spinning || drifting || understeerOverload > 0.34 || (this.tireLife < 30 && Math.abs(this.gLat) > 1.8);
     const dmgSmoking = this.wingHealth < 45 && this.speed > 6;
     this.smokeTimer -= dt;
     this.skidTimer = Math.max(0, (this.skidTimer || 0) - dt);
-    if (vfx && this.skidTimer <= 0 && (heavyBrake || hardScrub) && this.speed > 14) {
+    if (vfx && this.skidTimer <= 0 && (heavyBrake || hardScrub) && this.speed > (spinning ? 2 : 14)) {
       this.skidTimer = 0.026;
       vfx.emitSkid(this.pos, this.yaw, 1.48, heavyBrake ? -0.95 : 1.25, this.yaw - Math.atan2(this.lateralSlip, Math.max(1, Math.abs(this.speed))));
     }
@@ -1413,9 +1418,6 @@ export class Racer {
       vfx.emitSmoke(smokePos, new THREE.Vector3(-fwdX0 * this.speed * 0.2, 1.1, -fwdZ0 * this.speed * 0.2), heavyBrake ? 2 : (dmgSmoking ? 1 : 2));
       if (dmgSmoking && this.speed > 16 && Math.random() < 0.38) {
         vfx.emitSpark(this.pos.clone().add(new THREE.Vector3(0, 0.22, 0)), new THREE.Vector3(-fwdX0 * this.speed * 0.45, 1.4, -fwdZ0 * this.speed * 0.45), 3, 0.72);
-      }
-      if ((heavyBrake || hardScrub) && this.isPlayer && this.playerIndex === 1 && audio && Math.random() < 0.35) {
-        audio.playTireScreech(heavyBrake ? 0.28 : 0.24);
       }
     }
 
@@ -1457,7 +1459,7 @@ export class Racer {
     if (ds < -track.totalLength * 0.5) {
       // Crossed Start/Finish line forward!
       ds += track.totalLength;
-      if (this.totalProgress > track.totalLength * 0.45) {
+      if (this.totalProgress > track.totalLength * (this.lap - 0.55)) { // 在線上來回不會重複計圈
         const lapTime = raceTime - this.lapStartTime;
         this.lastLapTime = lapTime;
         // Finalize S3
@@ -1477,7 +1479,7 @@ export class Racer {
           this.lapStartTime = raceTime;
           if (onEvent) onEvent('lap', this, { lapTime, isBest });
         }
-      } else {
+      } else if (this.totalProgress < track.totalLength * 0.45) {
         // Initial crossing from grid at race start
         this.lapStartTime = raceTime;
         this.sectorStartTime = raceTime;
@@ -1540,9 +1542,32 @@ export class Racer {
     this.rpm = Math.round(this.spec.idleRpm + this.rpmRatio * (this.spec.maxRpm - this.spec.idleRpm));
 
     // 8. Animate 3D Blender Rig (Wheels spin, Front wheels steer, DRS flap pivots!)
-    this.wheelSpin -= (this.speed * dt) / 0.35;
+    this.wheelSpin -= (this.speed * dt) / 0.35 * (1 - (this.lockF || 0));
+    this.wheelSpinR -= (this.speed * dt) / 0.35 * (1 + 0.9 * (this.spin || 0)) * (1 - (this.hand || 0)) + (this.spin || 0) * -16 * dt;
     this.drsAnim += ((this.drsOpen ? 1 : 0) - this.drsAnim) * Math.min(1, dt * 12);
     this.syncMesh();
+  }
+
+  // 後輪側滑：油門甩尾與收油/循跡煞車甩尾。施加的是自轉，行進方向靠慣性維持，所以車頭會先轉進去
+  _rearSlide(dt, yawRate, v, input) {
+    const beta = Math.atan2(this.lateralSlip, Math.max(2, v)), dir = Math.sign(yawRate) || Math.sign(this.yawVel) || 0, A = ASSISTS; // beta > 0：車身往右滑（車頭偏左）
+    const cornering = Math.min(1, Math.abs(this.gLat) / 2.6), lift = Math.max(0, -this.wt) * cornering * (v > 16 ? 1 : 0);
+    let kick = 0;
+    if (this.spin > 0.06 && v > 3) kick += this.spin * (0.10 + 0.90 * cornering) * 17;                       // 給油過多
+    if (lift > 0.30) kick += (lift - 0.30) * (this.brake > 0.2 ? 11 : 8.5) * (A.esc ? 0.35 : 1);              // 重心前移，車尾變輕
+    if (A.esc) kick *= 0.30;
+    const hb = this.hand || 0; if (hb > 0.05) { kick += hb * Math.abs(this.steerAngle) * Math.min(1, v / 14) * (Math.abs(beta) < 0.75 ? 13 : 0); this.speed -= Math.sign(this.speed) * Math.min(v, hb * 9 * dt); }
+    this.yawVel += dir * kick * dt;
+    const s = Math.min(1.4, Math.abs(beta) / 0.30);
+    this.slide += ((v > 6 ? s : 0) - this.slide) * Math.min(1, dt * (s > this.slide ? 14 : 3.2));
+    // 反打方向盤可以把車救回來；穩定控制會自動幫忙
+    if (Math.abs(beta) > 0.05) {
+      const counter = Math.sign(input.steer || 0) === -Math.sign(beta) ? Math.abs(input.steer) : 0;
+      this.yawVel += -Math.sign(beta) * Math.min(0.6, Math.abs(beta)) * (counter * 7.5 + (A.esc && hb < 0.05 ? 6.0 : 0)) * dt;
+      this.yawVel *= Math.exp(-dt * (counter * 2.6 + (A.esc && hb < 0.05 ? 3.0 : 0.4)));
+      if (A.esc && hb < 0.05 && Math.abs(beta) > 0.12) this.lateralSlip *= Math.exp(-dt * 3.2);
+    }
+    if (Math.abs(beta) > 0.16 && v > 14) { this.driftT += dt; this.driftDeg = Math.abs(beta) * 57.3; } else this.driftT = Math.max(0, this.driftT - dt * 3);
   }
 
   _recordSector(idx, dur, onEvent) {
@@ -1728,8 +1753,11 @@ export class Racer {
     for (const spNode of this.rig.spinNodes) {
       // Physically accurate higher angular speed for Tyrrell P34's tiny 10-inch front tires!
       const isTinyFront = spNode.name.includes('FL1') || spNode.name.includes('FR1') || spNode.name.includes('FL2') || spNode.name.includes('FR2');
-      spNode.rotation.x = this.wheelSpin * (isTinyFront ? 1.62 : 1.0);
+      spNode.rotation.x = (/_F[LR]/.test(spNode.name) ? this.wheelSpin : this.wheelSpinR) * (isTinyFront ? 1.62 : 1.0);
     }
+    this.rig.wheelBlur.value = Math.max(0, Math.min(1, (Math.abs(this.speed) * (1 - 0.95 * (this.lockF || 0)) - 9) / 16));
+    this.rig.wear.value.x = Math.min(0.85, Math.max(0, this.totalProgress) / 9000);
+    this.rig.wear.value.y = Math.max(0, Math.min(1, (96 - this.wingHealth) / 70));
     if (this.rig.drsNode) {
       this.rig.drsNode.rotation.x = this.drsAnim * (this.spec.drsOpenAngle || -0.42);
     }
