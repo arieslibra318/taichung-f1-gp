@@ -1409,8 +1409,8 @@ class TaichungGPGame {
   _renderMirror(cam) {
     const T = this.track, f0 = this.screen === 'splash' && this._cover ? T.getFrameAtS(this._cover.s) : null, p = this.p1;
     if (!f0 && !p) { MIRROR.uMirOn.value = 0; return; }
-    this._mf = (this._mf || 0) + 1; if (this.quality !== 'high' && this.mirror.rt && MIRROR.uMirOn.value && this._mf % 2 && this._mc === cam && cam.position.distanceTo(this._mp) < 6) return; // 隔幀更新，倒影本來就是模糊的
-    this._mc = cam; (this._mp = this._mp || new THREE.Vector3()).copy(cam.position);
+    this._mf = (this._mf || 0) + 1; if (this.quality !== 'high' && this.mirror.rt && MIRROR.uMirOn.value && this._mf % 2 && !f0 && this._mc === cam && cam.position.distanceTo(this._mp) < 2 && Math.abs(cam.quaternion.dot(this._mq)) > 0.99995) return; // 隔幀更新，倒影本來就是模糊的
+    this._mc = cam; (this._mp = this._mp || new THREE.Vector3()).copy(cam.position); (this._mq = this._mq || new THREE.Quaternion()).copy(cam.quaternion);
     const f = f0 || T.getFrameAtS(p.s + (this.screen === 'splash' ? 0 : 6)), n = this._mn = this._mn || new THREE.Vector3(); n.crossVectors(f.right, f.tan).normalize(); if (n.y < 0) n.negate();
     if (!T._noMirror) { T._noMirror = []; T.group.traverse((o) => { if (o.userData.noMirror) T._noMirror.push(o); }); }
     const sw = this.racers.filter((r) => r !== p && r.rig.lod && r.rig.detail.visible); for (const r of sw) { r.rig.detail.visible = false; r.rig.lod.visible = true; }
