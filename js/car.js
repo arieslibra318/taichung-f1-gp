@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three.module.js';
 import { VEHICLES, TIRES } from './config.js?v=pit1';
 import { ImpactFX, initBody, resetBody, stepBody, collideWall, recover, SURFACES } from './impact.js?v=pit1';
 import { bakeTemplate, assemble, farGeometry, CarBody } from './carbake.js?v=pit1';
-import { paintify, tyreMaterial, addWheelOverlays } from './carlook.js?v=pit1';
+import { paintify, tyreMaterial, addWheelOverlays, makeBoost } from './carlook.js?v=pit1';
 
 // ==================== PROCEDURAL AAA AUTOMOTIVE PBR MATERIAL LAB ====================
 // Generates high-resolution metallic micro-flake clearcoat normals, 2x2 diagonal twill carbon weave,
@@ -591,6 +591,7 @@ export class ModelBank {
           clone.add(fl);
           rig.exhaustFlames.push(fl);
         }
+        rig.boost = makeBoost(exhXs.map((ex) => [ex, exhY, 2.36])); clone.add(rig.boost);
       }
     }
 
@@ -664,32 +665,6 @@ export class RaceVFX {
     this.scene.add(this.flashLight);
     this.flashLife = 0;
 
-    // Silky Feathered Motorsport Tire Lock-Up Smoke (Camera-Facing Radial-Gradient Sprites — zero blocky polygons!)
-    const sc = document.createElement('canvas');
-    sc.width = 128; sc.height = 128;
-    const sg = sc.getContext('2d');
-    const sGrad = sg.createRadialGradient(64, 64, 6, 64, 64, 60);
-    sGrad.addColorStop(0.0, 'rgba(235, 242, 252, 0.72)');
-    sGrad.addColorStop(0.45, 'rgba(205, 218, 236, 0.36)');
-    sGrad.addColorStop(1.0, 'rgba(180, 196, 220, 0.0)');
-    sg.fillStyle = sGrad;
-    sg.fillRect(0, 0, 128, 128);
-    const smokeTex = new THREE.CanvasTexture(sc);
-    smokeTex.colorSpace = THREE.SRGBColorSpace;
-
-    this.maxSmoke = 32;
-    this.smokes = [];
-    this.smokeIdx = 0;
-    for (let i = 0; i < this.maxSmoke; i++) {
-      const mat = new THREE.SpriteMaterial({
-        map: smokeTex, transparent: true, opacity: 0, depthWrite: false,
-      });
-      const spr = new THREE.Sprite(mat);
-      spr.visible = false;
-      this.scene.add(spr);
-      this.smokes.push({ life: 0, maxLife: 0.55, pos: new THREE.Vector3(), vel: new THREE.Vector3(), sprite: spr });
-    }
-
     // Persistent Fading Rubber Tire Skid Marks (Instanced tarmac streaks during heavy braking & high-G understeer!)
     this.maxSkids = 380;
     this.skids = [];
@@ -747,21 +722,10 @@ export class RaceVFX {
     this.skidMesh.instanceMatrix.needsUpdate = true;
   }
 
-  emitSmoke(pos, vel, count = 2) {
-    for (let k = 0; k < count; k++) {
-      const sm = this.smokes[this.smokeIdx];
-      this.smokeIdx = (this.smokeIdx + 1) % this.maxSmoke;
-      sm.maxLife = 0.42 + Math.random() * 0.28;
-      sm.life = sm.maxLife;
-      sm.pos.copy(pos);
-      sm.pos.x += (Math.random() - 0.5) * 0.9;
-      sm.pos.y += 0.14 + Math.random() * 0.14;
-      sm.pos.z += (Math.random() - 0.5) * 0.9;
-      sm.vel.copy(vel).multiplyScalar(0.18);
-      sm.vel.x += (Math.random() - 0.5) * 2.4;
-      sm.vel.y += 1.4 + Math.random() * 1.6;
-      sm.vel.z += (Math.random() - 0.5) * 2.4;
-    }
+  // 輪胎煙：dense 0..1 決定濃度與大小
+  emitSmoke(pos, vel, count = 2, dense = 0.5) {
+    for (let k = 0; k < count; k++) this.impact.smoke.emit(pos.x + (Math.random() - 0.5) * 0.5, pos.y + 0.12 + Math.random() * 0.12, pos.z + (Math.random() - 0.5) * 0.5, vel.x * 0.5 + (Math.random() - 0.5) * 2.2, vel.y * 0.4 + 0.4 + Math.random() * 0.9, vel.z * 0.5 + (Math.random() - 0.5) * 2.2,
+      { T: 0.7 + Math.random() * 0.6 + dense * 1.1, r0: 0.28, r1: 1.1 + dense * 2.3 + Math.random() * 0.8, a: 0.22 + dense * 0.42 });
   }
 
   emitSpark(pos, vel, count = 4, intensity = 1.0) {
@@ -886,22 +850,6 @@ export class RaceVFX {
       }
     }
     if (anySkidExpire) this.skidMesh.instanceMatrix.needsUpdate = true;
-
-    for (let i = 0; i < this.maxSmoke; i++) {
-      const sm = this.smokes[i];
-      if (sm.life > 0) {
-        sm.life -= dt;
-        sm.pos.addScaledVector(sm.vel, dt);
-        const prog = 1 - Math.max(0, sm.life / sm.maxLife);
-        const size = 0.75 + prog * 2.1;
-        sm.sprite.visible = true;
-        sm.sprite.position.copy(sm.pos);
-        sm.sprite.scale.set(size, size * 0.85, 1);
-        sm.sprite.material.opacity = Math.max(0, (1 - prog) * (1 - prog) * 0.52);
-      } else if (sm.sprite.visible) {
-        sm.sprite.visible = false;
-      }
-    }
   }
 }
 
@@ -1284,7 +1232,7 @@ export class Racer {
     const drag = (0.0020 * absV * absV + 0.000016 * absV * absV * absV) * dragMul;
 
     if (this.throttle > 0) {
-      const a = baseAccel * accelBoost * (1.16 - 0.72 * speedFrac) * this.tire.gripMul * wearGrip * (1 - 0.55 * this.loose) * (1 - 0.42 * this.spin) * (1 - 0.55 * Math.min(1, this.slide)) * (1 - 0.9 * (this.hand || 0));
+      const a = baseAccel * accelBoost * (1.16 - 0.72 * speedFrac) * this.tire.gripMul * wearGrip * (1 - 0.55 * this.loose) * (1 - 0.42 * this.spin) * (1 - 0.34 * Math.min(1, this.slide)) * (1 - 0.7 * (this.hand || 0));
       this.speed += (a * this.throttle - drag * 0.28) * dt;
     } else if (Math.abs(this.speed) > 0.001) {
       // Natural engine braking & aerodynamic drag ALWAYS decelerate cleanly toward 0 (never accelerate backwards!)
@@ -1412,10 +1360,10 @@ export class Racer {
       vfx.emitSkid(this.pos, this.yaw, 1.48, heavyBrake ? -0.95 : 1.25, this.yaw - Math.atan2(this.lateralSlip, Math.max(1, Math.abs(this.speed))));
     }
     if (vfx && this.smokeTimer <= 0 && (heavyBrake || hardScrub || dmgSmoking)) {
-      this.smokeTimer = dmgSmoking && !heavyBrake ? 0.11 : 0.048;
+      this.smokeTimer = dmgSmoking && !heavyBrake && !hardScrub ? 0.12 : 0.034;
       const fwdX0 = -Math.sin(this.yaw), fwdZ0 = -Math.cos(this.yaw);
-      const smokePos = this.pos.clone().addScaledVector(new THREE.Vector3(fwdX0, 0, fwdZ0), heavyBrake ? 1.15 : -1.35);
-      vfx.emitSmoke(smokePos, new THREE.Vector3(-fwdX0 * this.speed * 0.2, 1.1, -fwdZ0 * this.speed * 0.2), heavyBrake ? 2 : (dmgSmoking ? 1 : 2));
+      const wx = Math.cos(this.yaw), wz = -Math.sin(this.yaw), back = heavyBrake ? 1.55 : -1.5, d = heavyBrake ? 0.25 + 0.5 * (this.lockF || 0.3) : (dmgSmoking && !hardScrub ? 0.2 : Math.min(1, 0.15 + Math.max(this.slide || 0, this.spin || 0, (this.hand || 0) * 0.6, understeerOverload * 0.5)));
+      for (const side of [-0.78, 0.78]) vfx.emitSmoke(new THREE.Vector3(this.pos.x + fwdX0 * back + wx * side, this.pos.y, this.pos.z + fwdZ0 * back + wz * side), new THREE.Vector3(fwdX0 * this.speed * 0.35 + wx * this.lateralSlip * 0.3, 0.5, fwdZ0 * this.speed * 0.35 + wz * this.lateralSlip * 0.3), 1, d);
       if (dmgSmoking && this.speed > 16 && Math.random() < 0.38) {
         vfx.emitSpark(this.pos.clone().add(new THREE.Vector3(0, 0.22, 0)), new THREE.Vector3(-fwdX0 * this.speed * 0.45, 1.4, -fwdZ0 * this.speed * 0.45), 3, 0.72);
       }
@@ -1556,7 +1504,7 @@ export class Racer {
     if (this.spin > 0.06 && v > 3) kick += this.spin * (0.10 + 0.90 * cornering) * 17;                       // 給油過多
     if (lift > 0.30) kick += (lift - 0.30) * (this.brake > 0.2 ? 11 : 8.5) * (A.esc ? 0.35 : 1);              // 重心前移，車尾變輕
     if (A.esc) kick *= 0.30;
-    const hb = this.hand || 0; if (hb > 0.05) { kick += hb * Math.abs(this.steerAngle) * Math.min(1, v / 14) * (Math.abs(beta) < 0.75 ? 13 : 0); this.speed -= Math.sign(this.speed) * Math.min(v, hb * 9 * dt); }
+    const hb = this.hand || 0; if (hb > 0.05) { kick += hb * Math.abs(this.steerAngle) * Math.min(1, v / 14) * (Math.abs(beta) < 0.75 ? 13 : 0); this.speed -= Math.sign(this.speed) * Math.min(v, hb * 4.5 * dt); }
     this.yawVel += dir * kick * dt;
     const s = Math.min(1.4, Math.abs(beta) / 0.30);
     this.slide += ((v > 6 ? s : 0) - this.slide) * Math.min(1, dt * (s > this.slide ? 14 : 3.2));
@@ -1755,6 +1703,7 @@ export class Racer {
       const isTinyFront = spNode.name.includes('FL1') || spNode.name.includes('FR1') || spNode.name.includes('FL2') || spNode.name.includes('FR2');
       spNode.rotation.x = (/_F[LR]/.test(spNode.name) ? this.wheelSpin : this.wheelSpinR) * (isTinyFront ? 1.62 : 1.0);
     }
+    if (this.rig.boost) { const q = this.boostK = (this.boostK || 0) + ((this.ersActive ? 1 : 0) - (this.boostK || 0)) * 0.14; this.rig.boost.visible = q > 0.02; this.rig.boost.material.uniforms.uP.value = q; }
     this.rig.wheelBlur.value = Math.max(0, Math.min(1, (Math.abs(this.speed) * (1 - 0.95 * (this.lockF || 0)) - 9) / 16));
     this.rig.wear.value.x = Math.min(0.85, Math.max(0, this.totalProgress) / 9000);
     this.rig.wear.value.y = Math.max(0, Math.min(1, (96 - this.wingHealth) / 70));

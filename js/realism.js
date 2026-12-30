@@ -2,29 +2,30 @@
 // 天空與雲、山脈地形、植被、海面、柏油路、建築立面、街屋招牌、消波塊。全部程序生成，不需要額外下載貼圖。
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
+import { MIRROR } from './mirror.js?v=pit1';
 
 // ==================== 時段設定（日 / 黃昏 / 夜）====================
 export const WORLD_ATMOS = {
   day: {
-    top: '#2f6fbe', mid: '#7fb2e0', hor: '#c9dcea', ground: '#5d6a62', sun: '#fff1d8', sunGlow: 0.75, disc: 14,
-    cloud: 0.50, cloudLit: '#ffffff', cloudDark: '#8d9bad', stars: 0, city: 0,
-    fog: 0.00074, key: 3.7, keyColor: '#fff0d9', hemiSky: '#bcd7f2', hemiGround: '#6b6a58', hemi: 0.55, amb: 0.10,
+    top: '#1f5fb4', mid: '#6aa6de', hor: '#c4dbea', ground: '#5d6a62', sun: '#fff1d8', sunGlow: 0.75, disc: 14,
+    cloud: 0.555, cloudLit: '#ffffff', cloudDark: '#9fb0c4', wet: 0.50, stars: 0, city: 0,
+    fog: 0.00062, key: 4.7, keyColor: '#ffeccb', hemiSky: '#a9cdf5', hemiGround: '#7a745c', hemi: 0.62, amb: 0.08,
     env: 0.72, rim: 0, sunPos: [-44, 58, 34], exposure: 0.80, night: 0, lit: 0.03, glow: 0.10, beam: 0,
-    sat: 1.10, contrast: 1.05, tint: [1.0, 1.0, 1.0],
+    sat: 1.24, contrast: 1.10, tint: [1.02, 1.0, 0.975],
   },
   dusk: {
     top: '#3a5585', mid: '#93889f', hor: '#dba58c', ground: '#4a4443', sun: '#ffa869', sunGlow: 1.35, disc: 26,
-    cloud: 0.53, cloudLit: '#f2b08c', cloudDark: '#6a647c', stars: 0.04, city: 0.03,
+    cloud: 0.56, wet: 0.62, cloudLit: '#f2b08c', cloudDark: '#6a647c', stars: 0.04, city: 0.03,
     fog: 0.00072, key: 3.0, keyColor: '#ffb27c', hemiSky: '#b4b5d2', hemiGround: '#6d5c52', hemi: 1.05, amb: 0.16,
     env: 0.72, rim: 0, sunPos: [-62, 23, -36], exposure: 0.92, night: 0.42, lit: 0.24, glow: 0.5, beam: 0.25,
-    sat: 1.04, contrast: 1.05, tint: [0.99, 0.99, 1.03],
+    sat: 1.16, contrast: 1.09, tint: [0.99, 0.99, 1.03],
   },
   night: {
     top: '#050a18', mid: '#0d1a36', hor: '#24344f', ground: '#0c1018', sun: '#b9cdf2', sunGlow: 0.10, disc: 1.6,
-    cloud: 0.52, cloudLit: '#33425f', cloudDark: '#0b1222', stars: 1, city: 0.30,
+    cloud: 0.55, wet: 0.80, cloudLit: '#33425f', cloudDark: '#0b1222', stars: 1, city: 0.30,
     fog: 0.00090, key: 1.05, keyColor: '#a9c2f0', hemiSky: '#7388b4', hemiGround: '#8a6f52', hemi: 1.0, amb: 0.28,
     env: 1.0, rim: 0.12, sunPos: [-34, 52, 28], exposure: 1.22, night: 1, lit: 0.27, glow: 1.0, beam: 1,
-    sat: 1.06, contrast: 1.06, tint: [0.98, 1.0, 1.04],
+    sat: 1.14, contrast: 1.09, tint: [0.98, 1.0, 1.04],
   },
 };
 
@@ -132,22 +133,24 @@ export function roadTextures() {
     const c = pixels(S, (x, y) => {
       const u = x / S, v = y / S, g = grain[y * S + x];
       const big = fbm(u * 6, v * 6, 4, 6), mid = fbm(u * 28, v * 28, 2, 28);
-      let b = 79 + (g - 0.5) * 46 + big * 26 + mid * 16;
+      let b = 62 + (g - 0.5) * 40 + big * 20 + mid * 12;
       const lane = (m, w) => Math.exp(-(((x - m) / w) ** 2));
       b *= 1 - 0.17 * (lane(345, 85) + lane(679, 85)) - 0.10 * lane(512, 190);     // 賽車線上的橡膠
       let R = b * 1.0, G = b * 1.0, B = b * 1.02;
       const wear = Math.max(0, Math.min(1, 1.0 + mid * 1.5 + big * 1.2 - (g < 0.13 ? 0.6 : 0)));
       const paint = (cr, cg, cb, a) => { a *= wear; R += (cr - R) * a; G += (cg - G) * a; B += (cb - B) * a; };
-      if (white(x)) paint(222, 222, 216, 0.92);
-      if ((x > 12 && x < 28) || (x > 996 && x < 1012)) paint(178, 38, 34, 0.88);
-      if (((x > 344 && x < 356) || (x > 668 && x < 680)) && y % 512 < 205) paint(214, 214, 208, 0.62);
-      if ((x > 500 && x < 507) || (x > 517 && x < 524)) paint(206, 158, 44, 0.62);
+      if (white(x)) paint(236, 236, 230, 0.97);
+      const ex = Math.min(x, 1023 - x); if (ex < 35) { // 紅白路緣，每塊 1.5 公尺
+        const red = Math.floor(y / (S / 12)) % 2 === 0, seam = y % (S / 12) < 2 || ex > 33 ? 0.55 : 1, k = (0.86 + (g - 0.5) * 0.22 + big * 0.35) * seam; [R, G, B] = red ? [196 * k, 34 * k, 30 * k] : [228 * k, 226 * k, 220 * k];
+      }
+      if (((x > 344 && x < 356) || (x > 668 && x < 680)) && y % 512 < 205) paint(232, 232, 226, 0.90);
+      if ((x > 500 && x < 507) || (x > 517 && x < 524)) paint(232, 172, 30, 0.88);
       return [R, G, B];
     });
     const g = c.getContext('2d');
     g.globalAlpha = 0.5;
-    for (let i = 0; i < 5; i++) { // 瀝青補縫
-      g.strokeStyle = '#1d1e20'; g.lineWidth = 2 + r() * 3; g.beginPath();
+    for (let i = 0; i < 9; i++) { // 瀝青補縫
+      g.strokeStyle = '#101113'; g.lineWidth = 2 + r() * 4; g.beginPath();
       let x = 80 + r() * 860, y = r() * S; g.moveTo(x, y);
       for (let k = 0; k < 9; k++) { x += (r() - 0.5) * 60; y += 20 + r() * 40; g.lineTo(x, y); }
       g.stroke();
@@ -165,7 +168,7 @@ export function roadTextures() {
       bl[y * N + x] = s / 9;
     }
     const normal = toTex(heightToNormal(bl, N, 3.0), { aniso: 8 });
-    normal.repeat.set(6, 5);
+    normal.repeat.set(11, 9);
     const rough = toTex(pixels(256, (x, y) => { // G 通道：車道中央略亮，局部積水
       const u = x / 256, v = y / 256;
       const wet = Math.max(0, fbm(u * 5, v * 5, 4, 5) * 2.6 - 0.18);
@@ -228,9 +231,9 @@ uniform float uTime, uNight, uLit, uGlow, uLampV; uniform vec3 uSunDir, uSunCol;
 varying vec3 vWP;
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 `;
-function inject(mat, key, { uvScale = 0, vDecl = '', vMain = '', begin = '', fDecl = '', map = '', rough = '', normal = '', emissive = '', alpha = '', canopyNormal = false } = {}) {
+function inject(mat, key, { uvScale = 0, vDecl = '', vMain = '', begin = '', fDecl = '', map = '', rough = '', normal = '', emissive = '', alpha = '', canopyNormal = false, final = '', uniforms = null } = {}) {
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, U);
+    Object.assign(sh.uniforms, U); if (uniforms) Object.assign(sh.uniforms, uniforms);
     const inst = '#ifdef USE_INSTANCING\n W_ = instanceMatrix * W_;\n#endif\n';
     let vs = sh.vertexShader;
     vs = `${COMMON}${vDecl}\n${vs}`;
@@ -255,6 +258,7 @@ function inject(mat, key, { uvScale = 0, vDecl = '', vMain = '', begin = '', fDe
     if (canopyNormal) fs = fs.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize( vNormal ); vec3 nonPerturbedNormal = normal;');
     if (normal) fs = fs.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${normal}`);
     if (emissive) fs = fs.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${emissive}`);
+    if (final) fs = fs.replace('#include <opaque_fragment>', `${final}\n#include <opaque_fragment>`);
     sh.fragmentShader = fs;
   };
   mat.customProgramCacheKey = () => `tgp-${key}`;
@@ -265,17 +269,29 @@ const ensure = () => { if (!U.uNoise.value) { U.uNoise.value = noiseTex(); U.uWa
 export function roadMaterial() {
   ensure();
   const t = roadTextures();
-  const m = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normal, normalScale: new THREE.Vector2(0.55, 0.55), roughnessMap: t.rough, roughness: 1, metalness: 0, envMapIntensity: 0.9 });
-  return inject(m, 'road', {
-    map: `float mc_ = texture2D(uNoise, vWP.xz*0.0061).r, md_ = texture2D(uNoise, vWP.xz*0.031).g;
-      diffuseColor.rgb *= 0.74 + 0.34*mc_ + 0.24*md_;
-      diffuseColor.rgb *= mix(1.0, 0.72, uNight);`,
-    // 夜間路面微濕：粗糙度下降，保留局部積水反光
+  const m = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normal, normalScale: new THREE.Vector2(0.30, 0.30), roughnessMap: t.rough, roughness: 1, metalness: 0, envMapIntensity: 0.8 });
+  return inject(m, 'road2', {
+    uniforms: MIRROR,
+    fDecl: 'uniform sampler2D uMir; uniform mat4 uMirM; uniform float uMirOn, uWet;',
+    // wet_：整體濕潤度；pud_：低窪處的薄水膜（邊緣由噪聲決定）
+    map: `float mc_ = texture2D(uNoise, vWP.xz*0.0061).r, md_ = texture2D(uNoise, vWP.xz*0.031).g, mf_ = texture2D(uNoise, vWP.xz*0.11).r;
+      float ed_ = smoothstep(0.0, 0.045, min(vMapUv.x, 1.0-vMapUv.x));
+      float pud_ = smoothstep(0.60-0.26*uWet, 0.70-0.20*uWet, mc_*0.62+md_*0.30+mf_*0.14) * uWet * ed_;
+      float wet_ = clamp(uWet*(0.42+0.5*md_) + pud_*0.7, 0.0, 1.0);
+      diffuseColor.rgb *= 0.80 + 0.30*mc_ + 0.18*md_;
+      diffuseColor.rgb *= mix(1.0, 0.72, uNight) * mix(1.0, 0.60, wet_*ed_);`,
     // 路燈位置沿賽道等距，直接在路面算兩側燈具的照度
     emissive: `if (uNight > 0.05) { float lx_ = (vMapUv.x-0.5)*20.8, ph_ = (fract(vMapUv.y/uLampV+0.5)-0.5)*uLampV*18.0, e_ = 0.0;
       for (int k_=-1;k_<=1;k_++) for (int j_=0;j_<2;j_++) { vec3 q_ = vec3(lx_ - (j_==0?-8.6:8.6), 9.2, ph_ + float(k_)*uLampV*18.0); float d2_ = dot(q_,q_); e_ += 9.2*9.2*9.2/(d2_*sqrt(d2_)) * 9.2/sqrt(d2_); }
       totalEmissiveRadiance += diffuseColor.rgb*vec3(1.0,0.84,0.64)*e_*1.45*uNight; }`,
-    rough: `roughnessFactor = clamp(mix(roughnessFactor*1.02, roughnessFactor*0.74, uNight) + (texture2D(uNoise, vWP.xz*0.017).r-0.5)*0.22, 0.24, 1.0);`,
+    rough: `roughnessFactor = clamp(roughnessFactor*mix(1.02, 0.62, wet_) + (texture2D(uNoise, vWP.xz*0.017).r-0.5)*0.16, 0.20, 1.0); roughnessFactor = mix(roughnessFactor, 0.10, pud_*0.85);`,
+    normal: 'vec3 gn_ = nonPerturbedNormal; normal = normalize(mix(normal, gn_, pud_*0.92));',
+    final: `if (uMirOn > 0.5) { vec4 q_ = uMirM*vec4(vWP,1.0); vec2 mu_ = q_.xy/q_.w; vec2 dn_ = (normal-gn_).xy;
+        float nv_ = clamp(dot(gn_, normalize(vViewPosition)), 0.0, 1.0), fr_ = 0.03 + 0.97*pow(1.0-nv_, 4.0);
+        float rr_ = mix(4.6, 0.6, pud_); mu_ += dn_*mix(0.035, 0.006, pud_) + vec2(0.0, (mf_-0.5)*0.012*(1.0-pud_));
+        vec3 rf_ = textureLod(uMir, mu_, rr_).rgb*0.5 + textureLod(uMir, mu_ - vec2(0.0, 0.022*(1.0-pud_)), rr_+0.8).rgb*0.5; rf_ = min(rf_, vec3(9.0));
+        float k_ = fr_*mix(0.55*wet_, 0.96, pud_)*smoothstep(0.0,0.03,mu_.x)*smoothstep(1.0,0.97,mu_.x)*step(0.0,q_.w);
+        outgoingLight = outgoingLight*(1.0-k_) + rf_*k_; }`,
   });
 }
 
@@ -435,8 +451,9 @@ export function createSky() {
         c = mix(c, moon*uP.y, disc*(1.0-uEnv));
         if (d.y > 0.005) {                                                       // 兩層雲，朝太陽方向取樣做自陰影
           vec2 p = d.xz/(d.y+0.13)*0.075; vec2 w = vec2(uTime*0.00042,uTime*0.00018);
-          float n = fb(p+w), n2 = fb(p + w + uSunDir.xz*0.020), cov = uQ.x;
-          float a = smoothstep(cov,cov+0.17,n), sh = clamp((n2-n)*4.5+0.42 - (n-cov)*0.9,0.0,1.0);
+          float n = fb(p+w), n2 = fb(p + w + uSunDir.xz*0.020), cov = uQ.x; float lo_ = texture2D(uNoise,p+w,3.4).r*0.62+texture2D(uNoise,(p+w)*2.13+0.31,3.0).g*0.38, hi_ = texture2D(uNoise,(p+w)*5.3+0.13).g*0.6+texture2D(uNoise,(p+w)*11.0).b*0.4;
+          float a = smoothstep(cov-0.02,cov+0.20,lo_), sh = clamp((n2-n)*4.5+0.42 - (n-cov)*0.9,0.0,1.0);
+          { float er_ = 0.62*hi_; a = smoothstep(er_*0.55, er_*0.55+0.42, a); } // 先決定雲塊，再侵蝕邊緣，不會有孤立的點和洞
           vec3 cc = mix(uCD,uCL,1.0-sh) + uSky*uP.x*pow(sd,10.0)*0.35*(1.0-a);
           float ci = smoothstep(0.50,0.80,fb(p*vec2(0.35,1.5)+w*2.0+0.7))*0.30;
           c = mix(c, uCL, ci*smoothstep(0.03,0.30,h));
@@ -459,7 +476,7 @@ export function setSkyAtmos(sky, mode) {
   u.uCL.value.set(a.cloudLit); u.uCD.value.set(a.cloudDark);
   u.uP.value.set(a.sunGlow, a.disc, a.stars, a.city); u.uQ.value.set(a.cloud, 0, 0, 0);
   U.uNight.value = a.night; U.uLit.value = a.lit; U.uGlow.value = a.glow;
-  U.uSunDir.value.set(...a.sunPos).normalize(); U.uSunCol.value.set(a.keyColor);
+  MIRROR.uWet.value = a.wet; U.uSunDir.value.set(...a.sunPos).normalize(); U.uSunCol.value.set(a.keyColor);
 }
 export function skyEnvironment(renderer, sky) { // 用同一片天空產生反射，車漆與玻璃才會和場景一致
   const pm = new THREE.PMREMGenerator(renderer), s = new THREE.Scene(), k = sky.material.uniforms.uEnv;
@@ -649,7 +666,7 @@ export function plantGrass(group, spots) {
   });
   const im = new THREE.InstancedMesh(geo, leafMaterial(tex, 'blade', 128), spots.length), D = new THREE.Object3D();
   spots.forEach((t, i) => { D.position.set(t.x, t.y, t.z); D.rotation.set(0, t.ry, 0); D.scale.set(t.s, t.s * t.h, t.s); D.updateMatrix(); im.setMatrixAt(i, D.matrix); });
-  im.receiveShadow = true; im.userData.sharedGeo = true; group.add(im);
+  im.receiveShadow = true; im.userData.sharedGeo = true; im.userData.noMirror = true; group.add(im);
 }
 
 // ==================== 建築 ====================
@@ -686,12 +703,17 @@ export function facadeMaterial() { // 以公尺計算樓層與窗格，高樓不
         float rnd_ = h21(id_+vSeed*311.0), lit_ = mix(step(1.0-uLit, rnd_), uLit, far_)*win_;
         float shop_ = side_*(1.0-step(4.3,vv_)); float shopw_ = shop_*smoothstep(0.03,0.06,fract(uu_/5.2))*step(0.5,vv_)*(1.0-step(3.3,vv_));
         win_ = mix(win_, shopw_, shop_); lit_ = mix(lit_, shopw_*step(0.28,h21(vec2(floor(uu_/5.2),s1_)))*smoothstep(0.1,0.6,uNight), shop_);
-        vec3 glass_ = mix(vec3(0.045,0.06,0.075), mix(vec3(0.20,0.30,0.38),vec3(0.26,0.31,0.30),s2_), curt_)*(0.75+0.5*rnd_*(1.0-far_));
-        diffuseColor.rgb = mix(wall_, glass_, win_); diffuseColor.rgb = mix(vec3(0.27,0.27,0.26)*(0.7+0.6*dirt_), diffuseColor.rgb, side_);`,
+        float bay_ = floor(uu_/5.2), sb_ = side_*step(3.34,vv_)*(1.0-step(4.24,vv_))*step(0.03,fract(uu_/5.2))*(1.0-curt_), sc_ = h21(vec2(bay_*1.31+s1_*9.0, s2_*7.0)); // 店招橫幅
+        vec3 band_ = sc_<0.20?vec3(0.80,0.10,0.07):sc_<0.38?vec3(0.92,0.62,0.05):sc_<0.54?vec3(0.02,0.34,0.20):sc_<0.70?vec3(0.05,0.20,0.52):sc_<0.86?vec3(0.86,0.85,0.80):vec3(0.72,0.22,0.36);
+        float tx_ = step(0.16,fract(uu_/5.2))*(1.0-step(0.84,fract(uu_/5.2)))*step(3.55,vv_)*(1.0-step(4.02,vv_))*step(0.38,h21(floor(vec2(uu_*2.1,vv_*6.0))+sc_*40.0));
+        band_ = mix(band_, sc_>0.70&&sc_<0.86?vec3(0.62,0.05,0.05):vec3(0.95,0.94,0.90), tx_*0.92);
+        float ac_ = led_*step(0.62,h21(id_+vSeed*53.0))*step(0.54,f_.x)*(1.0-step(0.54+0.86/ww_,f_.x))*step(0.115,f_.y)*(1.0-step(0.115+0.62/fh_,f_.y)); // 冷氣室外機
+        vec3 glass_ = mix(mix(vec3(0.11,0.15,0.18),vec3(0.045,0.06,0.075),uNight), mix(vec3(0.20,0.30,0.38),vec3(0.26,0.31,0.30),s2_), curt_)*(0.75+0.5*rnd_*(1.0-far_));
+        diffuseColor.rgb = mix(wall_, glass_, win_); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62,0.62,0.59)*(0.55+0.45*step(0.5,fract(vv_*11.0)))*(0.7+0.3*dirt_), ac_); diffuseColor.rgb = mix(diffuseColor.rgb, band_*(0.75+0.4*dirt_), sb_); diffuseColor.rgb = mix(vec3(0.27,0.27,0.26)*(0.7+0.6*dirt_), diffuseColor.rgb, side_);`,
       rough: 'roughnessFactor = mix(0.86, 0.07+0.10*rnd_, win_); metalnessFactor = win_*mix(0.25,0.82,curt_);',
       emissive: `{ float tn_ = h21(id_*1.7+vSeed*77.0); float sh_ = h21(vec2(floor(uu_/5.2)+3.0, s2_)); vec3 lc_ = mix(tn_<0.72?vec3(1.0,0.64,0.32):vec3(0.80,0.90,1.0), sh_<0.6?vec3(1.0,0.80,0.55):vec3(0.86,0.95,1.0), shop_);
         float in_ = mix(0.55+0.65*smoothstep(0.15,0.95,f_.y), 0.35+0.9*smoothstep(0.6,3.2,vv_)*(0.55+0.45*step(0.35,h21(floor(vec2(uu_*1.7,vv_*1.4))))), shop_);
-        totalEmissiveRadiance += lc_*lit_*in_*(0.16+0.62*tn_*tn_)*mix(0.22,1.0,uNight)*mix(1.0,1.5,shop_); }`,
+        totalEmissiveRadiance += band_*sb_*step(0.25,sc_)*0.55*uNight; totalEmissiveRadiance += lc_*lit_*in_*(0.16+0.62*tn_*tn_)*mix(0.22,1.0,uNight)*mix(1.0,1.5,shop_); }`,
     });
   });
 }
@@ -799,4 +821,34 @@ export function mistMaterial(map) {
   ensure();
   const m = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide });
   return inject(m, 'mist', { alpha: 'diffuseColor.a *= smoothstep(3.0, 14.0, abs(cameraPosition.y - vWP.y))*smoothstep(30.0, 160.0, length(cameraPosition - vWP))*mix(0.9,0.35,uNight);' });
+}
+
+// ==================== 賽道旗 ====================
+function flagTex() {
+  return once('flagTex', () => {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 1024; const g = c.getContext('2d');
+    [['#00694a', '#f4f5ef', 'TAICHUNG GP'], ['#c9242b', '#f4f5ef', '台灣大獎賽'], ['#f2bf00', '#16180f', 'TAICHUNG GP'], ['#17324f', '#f4f5ef', '環島接力']].forEach(([bg, fg, t], i) => {
+      const x = i * 256; g.fillStyle = bg; g.fillRect(x, 0, 256, 1024); g.fillStyle = fg; for (let a = 0; a < 6; a++) for (let b = 0; b < 4; b++) if ((a + b) % 2) g.fillRect(x + a * 43, 852 + b * 43, 43, 43);
+      g.save(); g.translate(x + 134, 440); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `900 italic ${/[A-Z]/.test(t) ? 122 : 150}px Overpass, "Noto Sans TC", "Microsoft JhengHei", sans-serif`; g.fillText(t, 0, 6, 780); g.restore();
+    });
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+  });
+}
+export function addFlags(circuit) {
+  const N = circuit.sampleCount, step = circuit.totalLength / N, p = circuit.pitLane, D = new THREE.Object3D(), L = []; let last = -999;
+  for (let i = 0; i < N; i++) {
+    const s = circuit.samples[i], n = circuit.samples[(i + Math.round(10 / step)) % N], enter = Math.abs(s.curvature) < 0.005 && Math.abs(n.curvature) >= 0.005; if (!(enter || (i - last) * step > 230) || (i - last) * step < 70) continue; last = i;
+    for (const side of [-1, 1]) for (let k = 0; k < 5; k++) {
+      const f = circuit.getFrameAtS(((i * step + k * 6.5) % circuit.totalLength)), u = f.u; if (circuit.isInTunnel(u, 0.012) || (side === 1 && u > p.entryStart - 0.02 && u < p.exitEnd + 0.02)) continue;
+      const q = f.pos.clone().addScaledVector(f.right, side * (circuit.halfWidth + 2.3)); D.position.set(q.x, f.pos.y || 0, q.z); D.rotation.set(0, Math.atan2(f.tan.x, f.tan.z) + Math.PI + side * 0.35, 0); D.updateMatrix(); L.push([D.matrix.clone(), (k + i) % 4]);
+    }
+  }
+  if (!L.length) return;
+  const geo = once('flagGeo', () => { const g = new THREE.PlaneGeometry(1.05, 4.0, 5, 8); g.translate(0.55, 3.3, 0); return g; }).clone(), id = new Float32Array(L.map((x) => x[1])); geo.setAttribute('aF', new THREE.InstancedBufferAttribute(id, 1));
+  const mat = once('flagMat', () => {
+    const m = new THREE.MeshStandardMaterial({ map: flagTex(), side: THREE.DoubleSide, roughness: 0.75, envMapIntensity: 0.6 }); m.userData.shared = true;
+    return inject(m, 'flag', { vDecl: 'attribute float aF;', begin: `float fx_ = uv.x, fy_ = uv.y; vMapUv = vec2((uv.x+aF)*0.25, uv.y); transformed.x *= 1.0 - 0.38*smoothstep(0.80,1.0,fy_)*fx_; float ph_ = uTime*7.5 + instanceMatrix[3].x*0.7 + instanceMatrix[3].z; transformed.z += (sin(ph_ - fx_*3.2 + fy_*2.2)*0.16 + sin(ph_*1.7 + fy_*5.0)*0.05)*fx_; transformed.x -= 0.10*fx_*(0.5+0.5*sin(ph_*0.5));`, map: 'diffuseColor.rgb *= 0.92;', emissive: 'totalEmissiveRadiance += diffuseColor.rgb*0.16*uNight;' });
+  });
+  instanced(circuit.group, geo, mat, L.map((x) => x[0]), { cast: true });
+  const pole = once('flagPole', () => { const g = new THREE.CylinderGeometry(0.022, 0.035, 5.5, 6); g.translate(0, 2.75, 0); return g; }), pm = instanced(circuit.group, pole, plainMat('poleM', { color: 0xc4cacc, roughness: 0.35, metalness: 0.7 }), L.map((x) => x[0]), {}); if (pm) pm.userData.sharedGeo = true;
 }

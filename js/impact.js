@@ -1,6 +1,7 @@
 // TAICHUNG GP — 碰撞模組
 // 單位一律 m、kg、s。車身是 2D 剛體（前進、側滑、自轉），再疊一組懸吊彈簧做俯仰、側傾、彈跳。
 import * as THREE from '../vendor/three.module.js';
+import { SmokeFX } from './smoke.js?v=pit1';
 
 // 材質值採 SimReady 的欄位（staticFriction / dynamicFriction / restitution），數值為模擬起始值，非量測
 export const SURFACES = {
@@ -152,7 +153,7 @@ export function recover(r, frame, wantsGo, dt) {
 // ==================== 車體變形與零件脫落 ====================
 
 // ==================== 碎片、粉塵、刮痕、三角錐 ====================
-const N_SHARD = 220, N_PUFF = 70, N_SCAR = 140;
+const N_SHARD = 220, N_SCAR = 140;
 export class ImpactFX {
   constructor(scene) {
     this.scene = scene; this.D = new THREE.Object3D(); this.gravity = 9.81;
@@ -164,10 +165,7 @@ export class ImpactFX {
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
     for (let i = 0; i < N_SHARD; i++) { this.S.push({ t: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Euler(), w: new THREE.Vector3(), s: 1, g: 0 }); this.shards.setMatrixAt(i, zero); this.shards.setColorAt(i, new THREE.Color(0.02, 0.02, 0.022)); }
     // 粉塵與輪胎煙：受光的柔邊粒子
-    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
-    for (let i = 0; i < 26; i++) { const x = 64 + (Math.random() - 0.5) * 58, y = 64 + (Math.random() - 0.5) * 58, r = 16 + Math.random() * 24, k = g.createRadialGradient(x, y, 1, x, y, r); k.addColorStop(0, 'rgba(255,255,255,0.20)'); k.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = k; g.fillRect(0, 0, 128, 128); }
-    const tex = new THREE.CanvasTexture(c); this.P = []; this.pi = 0;
-    for (let i = 0; i < N_PUFF; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; scene.add(s); this.P.push({ s, t: 0, T: 1, v: new THREE.Vector3(), a: 0.5, r0: 0.5, r1: 3 }); }
+    this.smoke = new SmokeFX(scene);
     // 護牆刮痕
     this.scars = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x0c0c0d, transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, side: THREE.DoubleSide }), N_SCAR);
     this.scars.frustumCulled = false; this.ci = 0; for (let i = 0; i < N_SCAR; i++) this.scars.setMatrixAt(i, zero);
@@ -175,12 +173,12 @@ export class ImpactFX {
     this.cones = []; this.coneMesh = null; this.light = 1;
   }
 
-  setLight(v) { this.light = v; }
+  setLight(v) { this.light = v; this.smoke.light.value = v; }
 
   clear() {
     const z = new THREE.Matrix4().makeScale(0, 0, 0);
     this.S.forEach((s, i) => { s.t = 0; this.shards.setMatrixAt(i, z); }); this.shards.instanceMatrix.needsUpdate = true;
-    this.P.forEach((p) => { p.t = 0; p.s.visible = false; });
+    this.smoke.clear();
     for (let i = 0; i < N_SCAR; i++) this.scars.setMatrixAt(i, z); this.scars.instanceMatrix.needsUpdate = true;
     this.loose.forEach((l) => this.scene.remove(l.o)); this.loose = [];
   }
@@ -201,13 +199,8 @@ export class ImpactFX {
   }
 
   puff(p, vx, vz, n, rgb, size = 1, alpha = 0.5) {
-    for (let i = 0; i < n; i++) {
-      const q = this.P[this.pi]; this.pi = (this.pi + 1) % N_PUFF;
-      q.T = q.t = 0.55 + Math.random() * 0.8 * size; q.a = alpha * (0.6 + Math.random() * 0.4); q.r0 = 0.5 * size; q.r1 = (1.8 + Math.random() * 2.2) * size;
-      q.s.position.set(p.x + (Math.random() - 0.5) * 0.7, p.y + Math.random() * 0.4, p.z + (Math.random() - 0.5) * 0.7);
-      q.v.set(vx * 0.22 + (Math.random() - 0.5) * 3, 0.7 + Math.random() * 1.6, vz * 0.22 + (Math.random() - 0.5) * 3);
-      q.s.material.color.setRGB(rgb[0], rgb[1], rgb[2]).multiplyScalar(this.light); q.s.material.rotation = Math.random() * 6.28; q.s.visible = true;
-    }
+    for (let i = 0; i < n; i++) this.smoke.emit(p.x + (Math.random() - 0.5) * 0.7, p.y + Math.random() * 0.4, p.z + (Math.random() - 0.5) * 0.7, vx * 0.30 + (Math.random() - 0.5) * 3.4, 0.7 + Math.random() * 1.6, vz * 0.30 + (Math.random() - 0.5) * 3.4,
+      { T: 0.7 + Math.random() * 0.9 * size, r0: 0.35 * size, r1: (1.5 + Math.random() * 1.6) * size, a: alpha * (0.7 + Math.random() * 0.4), c: rgb });
   }
 
   scar(x, y, z, nx, nz, len, h) {
@@ -275,9 +268,10 @@ export class ImpactFX {
   }
 
   update(dt, racers = []) {
-    let any = false;
+    let any = false; this._f = ((this._f || 0) + 1) % 8; // 坡道上每 8 幀重新問一次腳下的路面高度
     for (let i = 0; i < N_SHARD; i++) {
       const s = this.S[i]; if (s.t <= 0) continue; any = true; s.t -= dt;
+      if (this.groundAt && i % 8 === this._f && s.v.lengthSq() > 0.01) s.g = this.groundAt(s.p);
       if (s.v.lengthSq() > 0.01 || s.p.y > s.g + 0.04) {
         s.v.y -= this.gravity * dt; s.v.multiplyScalar(Math.exp(-dt * 0.5)); s.p.addScaledVector(s.v, dt); s.r.x += s.w.x * dt; s.r.y += s.w.y * dt; s.r.z += s.w.z * dt;
         if (s.p.y < s.g + 0.035) { s.p.y = s.g + 0.035; s.v.y = Math.abs(s.v.y) > 0.9 ? Math.abs(s.v.y) * 0.34 : 0; s.v.x *= 0.72; s.v.z *= 0.72; s.w.multiplyScalar(0.55); if (s.v.lengthSq() < 0.3) { s.v.set(0, 0, 0); s.r.x *= 0.1; s.r.z *= 0.1; } }
@@ -285,13 +279,11 @@ export class ImpactFX {
       const k = s.s * Math.min(1, s.t); this.D.position.copy(s.p); this.D.rotation.copy(s.r); this.D.scale.set(k, k, k); this.D.updateMatrix(); this.shards.setMatrixAt(i, this.D.matrix);
     }
     if (any) this.shards.instanceMatrix.needsUpdate = true;
-    for (const q of this.P) if (q.t > 0) {
-      q.t -= dt; const k = 1 - Math.max(0, q.t / q.T); q.v.multiplyScalar(Math.exp(-dt * 2.2)); q.s.position.addScaledVector(q.v, dt);
-      const r = q.r0 + (q.r1 - q.r0) * Math.sqrt(k); q.s.scale.set(r, r, 1); q.s.material.opacity = q.a * (1 - k) ** 1.5; if (q.t <= 0) q.s.visible = false;
-    }
+    this.smoke.update(dt);
     for (let i = this.loose.length - 1; i >= 0; i--) {
       const l = this.loose[i]; l.t -= dt; l.v.y -= this.gravity * dt; l.o.position.addScaledVector(l.v, dt); l.o.rotation.x += l.w.x * dt; l.o.rotation.y += l.w.y * dt; l.o.rotation.z += l.w.z * dt;
-      if (l.o.position.y < l.g + 0.11) { l.o.position.y = l.g + 0.11; l.v.y = Math.abs(l.v.y) > 1 ? Math.abs(l.v.y) * 0.3 : 0; const f = Math.exp(-dt * 3); l.v.x *= f; l.v.z *= f; l.w.multiplyScalar(Math.exp(-dt * 7)); }
+      if (this.groundAt && i % 4 === this._f % 4) l.g = this.groundAt(l.o.position);
+      if (l.o.position.y < l.g + 0.11) { l.o.position.y = l.g + 0.11; l.v.y = Math.abs(l.v.y) > 1 ? Math.abs(l.v.y) * 0.3 : 0; const f = Math.exp(-dt * 3); l.v.x *= f; l.v.z *= f; l.w.multiplyScalar(Math.exp(-dt * 7)); if (l.w.lengthSq() < 9) { const k = Math.exp(-dt * 6), R = l.o.rotation; for (const a of ['x', 'z']) R[a] = Math.atan2(Math.sin(R[a]), Math.cos(R[a])) * k; } } // 停下來會躺平
       if (l.t <= 0) { this.scene.remove(l.o); this.loose.splice(i, 1); }
     }
     return this._cones(dt, racers);

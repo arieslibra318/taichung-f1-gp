@@ -4,7 +4,7 @@ import * as THREE from '../vendor/three.module.js';
 import { EXTRA_CIRCUITS } from './circuits_taiwan.js?v=pit1';
 import {
   createSky, setSkyAtmos, WORLD_ATMOS, U, rng, roadMaterial, groundMaterial, barrierMaterial, tyreStackGeometry, facadeMaterial,
-  plant, plantGrass, facadeBox, addShophouses, addFarRanges, instanced, concreteTex,
+  plant, plantGrass, facadeBox, addShophouses, addFlags, addFarRanges, instanced, concreteTex,
 } from './realism.js?v=pit1';
 
 export class TaichungCircuit {
@@ -128,6 +128,7 @@ export class TaichungCircuit {
     }[circuitId] || [];
     addFarRanges(this.group, RIDGES, { h: circuitId === 'taichung' || circuitId === 'kaohsiung_bay' ? 120 : (circuitId === 'taipei101' ? 170 : 290), seed: circuitId.length * 3.7 });
     this._loadBlenderLandmarks();
+    addFlags(this);
     this.setAtmosphere(this.currentAtmos);
   }
 
@@ -516,7 +517,7 @@ export class TaichungCircuit {
     const isSeaBridge = this.circuitId === 'penghu_bridge';
     const gGeo = new THREE.PlaneGeometry(4400, 4400);
     const kind = isUrban ? 'urban' : (this.circuitId === 'taitung_coast' || this.circuitId === 'kaohsiung_bay' ? 'coast' : 'grass');
-    const ground = new THREE.Mesh(gGeo, groundMaterial(kind));
+    const ground = new THREE.Mesh(gGeo, groundMaterial(kind)); ground.userData.noMirror = true;
     ground.receiveShadow = true;
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(0, isSeaBridge ? -0.45 : (isUrban ? -0.08 : -0.25), -20);
@@ -563,7 +564,7 @@ export class TaichungCircuit {
 
     const roadMat = roadMaterial();
     const roadMesh = new THREE.Mesh(geo, roadMat);
-    roadMesh.receiveShadow = true;
+    roadMesh.receiveShadow = true; roadMesh.userData.noMirror = true; this._noMirror = null;
     this.group.add(roadMesh);
 
     // Solid Mountain Embankment Skirt (Touge) OR Sleek White Concrete Sea-Bridge Deck & Ocean Piers (Penghu)!
@@ -1729,7 +1730,7 @@ export class TaichungCircuit {
       if (!o.isMesh || !o.material || o.material.userData.signal) return; const m = o.material, n = m.name;
       if (/Banner/.test(n)) { banner = o; m.color.set(0x00694a); m.emissive.set(0x00694a); m.emissiveIntensity = 0.25; }
       else if (/CyanTrim/.test(n)) { m.color.set(0xf4f5ef); m.emissive.set(0xf4f5ef); m.emissiveIntensity = 0.22; }
-      else if (/Glass/i.test(n)) { m.color.set(0x2b3438); if (m.emissive) { m.emissive.set(0xffd9a0); m.emissiveIntensity = 0.55; } m.userData.emi0 = 0.55; }
+      else if (/Glass/i.test(n)) { m.color.set(0x2b3438); if (m.emissive) { m.emissive.set(0xffd9a0); m.emissiveIntensity = 0.2; } m.userData.emi0 = 0.2; }
     });
     if (!banner) return;
     model.updateWorldMatrix(true, true); const b = new THREE.Box3().setFromObject(banner).applyMatrix4(model.matrixWorld.clone().invert()), c = b.getCenter(new THREE.Vector3()), w = b.max.x - b.min.x, h = b.max.y - b.min.y;

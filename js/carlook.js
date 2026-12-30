@@ -39,7 +39,7 @@ export function tyreMaterial(name, normalMap) {
       .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
         float side_ = smoothstep(0.35, 0.80, abs(vCN.x)), rr_ = length(vCP.yz), an_ = atan(vCP.y, vCP.z);
         float gn_ = texture2D(uNoise, vec2(vCP.x*6.0, an_*1.6)).b;
-        vec3 tread_ = diffuseColor.rgb*(1.10 + 1.25*gn_) + vec3(0.012,0.010,0.007);
+        vec3 tread_ = diffuseColor.rgb*(0.72 + 0.70*gn_) + vec3(0.004,0.003,0.002);
         float rib_ = 0.5 + 0.5*sin(rr_*620.0); rib_ = mix(0.5, rib_, clamp(1.2 - fwidth(rr_)*260.0, 0.0, 1.0));
         diffuseColor.rgb = mix(tread_, diffuseColor.rgb*(0.62 + 0.30*rib_), side_);`)
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n roughnessFactor = mix(0.97, 0.56 + 0.2*rib_, side_);');
@@ -232,4 +232,24 @@ export class Cockpit {
   }
 
   dispose() { this.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); this.tex.dispose(); if (this.root.parent) this.root.parent.remove(this.root); }
+}
+
+// ==================== ERS 尾焰 ====================
+export function makeBoost(points) {
+  const pos = [], uv = [], idx = [], R = 10; let b = 0;
+  for (const [x, y, z] of points) for (const rot of [0, Math.PI / 2]) { // 十字交叉面片
+    for (let i = 0; i <= R; i++) { const t = i / R, w = 0.13 * (1 - 0.35 * t); pos.push(x - Math.cos(rot) * w, y - Math.sin(rot) * w, z + t, x + Math.cos(rot) * w, y + Math.sin(rot) * w, z + t); uv.push(0, t, 1, t); if (i < R) { const a = b + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } } b += (R + 1) * 2;
+  }
+  const cx = points.reduce((s, q) => s + q[0], 0) / points.length, z0 = points[0][2]; pos.push(cx - 1.7, 0.05, z0 - 0.5, cx + 1.7, 0.05, z0 - 0.5, cx - 1.7, 0.05, z0 + 1.6, cx + 1.7, 0.05, z0 + 1.6); uv.push(2, 0, 3, 0, 2, 1, 3, 1); idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); // 地面反光
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uP: { value: 0 }, uTime: U.uTime, uNoise: U.uNoise, uZ: { value: z0 } },
+    vertexShader: 'varying vec2 vU; uniform float uP,uZ; void main(){ vU = uv; vec3 p = position; float t = max(0.0,p.z-uZ); if (uv.x < 1.5) p.z = uZ + t*(0.4+1.0*uP); gl_Position = projectionMatrix*modelViewMatrix*vec4(p,1.0); }',
+    fragmentShader: `varying vec2 vU; uniform float uP,uTime; uniform sampler2D uNoise;
+      void main(){ vec3 c; if (vU.x > 1.5) { vec2 q = vec2(vU.x-2.5, vU.y-0.42)*2.0; c = vec3(0.10,0.34,1.0)*1.5*smoothstep(1.0,0.0,length(q*vec2(1.0,1.05))); }
+        else { float x = abs(vU.x-0.5)*2.0, t = vU.y, n = texture2D(uNoise, vec2(vU.x*0.25, t*0.35-uTime*2.6)).r; float w = mix(0.95,0.18,pow(t,0.7))*(0.75+0.5*n), core = smoothstep(w*0.42,0.0,x)*(1.0-smoothstep(0.30,0.85,t)), body = smoothstep(w,0.0,x)*(1.0-smoothstep(0.55,1.0,t+(n-0.5)*0.4)), dia = 0.75+0.35*sin(t*26.0-uTime*20.0); c = vec3(0.06,0.28,1.0)*2.4*body*dia + vec3(1.0,1.6,2.4)*1.3*core; }
+        gl_FragColor = vec4(c*uP,1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }` });
+  const o = new THREE.Mesh(g, m); o.visible = false; o.renderOrder = 7; o.frustumCulled = false; return o;
 }

@@ -38,7 +38,7 @@ export class PostFX {
         gl_FragColor = vec4(c,1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        gl_FragColor.rgb += (n(vUv+0.37)-0.5)*0.018;
+        gl_FragColor.rgb += (n(vUv+0.37)-0.5)*0.007;
       }`, { t: { value: null }, b: { value: null }, uBloom: { value: 0.5 }, uSpeed: { value: 0 }, uHit: { value: 0 }, uTime: { value: 0 }, uSat: { value: 1.06 }, uCon: { value: 1.04 }, uVig: { value: 0.32 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uC: { value: new THREE.Vector2(0.5, 0.52) }, uHitDir: { value: new THREE.Vector2() } });
     // 全黑貼圖：關掉 bloom 時使用
     this.black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); this.black.needsUpdate = true;

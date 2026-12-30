@@ -9,6 +9,7 @@ import { Cockpit } from './carlook.js?v=pit1';
 import { GameUI, setText } from './ui.js?v=pit1';
 import { RaceAudio } from './audio.js?v=pit1';
 import { WORLD_ATMOS, skyEnvironment, U } from './realism.js?v=pit1';
+import { RoadMirror, MIRROR } from './mirror.js?v=pit1';
 import { PostFX } from './postfx.js?v=pit1';
 import { collideCars, loadMasses } from './impact.js?v=pit1';
 
@@ -57,7 +58,7 @@ class TaichungGPGame {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    this.post = new PostFX(this.renderer);
+    this.post = new PostFX(this.renderer); this.mirror = new RoadMirror(this.renderer);
     this.quality = 'auto';
     this._resScale = 1;
     this._perf = { t: 0, n: 0, step: 0 };
@@ -103,7 +104,7 @@ class TaichungGPGame {
     this.garageDRSAnim = 0;
     this.garageRig = null;
 
-    this.camModeIdx = 0; // T-Cam default
+    this.camModeIdx = 1; // 預設追尾，看得到車
     this.racers = [];
     this.p1 = null;
     this.p2 = null;
@@ -251,6 +252,7 @@ class TaichungGPGame {
     this.post.enabled = q !== 'low';
     this.post.samples = q === 'low' || this._perf.step >= 4 ? 0 : 4;
     this.post.bloom = this._perf.step < 5;
+    this.mirror.on = q !== 'low' && this._perf.step < 5; this.mirror.scale = q === 'high' ? 0.6 : (this._perf.step >= 3 ? 0.35 : 0.5);
     if (this._worldRace !== undefined) this._setShadowRange(this._worldRace ? (q === 'low' ? 30 : 58) : 22);
   }
 
@@ -580,7 +582,7 @@ class TaichungGPGame {
   // 封面：選中的車在目前賽道上跑，鏡頭在幾個機位間切換
   _coverShot(dt) {
     const T = this.track, rig = this.garageRig; if (!rig) return;
-    const C = this._cover = this._cover || { s: T.totalLength * 0.40, t: 0, k: 0 }; C.t += dt; const v = 34; C.s = (C.s + v * dt) % T.totalLength;
+    const C = this._cover = this._cover || { s: T.totalLength * 0.47, t: 0, k: 0 }; C.t += dt; const v = 34; C.s = (C.s + v * dt) % T.totalLength;
     if (C.t > 8) { C.t = 0; C.k = (C.k + 1) % 3; }
     if (!C.on) { C.on = true; T.setRacingLineVisible(false); }
     const f = T.getFrameAtS(C.s), a = T.getFrameAtS((C.s + 10) % T.totalLength), yaw = Math.atan2(-(a.pos.x - f.pos.x), -(a.pos.z - f.pos.z));
@@ -656,6 +658,7 @@ class TaichungGPGame {
     // Clear previous race cars & old tarmac skid marks
     if (this.vfx && this.vfx.clearSkids) this.vfx.clearSkids();
     this.vfx.impact.clear(); this.vfx.impact.buildCones(this.track);
+    this.vfx.impact.groundAt = this.track.hasElevation ? (q) => this.track.project(q, this.p1 ? this.p1.s : 0).frame.pos.y || 0 : null;
     this._hitFx = this._trauma = this._slowmo = 0; this._kick.set(0, 0, 0); this._kickV.set(0, 0, 0);
     for (const r of this.racers) r.body.dispose();
     if (this.cockpit) { this.cockpit.dispose(); this.cockpit = null; }
@@ -1402,10 +1405,24 @@ class TaichungGPGame {
     this.headSpot.target.updateMatrixWorld();
   }
 
+  // 鏡面取鏡頭前方的路面當鏡子；坡道上會跟著路面傾斜
+  _renderMirror(cam) {
+    const T = this.track, f0 = this.screen === 'splash' && this._cover ? T.getFrameAtS(this._cover.s) : null, p = this.p1;
+    if (!f0 && !p) { MIRROR.uMirOn.value = 0; return; }
+    this._mf = (this._mf || 0) + 1; if (this.quality !== 'high' && this.mirror.rt && MIRROR.uMirOn.value && this._mf % 2 && this._mc === cam && cam.position.distanceTo(this._mp) < 6) return; // 隔幀更新，倒影本來就是模糊的
+    this._mc = cam; (this._mp = this._mp || new THREE.Vector3()).copy(cam.position);
+    const f = f0 || T.getFrameAtS(p.s + (this.screen === 'splash' ? 0 : 6)), n = this._mn = this._mn || new THREE.Vector3(); n.crossVectors(f.right, f.tan).normalize(); if (n.y < 0) n.negate();
+    if (!T._noMirror) { T._noMirror = []; T.group.traverse((o) => { if (o.userData.noMirror) T._noMirror.push(o); }); }
+    const sw = this.racers.filter((r) => r !== p && r.rig.lod && r.rig.detail.visible); for (const r of sw) { r.rig.detail.visible = false; r.rig.lod.visible = true; }
+    this.mirror.render(this.scene, cam, f.pos, n, [...T._noMirror, this.cockpit && this.cockpit.root, this.vfx.impact.smoke.mesh, this.vfx.skidMesh, this.vfx.impact.scars]);
+    for (const r of sw) { r.rig.detail.visible = true; r.rig.lod.visible = false; }
+  }
+
   _renderView(cam) {
+    this._renderMirror(cam);
     const w = WORLD_ATMOS[this.selectedAtmos] || WORLD_ATMOS.night, p = this.p1, hit = this._hitFx || 0;
     const sp = p && this.screen === 'racing' && p.pitState !== 'servicing' ? Math.max(0, Math.min(1, (p.speed - 42) / 52)) : 0;
-    this.post.render(this.scene, cam, { bloom: 0.16 + w.night * 0.22, speed: sp * (0.7 + (p && p.ersActive ? 0.3 : 0)), hit, hx: this._hitDx || 0, hy: 0.15, sat: w.sat, contrast: w.contrast, tint: w.tint });
+    this.post.render(this.scene, cam, { bloom: 0.16 + w.night * 0.22, speed: 0.55 * sp * (0.7 + (p && p.ersActive ? 0.3 : 0)), hit, hx: this._hitDx || 0, hy: 0.15, sat: w.sat, contrast: w.contrast, tint: w.tint });
   }
 
   _getStandings() {
@@ -1465,8 +1482,8 @@ class TaichungGPGame {
     const brakeFovDrop = (racer.brake > 0.15 && racer.speed > 10)
       ? (-9.8 * racer.brake * Math.min(1, racer.speed / 45))
       : 0;
-    const targetFov = (mode === 'cockpit' || mode === 'nose' ? 68 : 59)
-      + speedRatio * 18.5
+    const targetFov = (mode === 'cockpit' || mode === 'nose' ? 68 : (mode === 'chase' ? 55 : 59))
+      + speedRatio * (mode === 'chase' ? 11 : 18.5)
       + (racer.drsOpen ? 5.0 : 0)
       + (racer.ersActive ? 5.5 : 0)
       + racer.slipstream * 4.5
@@ -1501,22 +1518,20 @@ class TaichungGPGame {
         .add(new THREE.Vector3(0, 0.75 + slopeSin * 26 + brakeDip * 0.30, 0));
       cam.position.lerp(targetPos, Math.min(1, dt * 22));
     } else if (mode === 'chase') {
-      targetPos.copy(racer.pos)
-        .addScaledVector(fwd, -7.0 - speedRatio * 1.15 - gBack * 1.05)
-        .addScaledVector(right, -gLat + racer.steerAngle * -0.55)
-        .add(new THREE.Vector3(shX, 2.58 + shY - slopeSin * 3.8 + brakeDip * 0.06, 0));
-      lookTarget.copy(racer.pos)
-        .addScaledVector(fwd, 13)
-        .addScaledVector(right, gLat * 0.6)
-        .add(new THREE.Vector3(0, 0.84 + slopeSin * 13 + brakeDip * 0.16, 0));
-      cam.position.lerp(targetPos, Math.min(1, dt * 13));
+      // 貼近車尾；距離不隨速度被甩開，只保留加減速的小幅推拉。甩尾時鏡頭朝行進方向，看得到車身橫過來
+      const drift = Math.atan2(racer.lateralSlip || 0, Math.max(8, Math.abs(racer.speed))) * 0.55; if (racer === this.p1) this._camDrift = (this._camDrift || 0) + (drift - (this._camDrift || 0)) * Math.min(1, dt * 5);
+      const a = racer.yaw - (racer === this.p1 ? this._camDrift : drift), bx = Math.sin(a), bz = Math.cos(a), dist = 4.55 + speedRatio * 0.35 + gBack * 0.20;
+      targetPos.set(racer.pos.x + bx * dist, racer.pos.y + 1.78 + shY * 0.6 - slopeSin * 4.6 + brakeDip * 0.03, racer.pos.z + bz * dist).addScaledVector(right, -gLat * 0.7 - racer.steerAngle * 0.35 + shX * 0.6);
+      lookTarget.set(racer.pos.x - bx * 9, racer.pos.y + 0.78 + slopeSin * 9 + brakeDip * 0.10, racer.pos.z - bz * 9).addScaledVector(right, gLat * 0.7);
+      const c = racer === this.p1 && !forceMode ? (this._chase = this._chase || { o: new THREE.Vector3(), ok: false }) : null, off = targetPos.clone().sub(racer.pos);
+      if (c) { if (!c.ok || c.o.distanceTo(off) > 9) { c.o.copy(off); c.ok = true; } else c.o.lerp(off, Math.min(1, dt * 9)); cam.position.copy(racer.pos).add(c.o); } else cam.position.lerp(targetPos, Math.min(1, dt * 16));
     } else if (mode === 'rear') {
       targetPos.copy(racer.pos).addScaledVector(fwd, -5.5 - gBack * 0.85).addScaledVector(right, -gLat * 0.65).add(new THREE.Vector3(shX, 1.52 + shY - slopeSin * 2.5 + brakeDip * 0.04, 0));
       lookTarget.copy(racer.pos).addScaledVector(fwd, 18).add(new THREE.Vector3(0, 0.72 + slopeSin * 18 + brakeDip * 0.18, 0));
       cam.position.lerp(targetPos, Math.min(1, dt * 15));
     } else if (mode === 'cockpit') {
       const [ox, oy, oz] = racer.spec.cockpitCam;
-      targetPos.copy(racer.pos).addScaledVector(fwd, -oz - gBack * 0.28).add(new THREE.Vector3(ox + shX * 0.35, oy + shY * 0.35 + brakeDip * 0.022, 0));
+      targetPos.copy(racer.pos).addScaledVector(fwd, -oz - gBack * 0.022).add(new THREE.Vector3(ox + shX * 0.16, oy + shY * 0.16 + brakeDip * 0.004, 0)); // 頭部位移很小，才不會穿過方向盤
       lookTarget.copy(racer.pos).addScaledVector(fwd, 35).add(new THREE.Vector3(0, oy - 0.08 + slopeSin * 34 + brakeDip * 0.34, 0));
       cam.position.copy(targetPos);
     } else {
@@ -1614,7 +1629,7 @@ class TaichungGPGame {
       }
       if (threats.length > 0) {
         const cx = w * 0.5;
-        const cy = h - (document.documentElement.classList.contains('touch-on') ? Math.min(170, h * 0.42) : 150);
+        const cy = h - (document.documentElement.classList.contains('touch-on') ? Math.min(170, h * 0.42) : 62);
         const rArc = 38;
         ctx.save();
         // Subtle base radar ring + tiny center F1 chevron
@@ -2152,7 +2167,7 @@ class TaichungGPGame {
       this._renderView(this.cameraP1);
     } else if (this.selectedMode === 'split' && this.p1 && this.p2) {
       const halfW = Math.floor(w / 2);
-      this.renderer.setScissorTest(true);
+      this.renderer.setScissorTest(true); MIRROR.uMirOn.value = 0;
 
       // Left Viewport: Player 1
       this._updateCamera(this.cameraP1, this.p1, dt, halfW / h);
