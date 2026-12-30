@@ -93,3 +93,7 @@
 .rotate-hint svg { width: 132px; height: 132px; fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; } .rotate-hint path { stroke: var(--yellow); } .rotate-hint .ph { transform-origin: 60px 60px; animation: turn-phone 2.4s ease-in-out infinite; }
 @keyframes turn-phone { 0%, 25% { transform: rotate(0); } 60%, 100% { transform: rotate(90deg); } }
 .rotate-hint h2 { margin: 6px 0 0; font-size: 28px; } .rotate-hint p { margin: 0; font-size: 17px; line-height: 1.5; } .rotate-hint .sm { font-size: 15px; color: var(--muted); } .rotate-hint button { margin-top: 22px; min-height: 44px; padding: 0 18px; color: #fff; text-decoration: underline; text-underline-offset: 4px; font-size: 15px; }
+
+.ios-tip { display: none; } .is-iphone .ios-tip { display: block; }
+/* iPhone 的 Safari 橫式會被網址列與分頁列吃掉三分之一高度：圖示鍵收緊，不和 DRS 重疊 */
+@media (orientation: landscape) and (max-height: 330px) { .touch-on #hud:not(.split-active) .hud-btn { min-height: 35px; } .touch-on #hud:not(.split-active) .hud-quickbar { top: calc(4px + var(--st)); } }

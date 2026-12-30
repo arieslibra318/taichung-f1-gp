@@ -1,6 +1,6 @@
 // TAICHUNG GP — 介面：車庫三步驟、比賽畫面、觸控、設定
-import { VEHICLES, TIRES, CAM_MODES, DIFFICULTIES, CIRCUITS, RELAY_ORDER } from './config.js?v=pit9';
-import { ASSISTS } from './car.js?v=pit9';
+import { VEHICLES, TIRES, CAM_MODES, DIFFICULTIES, CIRCUITS, RELAY_ORDER } from './config.js?v=pit10';
+import { ASSISTS } from './car.js?v=pit10';
 
 const $ = (id) => document.getElementById(id);
 const memo = new Map();
@@ -23,7 +23,7 @@ export class GameUI {
     this.G = game; this.step = 'car'; this.trend = []; this._t = { tower: 0, map: 0, trend: 0 };
     $('rev').innerHTML = '<i></i>'.repeat(16); this.revs = [...$('rev').children]; this._lit = -1;
     this.zones = Object.fromEntries([...document.querySelectorAll('#car-map [data-z]')].map((e) => [e.dataset.z, e])); this.wheels = [...document.querySelectorAll('#car-map [data-w]')];
-    this._steps(); this._assists(); this._touch(); this._layout(); window.addEventListener('resize', () => this._layout());
+    this._steps(); this._assists(); this._touch(); this._noZoom(); this._layout(); window.addEventListener('resize', () => this._layout());
   }
 
   // ---------- 車庫 ----------
@@ -81,7 +81,7 @@ export class GameUI {
 
   // 把車留在沒有被面板蓋住的區域
   _layout() {
-    const G = this.G, w = innerWidth, h = innerHeight, cam = G.garageCam; if (!cam) return;
+    const G = this.G, w = G.vw, h = G.vh, cam = G.garageCam; if (!cam) return;
     document.documentElement.style.setProperty('--vh', `${h / 100}px`);
     let ox = 0, oy = 0, z = 1; const narrow = w <= 820 && !(h <= 520 && w > h);
     if (G.screen === 'splash') { if (narrow) { oy = -h * 0.14; } else { oy = -h * 0.17; ox = -w * 0.10; } } else if (this.step === 'car') { if (narrow) oy = h * 0.15; else { ox = -Math.min(380, w * 0.3) / 2; oy = h * 0.05; } }
@@ -118,6 +118,31 @@ export class GameUI {
     const end = (e) => { if (e.pointerId !== pid) return; pid = null; sc.dragging = false; pad.classList.remove('pressed'); set(0); }; for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(t, end);
   }
 
+  // iPhone 會忽略 user-scalable=no：連點兩下（例如擦撞後猛按）或兩指同時按，整個網頁會被放大、按鍵跑到畫面外
+  _noZoom() {
+    if (/iPhone|iPod/.test(navigator.userAgent) && !navigator.standalone) document.documentElement.classList.add('is-iphone');
+    const G = this.G, live = () => document.documentElement.classList.contains('touch-on') && (G.screen === 'racing' || G.screen === 'countdown' || G.screen === 'spectate');
+    const FORM = 'select, input, label, textarea', opt = { passive: false, capture: true };
+    let last = 0; const at = new Map();
+    document.addEventListener('touchstart', (e) => { for (const t of e.changedTouches) at.set(t.identifier, [t.clientX, t.clientY]); if (e.cancelable && live() && !e.target.closest(`${FORM}, .modal`)) e.preventDefault(); }, opt);
+    document.addEventListener('touchmove', (e) => { if (e.cancelable && (e.touches.length > 1 || (live() && !e.target.closest('.modal')))) e.preventDefault(); }, opt);
+    document.addEventListener('touchend', (e) => {
+      const quick = e.timeStamp - last < 400; last = e.timeStamp; if (at.size > 12) at.clear(); if (!e.cancelable || e.target.closest(FORM)) return;
+      // 比賽中 touchstart 已擋掉預設動作，圖示鍵改由這裡觸發，踩著油門時也按得到
+      if (!live() && !quick) return; e.preventDefault(); const b = e.target.closest('button:not(.tc), a'); if (!b) return;
+      const t = e.changedTouches[0], q = b.getBoundingClientRect(), a = at.get(t.identifier); if (a && Math.hypot(t.clientX - a[0], t.clientY - a[1]) < 14 && t.clientX > q.left - 12 && t.clientX < q.right + 12 && t.clientY > q.top - 12 && t.clientY < q.bottom + 12) b.click();
+    }, opt);
+    for (const n of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(n, (e) => e.preventDefault(), opt);
+    // 保險：萬一還是被放大，先要求瀏覽器縮回；縮不回來就把整個畫面反向縮小，剛好貼齊看得到的範圍
+    const vv = window.visualViewport, meta = document.querySelector('meta[name=viewport]'), base = meta.content, B = document.body.style; if (!vv) return; let busy = 0;
+    const fit = () => {
+      const z = vv.scale || 1; if (z < 1.02) { if (B.transform) { B.transform = B.transformOrigin = ''; } return; }
+      B.transformOrigin = '0 0'; B.transform = `translate(${vv.pageLeft}px, ${vv.pageTop}px) scale(${1 / z})`;
+      if (!busy) { busy = 1; meta.content = `${base}, minimum-scale=1`; setTimeout(() => { meta.content = base; setTimeout(() => { busy = 0; }, 600); }, 80); }
+    };
+    vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
+  }
+
   goFullscreen() { // 手機上開賽時進全螢幕並鎖橫向；不支援就照常玩
     if (!document.documentElement.classList.contains('touch-on') || !matchMedia('(pointer: coarse)').matches) return;
     const d = document.documentElement; if (!document.fullscreenElement && d.requestFullscreen) d.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {});
@@ -127,7 +152,7 @@ export class GameUI {
   resetRace() { if (this.latch) { this.latch.drs = this.latch.ers = this.G.simCtrl.drs = this.G.simCtrl.ers = false; } this.trend = []; this._t.tower = this._t.map = 0; const c = $('delta-canvas'); c.getContext('2d').clearRect(0, 0, c.width, c.height); }
 
   tower(standings, focus, finLabel) {
-    const lead = standings[0].totalProgress, me = standings.indexOf(this.G.p1), small = innerHeight <= 520 || innerWidth <= 820, n = small ? 4 : 10; let a = 0; if (standings.length > n) a = Math.max(0, Math.min(standings.length - n, me - 1));
+    const lead = standings[0].totalProgress, me = standings.indexOf(this.G.p1), small = this.G.vh <= 520 || this.G.vw <= 820, n = small ? 4 : 10; let a = 0; if (standings.length > n) a = Math.max(0, Math.min(standings.length - n, me - 1));
     $('tower-rows').innerHTML = standings.slice(a, a + n).map((r, i) => {
       const gap = finLabel && r.finished ? '完賽' : (a + i === 0 ? '領先' : `+${Math.max(0, (lead - r.totalProgress) / 58).toFixed(1)}`);
       return `<div class="tower-row ${r === focus || r.isPlayer ? 'player' : ''}"><span class="tower-pos">${a + i + 1}</span><span class="tower-bar" style="background:${r.livery.badge}"></span><span>${r.code}</span><span class="tower-gap">${gap}</span></div>`;

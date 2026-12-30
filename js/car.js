@@ -1,9 +1,9 @@
 // TAICHUNG GP — Blender GLB Model Bank, Livery Rig, Arcade-Sim F1 Physics & AI
 import * as THREE from '../vendor/three.module.js';
-import { VEHICLES, TIRES } from './config.js?v=pit9';
-import { ImpactFX, initBody, resetBody, stepBody, collideWall, recover, SURFACES } from './impact.js?v=pit9';
-import { bakeTemplate, assemble, farGeometry, CarBody } from './carbake.js?v=pit9';
-import { paintify, tyreMaterial, addWheelOverlays, makeBoost } from './carlook.js?v=pit9';
+import { VEHICLES, TIRES } from './config.js?v=pit10';
+import { ImpactFX, initBody, resetBody, stepBody, collideWall, recover, SURFACES } from './impact.js?v=pit10';
+import { bakeTemplate, assemble, farGeometry, CarBody } from './carbake.js?v=pit10';
+import { paintify, tyreMaterial, addWheelOverlays, makeBoost } from './carlook.js?v=pit10';
 
 // ==================== PROCEDURAL AAA AUTOMOTIVE PBR MATERIAL LAB ====================
 // Generates high-resolution metallic micro-flake clearcoat normals, 2x2 diagonal twill carbon weave,
@@ -1153,7 +1153,8 @@ export class Racer {
     this.slipstream += (targetSlip - this.slipstream) * Math.min(1, dt * 6);
 
     // 2. ERS Battery Logic (depletes on Overtake boost, regens on braking + gentle passive MGU-H recovery)
-    const wantErs = input.ers && this.ersEnergy > 2 && input.throttle > 0.2;
+    if (!input.ers || this.ersEnergy > 12) this._ersDry = false; else if (this.ersEnergy <= 2) this._ersDry = true; // 用光後要放開或充到 12 才能再開，避免一直開開關關
+    const wantErs = input.ers && !this._ersDry && this.ersEnergy > 2 && input.throttle > 0.2;
     if (wantErs && !this.ersActive && this.isPlayer && this.playerIndex === 1 && audio) {
       audio.playERS();
     }
@@ -1457,6 +1458,7 @@ export class Racer {
     const kmh = Math.max(0, this.speed * 3.6);
     let g = 1;
     while (g < 8 && kmh > gearMax[g]) g++;
+    if (g === this.prevGear - 1 && kmh > gearMax[g] - 7) g = this.prevGear; // 降檔留 7 km/h 緩衝，速度卡在換檔點時不會來回跳檔
     this.gear = this.speed < -0.5 ? 0 : g; // 0 = R
     if (this.gear !== this.prevGear && this.gear > 0 && this.prevGear > 0) {
       const shiftedUp = this.gear > this.prevGear;

@@ -2,16 +2,16 @@
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=pit9';
-import { TaichungCircuit } from './track.js?v=pit9';
-import { ModelBank, RaceVFX, Racer } from './car.js?v=pit9';
-import { Cockpit } from './carlook.js?v=pit9';
-import { GameUI, setText } from './ui.js?v=pit9';
-import { RaceAudio } from './audio.js?v=pit9';
-import { WORLD_ATMOS, skyEnvironment, U } from './realism.js?v=pit9';
-import { RoadMirror, MIRROR } from './mirror.js?v=pit9';
-import { PostFX } from './postfx.js?v=pit9';
-import { collideCars, loadMasses, resetBody } from './impact.js?v=pit9';
+import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=pit10';
+import { TaichungCircuit } from './track.js?v=pit10';
+import { ModelBank, RaceVFX, Racer } from './car.js?v=pit10';
+import { Cockpit } from './carlook.js?v=pit10';
+import { GameUI, setText } from './ui.js?v=pit10';
+import { RaceAudio } from './audio.js?v=pit10';
+import { WORLD_ATMOS, skyEnvironment, U } from './realism.js?v=pit10';
+import { RoadMirror, MIRROR } from './mirror.js?v=pit10';
+import { PostFX } from './postfx.js?v=pit10';
+import { collideCars, loadMasses, resetBody } from './impact.js?v=pit10';
 
 const PB_KEY = 'taichung_gp_pb_v1';
 const RELAY_PB_KEY = 'taichung_gp_relay_pb_v2';
@@ -35,9 +35,11 @@ class TaichungGPGame {
     this.canvas = document.getElementById('gl-canvas');
     this.fxCanvas = document.getElementById('speedfx-canvas');
     this.fxCtx = this.fxCanvas ? this.fxCanvas.getContext('2d') : null;
+    // 一律用畫布在版面上的大小；iPhone 被放大時 innerWidth 會跟著變，不能拿來排版
+    this._measure();
     if (this.fxCanvas) {
-      this.fxCanvas.width = window.innerWidth;
-      this.fxCanvas.height = window.innerHeight;
+      this.fxCanvas.width = this.vw;
+      this.fxCanvas.height = this.vh;
     }
     this._camShakePhase = 0;
     this._camGBack = 0;
@@ -51,7 +53,7 @@ class TaichungGPGame {
     this._splashAngle = 0.62;
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.setSize(this.vw, this.vh, false);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.16;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -63,10 +65,10 @@ class TaichungGPGame {
     this._resScale = 1;
     this._perf = { t: 0, n: 0, step: 0 };
     this.scene = new THREE.Scene();
-    this.cameraP1 = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 3200);
-    this.cameraP2 = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 2800);
-    this.garageCam = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 150);
-    const narrow = (window.innerWidth / Math.max(1, window.innerHeight)) < 1.38;
+    this.cameraP1 = new THREE.PerspectiveCamera(62, this.vw / Math.max(1, this.vh), 0.2, 3200);
+    this.cameraP2 = new THREE.PerspectiveCamera(62, this.vw / Math.max(1, this.vh), 0.2, 2800);
+    this.garageCam = new THREE.PerspectiveCamera(40, this.vw / Math.max(1, this.vh), 0.1, 150);
+    const narrow = (this.vw / Math.max(1, this.vh)) < 1.38;
     this.garageCam.position.set(narrow ? 5.9 : 4.8, narrow ? 2.35 : 2.05, narrow ? 6.4 : 5.2);
 
     this.controls = new OrbitControls(this.garageCam, this.canvas);
@@ -137,6 +139,7 @@ class TaichungGPGame {
     this._initShowroomCar();
 
     window.addEventListener('resize', () => this._onResize());
+    if (window.ResizeObserver) new ResizeObserver(() => { if (this.canvas.offsetWidth !== this.vw || this.canvas.offsetHeight !== this.vh) { this._onResize(); this.ui._layout(); } }).observe(this.canvas); // 網址列收合、轉向時有些手機不送 resize
     this.clock = new THREE.Clock();
     this._loop();
   }
@@ -620,7 +623,7 @@ class TaichungGPGame {
     this.controls.enabled = name === 'garage';
     if (name === 'garage') this._refreshCircuitUI();
     if (name === 'garage') {
-      const narrow = (window.innerWidth / Math.max(1, window.innerHeight)) < 1.38;
+      const narrow = (this.vw / Math.max(1, this.vh)) < 1.38;
       this.controls.target.set(0, 0.55, 0);
       this.garageCam.position.set(narrow ? 5.9 : 4.8, narrow ? 2.35 : 2.05, narrow ? 6.4 : 5.2);
       this.controls.update();
@@ -953,7 +956,7 @@ class TaichungGPGame {
 
   // 手機比賽固定橫向：直著拿時整場停住並提示，轉橫後自動繼續（iPhone 的瀏覽器不允許網頁鎖方向）
   _holdForLandscape(dt) {
-    const w = window.innerWidth, h = window.innerHeight, race = this.screen === 'countdown' || this.screen === 'racing';
+    const w = this.vw, h = this.vh, race = this.screen === 'countdown' || this.screen === 'racing';
     const want = race && h > w && Math.min(w, h) < 600 && !this._allowPortrait && document.documentElement.classList.contains('touch-on') && this.selectedMode !== 'split';
     if (want) this._rotT = 0.7; else if (this._rotT > 0) this._rotT -= Math.min(0.1, dt);
     const on = want || (race && this._rotT > 0);
@@ -2003,9 +2006,11 @@ class TaichungGPGame {
     try { localStorage.setItem(PB_KEY, JSON.stringify(data)); } catch (_) {}
   }
 
+  _measure() { this.vw = this.canvas.offsetWidth || window.innerWidth; this.vh = this.canvas.offsetHeight || window.innerHeight; }
+
   _onResize() {
-    const w = window.innerWidth, h = window.innerHeight;
-    this.renderer.setSize(w, h);
+    this._measure(); const w = this.vw, h = this.vh;
+    this.renderer.setSize(w, h, false);
     if (this.fxCanvas) { this.fxCanvas.width = w; this.fxCanvas.height = h; }
     const aspect = w / Math.max(1, h);
     this.garageCam.aspect = aspect;
@@ -2050,7 +2055,7 @@ class TaichungGPGame {
       if (this.brakeGlowLight) this.brakeGlowLight.intensity = 0;
       if (this.fxCtx) this.fxCtx.clearRect(0, 0, this.fxCanvas.width, this.fxCanvas.height);
       this.renderer.setScissorTest(false);
-      this.renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+      this.renderer.setViewport(0, 0, this.vw, this.vh);
       if (this.screen === 'splash') this._renderView(this.garageCam); else this.renderer.render(this.scene, this.garageCam);
       return;
     }
@@ -2232,7 +2237,7 @@ class TaichungGPGame {
     this._updateHeadlights();
 
     // Render Single-Viewport, Post-Race Live Spectator, or 2P Split-Screen!
-    const w = window.innerWidth, h = window.innerHeight;
+    const w = this.vw, h = this.vh;
     if (this.screen === 'spectate') {
       this.renderer.setScissorTest(false);
       this.renderer.setViewport(0, 0, w, h);

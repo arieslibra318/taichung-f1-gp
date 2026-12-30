@@ -198,16 +198,52 @@ export class RaceAudio {
     this._overrunTimer = 0;
     this._shiftCutUntil = 0;
     this._blipBoost = 0;
+    // 手機：緩衝加長、效果精簡，並濾掉小喇叭放不出來的低頻
+    this.lite = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    this._dt = 1 / 60; this._tLast = 0; this._gl = new Map(); this._tg = new Map(); this._popAt = -9; this._ersAt = -9; this._bovAt = -9;
+    if (typeof document !== 'undefined') {
+      // 切到別的 App 就停、回來再接上；iPhone 來電或鎖定後要等下一次觸碰才能恢復
+      const wake = () => { if (this.ctx && !document.hidden && this.ctx.state !== 'running' && this.ctx.state !== 'closed') this.ctx.resume().catch(() => {}); };
+      document.addEventListener('visibilitychange', () => { if (document.hidden) { if (this.ctx && this.ctx.state === 'running') this.ctx.suspend().catch(() => {}); } else wake(); });
+      for (const e of ['pointerup', 'touchend', 'keydown']) window.addEventListener(e, wake, { passive: true });
+    }
+  }
+
+  // 平滑時鐘：緩衝加長後 currentTime 是一大塊一大塊跳的，用系統時鐘補成連續
+  _clock() {
+    const ct = this.ctx.currentTime, p = performance.now() / 1000, d = ct - p;
+    if (this._off === undefined || Math.abs(d - this._off) > 0.15) this._off = d; else this._off += (d - this._off) * 0.02;
+    return Math.max(ct, p + this._off);
+  }
+
+  // 音高：從上一個目標直線滑到下一個，長度跟著畫面更新間隔走，30 格也不會聽到階梯
+  _glide(param, v, now) {
+    const q = this._gl.get(param), T = now + Math.min(0.10, Math.max(0.018, this._dt * 1.45));
+    if (!q) { param.setValueAtTime(v, now); this._gl.set(param, { v, t: now }); return; }
+    if (Math.abs(v - q.v) < Math.abs(v) * 0.0006 && q.t < now) return;
+    if (q.t < now) param.setValueAtTime(q.v, now);
+    const t = Math.max(T, q.t + 0.004); param.linearRampToValueAtTime(v, t); q.v = v; q.t = t;
+  }
+
+  // 音量與濾波：沒變就不重送，時間常數不短於一格畫面
+  _to(param, v, now, tau) {
+    const o = this._tg.get(param); if (o !== undefined && Math.abs(v - o) < 0.0002 + Math.abs(v) * 0.004) return;
+    this._tg.set(param, v); param.setTargetAtTime(v, now, Math.max(tau, this._dt * 0.75));
   }
 
   ensure() {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') this.ctx.resume().catch(() => {});
       return this.ctx;
     }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
-    this.ctx = new AC();
+    try { this.ctx = this.lite ? new AC({ latencyHint: 0.06 }) : new AC(); } catch (_) { this.ctx = new AC(); }
+    this._buildMaster();
+    return this.ctx;
+  }
+
+  _buildMaster() {
 
     // Master Broadcast Dynamics Compressor -> glues raw F1 scream, pops & wind cleanly with ZERO harsh clipping!
     this.compressor = this.ctx.createDynamicsCompressor();
@@ -216,19 +252,20 @@ export class RaceAudio {
     this.compressor.ratio.value = 5.5;
     this.compressor.attack.value = 0.003;
     this.compressor.release.value = 0.09;
+    if (this.lite) { this.compressor.threshold.value = -11; this.compressor.ratio.value = 3.2; this.compressor.attack.value = 0.006; this.compressor.release.value = 0.22; }
 
     this.master = this.ctx.createGain();
     this.master.gain.value = Math.max(0.0001, this.masterVol * 0.60);
-    this.master.connect(this.compressor);
-    this.compressor.connect(this.ctx.destination);
+    if (this.lite) { // 手機喇叭放不出 120 Hz 以下，卻會觸發壓縮把引擎聲壓下去：先濾掉
+      const hp = this.ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 125; hp.Q.value = 0.6; this.master.connect(hp); hp.connect(this.compressor);
+    } else this.master.connect(this.compressor);
+    if (this.lite) { const up = this.ctx.createGain(); up.gain.value = 1.35; this.compressor.connect(up); up.connect(this.ctx.destination); } else this.compressor.connect(this.ctx.destination);
 
     // Shared 2-second white noise buffer for airbox intake, wind, tire scrub & exhaust cracks
     const nb = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate);
     const nd = nb.getChannelData(0);
     for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
     this._noiseBuf = nb;
-
-    return this.ctx;
   }
 
   _makeSaturationCurve(amount = 4.0) {
@@ -255,7 +292,7 @@ export class RaceAudio {
   }
 
   setVolume(kind, val01) {
-    const v = Math.max(0, Math.min(1, Number(val01)));
+    const v = Math.max(0, Math.min(1, Number(val01))); this._tg.clear();
     if (kind === 'master') {
       this.masterVol = v;
       if (this.master && this.ctx) {
@@ -270,7 +307,7 @@ export class RaceAudio {
   }
 
   setFlag(key, val) {
-    this.flags[key] = !!val;
+    this.flags[key] = !!val; this._tg.clear();
     if (key === 'engine' && this.nodes && this.ctx) {
       this.nodes.outGain.gain.setTargetAtTime(this.flags.engine && this.running ? 0.34 : 0.0001, this.ctx.currentTime, 0.05);
     }
@@ -298,7 +335,7 @@ export class RaceAudio {
 
     const shaper = ctx.createWaveShaper();
     shaper.curve = this._makeSaturationCurve(cfg.drive);
-    shaper.oversample = '2x';
+    shaper.oversample = this.lite ? 'none' : '2x';
 
     // 3-Band Exhaust Manifold & Carbon Airbox Formant Resonators
     const f1 = ctx.createBiquadFilter();
@@ -381,7 +418,8 @@ export class RaceAudio {
     const raspGate = ctx.createGain(); raspGate.gain.value = 0.0; const raspMod = ctx.createGain(); raspMod.gain.value = 0.5; oscSub.connect(raspMod); raspMod.connect(raspGate.gain); const gRasp = ctx.createGain(); gRasp.gain.value = 0;
     rasp.connect(raspBP); raspBP.connect(raspGate); raspGate.connect(gRasp); rasp.start();
 
-    hpCut.connect(rough); gRasp.connect(rough); rough.connect(cabin); cabin.connect(outGain);
+    const cut = ctx.createGain(); // 換檔斷油：直接排在聲音時間軸上，長度不受畫面格數影響
+    hpCut.connect(rough); gRasp.connect(rough); rough.connect(cut); cut.connect(cabin); cabin.connect(outGain);
 
     // 2. Carbon Airbox Induction Throat Noise (opens wide directly with throttle behind helmet!)
     const intakeSrc = ctx.createBufferSource();
@@ -434,7 +472,7 @@ export class RaceAudio {
     tireSrc.start();
 
     // 7. Procedural Concrete/Marble Tunnel Vault Convolver Reverb Bus (booms inside all 5 tunnels!)
-    const irLen = Math.floor(ctx.sampleRate * 1.18);
+    const irLen = Math.floor(ctx.sampleRate * (this.lite ? 0.62 : 1.18));
     const irBuf = ctx.createBuffer(2, irLen, ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
       const chd = irBuf.getChannelData(ch);
@@ -450,7 +488,7 @@ export class RaceAudio {
     tunnelRes.type = 'peaking'; tunnelRes.frequency.value = 280; tunnelRes.Q.value = 1.5; tunnelRes.gain.value = 7.5;
     const tunnelGain = ctx.createGain();
     tunnelGain.gain.value = 0.0001;
-    hpCut.connect(tunnelConv);
+    // 回音很吃運算，進隧道才接上（見 updateEngine）
     tunnelConv.connect(tunnelRes);
     tunnelRes.connect(tunnelGain);
     tunnelGain.connect(this.master);
@@ -483,7 +521,7 @@ export class RaceAudio {
     const roadSrc = ctx.createBufferSource(); roadSrc.buffer = this._noiseBuf; roadSrc.loop = true; roadSrc.playbackRate.value = 0.6; const roadLP = ctx.createBiquadFilter(); roadLP.type = 'lowpass'; roadLP.frequency.value = 180; const roadGain = ctx.createGain(); roadGain.gain.value = 0.0001; roadSrc.connect(roadLP); roadLP.connect(roadGain); roadGain.connect(this.master); roadSrc.start();
 
     this.nodes = {
-      oscOff, gOff, rough, roughOsc, roughG, rasp, raspBP, gRasp, cabin, sq, jitSrc2, roadSrc, roadLP, roadGain,
+      cut, oscOff, gOff, rough, roughOsc, roughG, rasp, raspBP, gRasp, cabin, sq, jitSrc2, roadSrc, roadLP, roadGain,
       oscA, oscB, oscSub, oscTop, gA, gB, gSub, gTop, jitSrc, jitGain,
       preMix, shaper, f1, f2, f3, toneLP, hpCut, outGain,
       intakeSrc, intakeBP, intakeGain,
@@ -495,6 +533,10 @@ export class RaceAudio {
       kerbOsc, kerbFilt, kerbGain,
       brakeSrc, brakeBP, brakeLP, brakeGain,
     };
+    // 濾波器係數每 128 個取樣算一次就夠，不必每個取樣重算
+    for (const k in this.nodes) { const v = this.nodes[k]; if (v && v instanceof BiquadFilterNode) this._kRate(v); }
+    for (const f of [deHarsh, warmLP, jitLP, jitLP2, sq[0].b, sq[1].b]) this._kRate(f);
+    this._gl.clear(); this._tg.clear(); this._tLast = 0; this._revOn = false; this._revOff = 0;
     this.running = true;
     this._blipBoost = 0;
     this._shiftCutUntil = 0;
@@ -505,14 +547,17 @@ export class RaceAudio {
     if (this.flags.bgm) this.startBGM();
   }
 
+  _kRate(f) { for (const k of ['frequency', 'Q', 'gain', 'detune']) { try { f[k].automationRate = 'k-rate'; } catch (_) {} } }
+
   updateEngine(rpmRatio, throttle, ersActive, drsActive, speedRatio, tireLoad = 0, slipstream = 0, tunnelBlend = 0, kerbIntensity = 0, gainScale = 1.0, pitLimiter = false, brakeAmount = 0) {
     if (!this.ctx || !this.nodes || !this.running) return;
-    const now = this.ctx.currentTime;
+    const now = this._clock(), dt = this._tLast ? Math.min(0.12, Math.max(0.001, now - this._tLast)) : this._dt; this._tLast = now;
+    this._dt += (Math.min(0.07, dt) - this._dt) * 0.12; const fr = dt * 60; // 以每秒 60 格為準換算
     const cfg = this.cfg;
     const n = this.nodes;
 
     // Decay transient downshift rev-match blip smoothly
-    this._blipBoost = Math.max(0, this._blipBoost * 0.84 - 0.006);
+    this._blipBoost = Math.max(0, this._blipBoost * Math.pow(0.84, fr) - 0.006 * fr);
     const r = Math.max(0.04, Math.min(1.06, rpmRatio + this._blipBoost));
     const rpm = cfg.idleRpm + r * (cfg.maxRpm - cfg.idleRpm);
 
@@ -521,11 +566,10 @@ export class RaceAudio {
     const fFire = (cfg.pulsesPerRev * rpm) / 60.0;
 
     // Ignition-cut brief dip right during upshift spark-cut (45ms crisp "BRAAAP-[cut]-BRAAAP!")
-    const inCut = now < this._shiftCutUntil;
-    const load = inCut ? 0.14 : (0.38 + throttle * 0.62);
+    const load = 0.38 + throttle * 0.62;
 
     // Subtle rev-limiter flutter only right at redline (smooth steady hum on Pit Limiter — zero harsh chop!)
-    const limiterChop = (!cfg.isEV && r > 1.018 && Math.sin(now * 145) > 0.40) ? 0.55 : 1.0;
+    const lim = !cfg.isEV && r > 1.018, limiterChop = lim ? 0.84 : 1.0; // 紅線的抖動改由 roughOsc 產生，不受畫面格數影響
 
     // Master Engine Output Gain (warm, comfortable loudness — never shrill or blaring!)
     const standstillIdle = (speedRatio < 0.02 && throttle < 0.06) ? 0.52 : 1.0;
@@ -534,75 +578,74 @@ export class RaceAudio {
     const targetGain = this.flags.engine
       ? Math.max(0.0001, (0.105 + 0.105 * load + (ersActive ? 0.02 : 0)) * limiterChop * standstillIdle * pitCalm * Math.max(0.15, gainScale) * engScale)
       : 0.0001;
-    n.outGain.gain.setTargetAtTime(targetGain, now, inCut ? 0.008 : 0.028);
+    this._to(n.outGain.gain, targetGain, now, 0.028);
 
     // Smooth exhaust saturation under full throttle (warm rounded warmth, never brittle clipping!)
-    n.preMix.gain.setTargetAtTime(0.48 + throttle * 0.44, now, 0.028);
+    this._to(n.preMix.gain, 0.48 + throttle * 0.44, now, 0.028);
 
     // Update exact multi-order engine frequencies (razor-fast 14ms response for instant downshift blips!)
-    const tau = 0.014;
-    n.oscA.frequency.setTargetAtTime(fFire, now, tau);
-    n.oscB.frequency.setTargetAtTime(fFire * cfg.bankDetune, now, tau);
-    n.oscSub.frequency.setTargetAtTime(fFire * cfg.subRatio, now, tau);
-    n.oscTop.frequency.setTargetAtTime(fFire * 1.998, now, tau);
+    this._glide(n.oscA.frequency, fFire, now);
+    this._glide(n.oscB.frequency, fFire * cfg.bankDetune, now);
+    this._glide(n.oscSub.frequency, fFire * cfg.subRatio, now);
+    this._glide(n.oscTop.frequency, fFire * 1.998, now);
 
     // 負載層次：補油飽滿、收油空洞；低轉粗糙；排氣撕裂聲隨油門與轉速
-    const ld = this._ld = (this._ld ?? 0) + ((inCut ? 0 : throttle) - (this._ld ?? 0)) * 0.35;
-    n.gA.gain.setTargetAtTime(0.16 + 0.27 * ld, now, 0.03); n.gB.gain.setTargetAtTime(0.13 + 0.26 * ld, now, 0.03);
-    n.oscOff.frequency.setTargetAtTime(fFire * 0.5, now, tau); n.gOff.gain.setTargetAtTime(cfg.isEV ? 0 : (1 - ld) * (0.10 + 0.20 * r), now, 0.05);
-    n.roughOsc.frequency.setTargetAtTime(rpm / 120, now, tau); n.roughG.gain.setTargetAtTime(cfg.isEV ? 0 : (0.34 - 0.27 * Math.min(1, r * 1.15)) * (1.15 - 0.45 * ld), now, 0.05);
-    n.gRasp.gain.setTargetAtTime(cfg.isEV || inCut ? 0 : (0.05 + 0.20 * r * r) * (0.25 + 0.75 * ld), now, 0.03); n.raspBP.frequency.setTargetAtTime(Math.min(3000, 700 + fFire * 1.7), now, 0.03);
-    n.cabin.gain.setTargetAtTime(this.view === 'cockpit' ? -9 : (this.view === 'chase' || this.view === 'rear' ? 2.5 : 0), now, 0.1);
+    const ld = this._ld = (this._ld ?? 0) + (throttle - (this._ld ?? 0)) * (1 - Math.pow(0.65, fr));
+    this._to(n.gA.gain, 0.16 + 0.27 * ld, now, 0.03); this._to(n.gB.gain, 0.13 + 0.26 * ld, now, 0.03);
+    this._glide(n.oscOff.frequency, fFire * 0.5, now); this._to(n.gOff.gain, cfg.isEV ? 0 : (1 - ld) * (0.10 + 0.20 * r), now, 0.05);
+    this._glide(n.roughOsc.frequency, lim ? 21 : rpm / 120, now); this._to(n.roughG.gain, cfg.isEV ? 0 : lim ? 0.30 : (0.34 - 0.27 * Math.min(1, r * 1.15)) * (1.15 - 0.45 * ld), now, 0.05);
+    this._to(n.gRasp.gain, cfg.isEV ? 0 : (0.05 + 0.20 * r * r) * (0.25 + 0.75 * ld), now, 0.03); this._to(n.raspBP.frequency, Math.min(3000, 700 + fFire * 1.7), now, 0.03);
+    this._to(n.cabin.gain, this.view === 'cockpit' ? -9 : (this.view === 'chase' || this.view === 'rear' ? 2.5 : 0), now, 0.1);
     // 渦輪車收油洩壓
-    if (cfg.turboLevel > 0 && !cfg.isEV && this.flags.sfx && throttle < 0.1 && this._lastThrottle > 0.6 && r > 0.5) this._noise(now, 0.26, { f: 3400, f1: 900, q: 1.1, gain: 0.10, attack: 0.01, out: this.master });
+    if (cfg.turboLevel > 0 && !cfg.isEV && this.flags.sfx && throttle < 0.1 && this._lastThrottle > 0.6 && r > 0.5 && now - this._bovAt > 0.7) { this._bovAt = now; this._noise(now, 0.26, { f: 3400, f1: 900, q: 1.1, gain: 0.10, attack: 0.01, out: this.master }); }
 
     // Gentle warm upper harmonic swell (never piercing!)
     const screamZone = Math.pow(Math.max(0, r - 0.40) / 0.60, 1.5);
-    n.gTop.gain.setTargetAtTime((cfg.isEV ? 0.035 : 0.05 + screamZone * 0.09) * (0.55 + throttle * 0.45), now, 0.028);
-    n.jitGain.gain.setTargetAtTime(cfg.isEV ? 1.2 : (8 + r * 16 + throttle * 8), now, 0.04);
+    this._to(n.gTop.gain, (cfg.isEV ? 0.035 : 0.05 + screamZone * 0.09) * (0.55 + throttle * 0.45), now, 0.028);
+    this._to(n.jitGain.gain, cfg.isEV ? 1.2 : (8 + r * 16 + throttle * 8), now, 0.04);
 
     // Warm Dynamic Low-Pass Exhaust Filter capped at 3.5 kHz for silky fatigue-free listening!
     const cutoff = Math.min(3500, (cfg.isEV ? 1150 : 880) + fFire * (1.75 + throttle * 1.35) + screamZone * 850);
-    n.toneLP.frequency.setTargetAtTime(cutoff, now, 0.025);
+    this._to(n.toneLP.frequency, cutoff, now, 0.025);
 
     // Carbon Airbox Induction Throat Roar (warm chest-mid resonance)
-    const intakeLvl = (!cfg.isEV && this.flags.engine && !inCut)
+    const intakeLvl = (!cfg.isEV && this.flags.engine)
       ? Math.max(0.0001, (0.012 + throttle * 0.055) * (0.4 + r * 0.7))
       : 0.0001;
-    n.intakeGain.gain.setTargetAtTime(intakeLvl, now, 0.03);
-    n.intakeBP.frequency.setTargetAtTime(Math.min(1450, 420 + fFire * 0.82), now, 0.03);
+    this._to(n.intakeGain.gain, intakeLvl, now, 0.03);
+    this._to(n.intakeBP.frequency, Math.min(1450, 420 + fFire * 0.82), now, 0.03);
 
     // Subtle Straight-Cut Sequential Gearbox Whine (warm mid-band, capped <= 1.65 kHz!)
     const spd = Math.max(0, Math.min(1.2, speedRatio));
     if (spd > 0.04 && this.flags.engine) {
       const gFreq = Math.min(1650, 340 + spd * 1180);
       const gVol = cfg.gearWhine * Math.min(1.0, spd * 1.5) * (throttle < 0.2 ? 1.15 : 0.80);
-      n.gearOsc.frequency.setTargetAtTime(gFreq, now, 0.028);
-      n.gearBP.frequency.setTargetAtTime(gFreq, now, 0.028);
-      n.gearGain.gain.setTargetAtTime(Math.max(0.0001, gVol), now, 0.04);
+      this._glide(n.gearOsc.frequency, gFreq, now);
+      this._to(n.gearBP.frequency, gFreq, now, 0.028);
+      this._to(n.gearGain.gain, Math.max(0.0001, gVol), now, 0.04);
     } else {
-      n.gearGain.gain.setTargetAtTime(0.0001, now, 0.04);
+      this._to(n.gearGain.gain, 0.0001, now, 0.04);
     }
 
     // Gentle Turbo / MGU-K Spool Hum (kept below 2.8 kHz so never piercing!)
     if (cfg.turboLevel > 0 && this.flags.engine) {
       const tFreq = Math.min(2800, 1250 + r * 1250 + (ersActive ? 280 : 0) + spd * 260);
       const tVol = cfg.turboLevel * (0.25 + throttle * 0.75 + (ersActive ? 0.35 : 0)) * Math.min(1, r * 1.2);
-      n.turboOsc.frequency.setTargetAtTime(tFreq, now, 0.04);
-      n.turboGain.gain.setTargetAtTime(Math.max(0.0001, tVol), now, 0.05);
+      this._glide(n.turboOsc.frequency, tFreq, now);
+      this._to(n.turboGain.gain, Math.max(0.0001, tVol), now, 0.05);
     } else {
-      n.turboGain.gain.setTargetAtTime(0.0001, now, 0.05);
+      this._to(n.turboGain.gain, 0.0001, now, 0.05);
     }
 
     // Throttle-Off Exhaust Overrun Burble & Crackles (authentic F1 off-throttle header pops!)
     if (!cfg.isEV && this.flags.sfx && throttle < 0.12 && r > 0.44 && speedRatio > 0.25) {
       if (this._lastThrottle >= 0.28) {
-        this._playExhaustPop(0.55 + r * 0.35); // Immediate lift-off pop!
+        if (now - this._popAt > 0.4) this._playExhaustPop(0.55 + r * 0.35); // Immediate lift-off pop!
       }
-      this._overrunTimer -= 0.016;
+      this._overrunTimer -= dt;
       if (this._overrunTimer <= 0) {
         this._overrunTimer = 0.06 + Math.random() * 0.14;
-        if (Math.random() < cfg.crackleProb) {
+        if (Math.random() < cfg.crackleProb && now - this._popAt > 0.05) {
           this._playExhaustPop(0.24 + Math.random() * 0.32);
         }
       }
@@ -613,73 +656,75 @@ export class RaceAudio {
     const wGain = this.flags.sfx
       ? Math.max(0.0001, Math.pow(Math.max(0, spd - 0.28), 1.65) * (0.14 + (drsActive ? 0.04 : 0) + slipstream * 0.06))
       : 0.0001;
-    n.windGain.gain.setTargetAtTime(wGain, now, 0.05);
-    n.windFilt.frequency.setTargetAtTime(260 + spd * 1050 + (drsActive ? 200 : 0), now, 0.05);
+    this._to(n.windGain.gain, wGain, now, 0.05);
+    this._to(n.windFilt.frequency, 260 + spd * 1050 + (drsActive ? 200 : 0), now, 0.05);
 
-    n.roadGain.gain.setTargetAtTime(this.flags.sfx ? Math.max(0.0001, Math.min(1, spd) * 0.17) : 0.0001, now, 0.06); n.roadLP.frequency.setTargetAtTime(90 + spd * 190, now, 0.06);
+    this._to(n.roadGain.gain, this.flags.sfx ? Math.max(0.0001, Math.min(1, spd) * 0.17) : 0.0001, now, 0.06); this._to(n.roadLP.frequency, 90 + spd * 190, now, 0.06);
     // Tire Load Friction Scrub
     const tl = Math.max(0, Math.min(1, tireLoad));
-    n.tireGain.gain.setTargetAtTime(this.flags.sfx ? Math.max(0.0001, tl * 0.15) : 0.0001, now, 0.035);
-    n.tireFilt.frequency.setTargetAtTime(980 + tl * 680, now, 0.045);
+    this._to(n.tireGain.gain, this.flags.sfx ? Math.max(0.0001, tl * 0.15) : 0.0001, now, 0.035);
+    this._to(n.tireFilt.frequency, 980 + tl * 680, now, 0.045);
 
     // Concrete/Marble Tunnel Vault Reverb Resonance (booms realistically inside all 5 tunnels!)
     const tb = Math.max(0, Math.min(1, tunnelBlend));
     const revGain = this.flags.engine ? Math.max(0.0001, tb * (0.34 + 0.36 * load) * engScale) : 0.0001;
-    n.tunnelGain.gain.setTargetAtTime(revGain, now, 0.06);
+    this._to(n.tunnelGain.gain, revGain, now, 0.06);
+
+    if (tb > 0.01) { this._revOff = now + 1.3; if (!this._revOn) { this._revOn = true; n.hpCut.connect(n.tunnelConv); } } else if (this._revOn && now > this._revOff) { this._revOn = false; try { n.hpCut.disconnect(n.tunnelConv); } catch (_) {} }
 
     // Tactile Kerb Chatter Rumble
     const ki = Math.max(0, Math.min(1, kerbIntensity));
-    n.kerbGain.gain.setTargetAtTime(this.flags.sfx ? Math.max(0.0001, ki * 0.25) : 0.0001, now, 0.02);
-    n.kerbOsc.frequency.setTargetAtTime(24 + spd * 44, now, 0.025);
+    this._to(n.kerbGain.gain, this.flags.sfx ? Math.max(0.0001, ki * 0.25) : 0.0001, now, 0.02);
+    this._to(n.kerbOsc.frequency, 24 + spd * 44, now, 0.025);
 
     // Weighty Carbon-Ceramic Brake Disc Bite Friction (strong tactile braking feedback without shrillness!)
     if (n.brakeGain && n.brakeBP) {
       const bAmt = Math.max(0, Math.min(1, brakeAmount));
       const bForce = (bAmt > 0.08 && spd > 0.06) ? bAmt * Math.min(1.0, spd * 1.8) : 0;
       const bVol = this.flags.sfx ? Math.max(0.0001, bForce * 0.26) : 0.0001;
-      n.brakeGain.gain.setTargetAtTime(bVol, now, 0.025);
-      n.brakeBP.frequency.setTargetAtTime(340 + spd * 520 + bAmt * 140, now, 0.03);
+      this._to(n.brakeGain.gain, bVol, now, 0.025);
+      this._to(n.brakeBP.frequency, 340 + spd * 520 + bAmt * 140, now, 0.03);
     }
   }
 
   // 輪胎聲：slide 側滑、lock 鎖死、spin 空轉、scrub 推頭（皆 0..1）、v 車速 m/s
   setTyres({ slide = 0, lock = 0, spin = 0, scrub = 0, v = 0 } = {}) {
     if (!this.nodes || !this.ctx) return;
-    const t = this.ctx.currentTime, on = this.flags.sfx ? 1 : 0, mv = Math.min(1, v / 14), [a, b] = this.nodes.sq;
+    const t = this._clock(), on = this.flags.sfx ? 1 : 0, mv = Math.min(1, v / 14), [a, b] = this.nodes.sq;
     const howl = Math.min(1, Math.max(slide * 0.95, scrub * 0.55, spin * 0.75)) * Math.max(mv, spin * 0.8), lk = lock * mv;
     const base = 560 + 190 * Math.min(1, v / 60) + 90 * slide;
-    a.o.frequency.setTargetAtTime(lk > 0.2 ? 980 + v * 3.5 : base, t, 0.05); a.b.frequency.setTargetAtTime(lk > 0.2 ? 1500 : base * 1.9, t, 0.05);
-    b.o.frequency.setTargetAtTime(base * 1.31, t, 0.06); b.b.frequency.setTargetAtTime(base * 1.31, t, 0.06);
-    a.g.gain.setTargetAtTime(Math.max(0.0001, on * (howl * 0.13 + lk * 0.30)), t, howl + lk > 0.05 ? 0.03 : 0.09);
-    b.g.gain.setTargetAtTime(Math.max(0.0001, on * howl * 0.15), t, howl > 0.05 ? 0.04 : 0.10);
+    this._to(a.o.frequency, lk > 0.2 ? 980 + v * 3.5 : base, t, 0.05); this._to(a.b.frequency, lk > 0.2 ? 1500 : base * 1.9, t, 0.05);
+    this._to(b.o.frequency, base * 1.31, t, 0.06); this._to(b.b.frequency, base * 1.31, t, 0.06);
+    this._to(a.g.gain, Math.max(0.0001, on * (howl * 0.13 + lk * 0.30)), t, howl + lk > 0.05 ? 0.03 : 0.09);
+    this._to(b.g.gain, Math.max(0.0001, on * howl * 0.15), t, howl > 0.05 ? 0.04 : 0.10);
   }
 
   // 對手引擎：最近的三台，含距離衰減、左右聲道與都卜勒
   setRivals(list) {
-    const ctx = this.ctx; if (!ctx || !this.nodes) return; const t = ctx.currentTime;
+    const ctx = this.ctx; if (!ctx || !this.nodes) return; const t = this._clock();
     if (!this._riv) this._riv = [];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < (this.lite ? 2 : 3); i++) {
       const q = list[i]; let v = this._riv[i];
       if (q && (!v || v.prof !== q.profile)) {
         if (v) this._killRival(v); const cfg = ENGINE_PROFILES[q.profile] || ENGINE_PROFILES.v6_hybrid, o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain(), sp = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-        o.setPeriodicWave(this._makeEngineWave(ctx, cfg.harmonics)); lp.type = 'lowpass'; lp.Q.value = 0.6; lp.frequency.value = 900; g.gain.value = 0.0001; o.connect(lp); lp.connect(g); if (sp) { g.connect(sp); sp.connect(this.master); } else g.connect(this.master); o.start();
+        o.setPeriodicWave(this._makeEngineWave(ctx, cfg.harmonics)); lp.type = 'lowpass'; lp.Q.value = 0.6; lp.frequency.value = 900; this._kRate(lp); g.gain.value = 0.0001; o.connect(lp); lp.connect(g); if (sp) { g.connect(sp); sp.connect(this.master); } else g.connect(this.master); o.start();
         v = this._riv[i] = { o, lp, g, sp, cfg, prof: q.profile };
       }
       if (!v) continue;
-      if (!q) { v.g.gain.setTargetAtTime(0.0001, t, 0.12); continue; }
+      if (!q) { this._to(v.g.gain, 0.0001, t, 0.12); continue; }
       const rpm = v.cfg.idleRpm + q.rpm * (v.cfg.maxRpm - v.cfg.idleRpm), dop = 340 / Math.max(200, 340 + q.vr); // vr：遠離為正
-      v.o.frequency.setTargetAtTime(v.cfg.pulsesPerRev * rpm / 60 * dop, t, 0.03); v.lp.frequency.setTargetAtTime(Math.max(380, 2600 - q.dist * 34), t, 0.05);
-      v.g.gain.setTargetAtTime(this.flags.engine ? Math.max(0.0001, 0.17 * (0.55 + 0.45 * q.throttle) / (1 + (q.dist / 7) ** 1.7) * (this.engineVol / 0.72)) : 0.0001, t, 0.05); if (v.sp) v.sp.pan.setTargetAtTime(q.pan, t, 0.05);
+      this._glide(v.o.frequency, v.cfg.pulsesPerRev * rpm / 60 * dop, t); this._to(v.lp.frequency, Math.max(380, 2600 - q.dist * 34), t, 0.05);
+      this._to(v.g.gain, this.flags.engine ? Math.max(0.0001, 0.17 * (0.55 + 0.45 * q.throttle) / (1 + (q.dist / 7) ** 1.7) * (this.engineVol / 0.72)) : 0.0001, t, 0.05); if (v.sp) this._to(v.sp.pan, q.pan, t, 0.05);
     }
   }
-  _killRival(v) { try { v.o.stop(); v.g.disconnect(); } catch (_) {} }
+  _killRival(v) { this._gl.delete(v.o.frequency); try { v.o.stop(); v.g.disconnect(); } catch (_) {} }
   _stopRivals() { for (const v of this._riv || []) if (v) this._killRival(v); this._riv = []; }
 
   _playExhaustPop(strength = 0.5) {
     if (!this.flags.sfx || !this.ctx || !this._noiseBuf) return;
     const ctx = this.ctx;
     const now = ctx.currentTime;
-    const amp = Math.max(0.12, Math.min(1.0, strength));
+    const amp = Math.max(0.12, Math.min(1.0, strength)); this._popAt = this._clock();
 
     // Dry crisp titanium exhaust crack (band-passed impulse noise + low-mid thump!)
     const src = ctx.createBufferSource();
@@ -712,14 +757,14 @@ export class RaceAudio {
     //  - Upshift: 45ms ignition-cut torque interrupt + sharp unburnt-fuel exhaust BANG!
     //  - Downshift: rapid auto-blip rev-matching spike ("BAP-BAP-BAP-BAP!") + mechanical dog-ring snap!
     if (!this.ctx || !this.running) return;
-    const now = this.ctx.currentTime;
+    const now = this._clock();
     if (this.cfg && this.cfg.isEV) {
       // Subtle clean mechanical shift click for EVs
       this.playTone(up ? 520 : 380, 0.035, 'triangle', 0.06, up ? 740 : 260);
       return;
     }
     if (up) {
-      this._shiftCutUntil = now + 0.046;
+      const n = this.nodes; if (n && now > this._shiftCutUntil) { const g = n.cut.gain, d = this.lite ? 0.66 : 0.48; g.cancelScheduledValues(now); g.setValueAtTime(1, now); g.linearRampToValueAtTime(d, now + 0.008); g.setValueAtTime(d, now + 0.034); g.linearRampToValueAtTime(1, now + 0.066); this._shiftCutUntil = now + 0.09; }
       if (this.flags.sfx) {
         this._playExhaustPop(0.72 + Math.min(0.28, rpmRatio * 0.25));
       }
@@ -773,6 +818,7 @@ export class RaceAudio {
   }
 
   setPaused(paused) {
+    this._gl.forEach((q) => { q.t = Math.min(q.t, 0); }); this._tg.clear(); this._tLast = 0;
     this.setScrape(0); if (paused) this.setRivals([]);
     if (!this.ctx || !this.nodes) return;
     const now = this.ctx.currentTime;
@@ -869,6 +915,7 @@ export class RaceAudio {
   }
 
   playERS() {
+    if (this.ctx) { const t = this._clock(); if (t - this._ersAt < 0.5) return; this._ersAt = t; }
     this.playTone(420, 0.15, 'sine', 0.065, 1280);
   }
 
@@ -912,10 +959,10 @@ export class RaceAudio {
     this._noise(now, 0.10 + a * 0.12, { type: 'lowpass', f: soft ? 420 : 2400, f1: soft ? 120 : 240, q: 0.7, gain: 0.85 * a, out: bus });
     if (!soft) {
       this._noise(now + 0.004, 0.16 + a * 0.30, { f: metal ? 1250 : 820, f1: metal ? 520 : 340, q: 1.8, gain: 0.55 * a, out: bus });
-      for (let i = 0, n = Math.round(2 + a * 7); i < n; i++) this._noise(now + 0.012 + Math.random() * (0.05 + a * 0.20), 0.018 + Math.random() * 0.03, { type: 'highpass', f: 2600 + Math.random() * 3200, q: 0.8, gain: (0.16 + Math.random() * 0.3) * a, attack: 0.001, out: bus });
+      for (let i = 0, n = Math.round((2 + a * 7) * (this.lite ? 0.6 : 1)); i < n; i++) this._noise(now + 0.012 + Math.random() * (0.05 + a * 0.20), 0.018 + Math.random() * 0.03, { type: 'highpass', f: 2600 + Math.random() * 3200, q: 0.8, gain: (0.16 + Math.random() * 0.3) * a, attack: 0.001, out: bus });
       if (metal) for (const f of [410, 677, 1130]) { const r = ctx.createOscillator(), g = ctx.createGain(); r.type = 'triangle'; r.frequency.value = f * (0.94 + Math.random() * 0.12); g.gain.setValueAtTime(0.10 * a, now); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.10 + Math.random() * 0.16); r.connect(g); g.connect(bus); r.start(now); r.stop(now + 0.3); }
     }
-    if (dv > 6) for (let i = 0, n = Math.round(4 + a * 12); i < n; i++) this._noise(now + 0.20 + Math.random() * 1.15, 0.012 + Math.random() * 0.03, { f: 1900 + Math.random() * 4600, q: 7, gain: (0.05 + Math.random() * 0.11) * a, attack: 0.001, out: bus });
+    if (dv > 6) for (let i = 0, n = Math.round((4 + a * 12) * (this.lite ? 0.5 : 1)); i < n; i++) this._noise(now + 0.20 + Math.random() * 1.15, 0.012 + Math.random() * 0.03, { f: 1900 + Math.random() * 4600, q: 7, gain: (0.05 + Math.random() * 0.11) * a, attack: 0.001, out: bus });
   }
 
   // 連續摩擦聲：貼牆多久就響多久，音高隨滑動速度
