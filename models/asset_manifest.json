@@ -1,0 +1,247 @@
+{
+ "schema": "asset-manifest/1",
+ "generated": "2026-12-30",
+ "units": "m, kg, s",
+ "assets": {
+  "f1_f2004_legacy": {
+   "name_zh": "F2004 LEGACY",
+   "game_id": "f2004",
+   "category": "vehicle",
+   "url": "./models/f1_f2004_legacy.glb",
+   "sha256": "2d00a5d8c03532a5c348f0ed9570f577b2e54d21ad8669641fd3183d18666eba",
+   "up_axis": "Y",
+   "half_extents_m": [
+    0.945,
+    0.521,
+    2.3498
+   ],
+   "center_m": [
+    0.0,
+    0.521,
+    -0.1498
+   ],
+   "mass_kg": 605.0,
+   "mass_source": "estimated",
+   "box_inertia_kgm2": [
+    1168.2552,
+    1293.608,
+    234.834
+   ],
+   "static_friction": 0.4,
+   "dynamic_friction": 0.3,
+   "restitution": 0.15,
+   "qcode": "Q1420",
+   "license": null
+  },
+  "f1_ferrari_550": {
+   "name_zh": "Ferrari 550 Maranello GTS",
+   "game_id": "ferrari550",
+   "category": "vehicle",
+   "url": "./models/f1_ferrari_550.glb",
+   "sha256": "3a95e1aa3cf68ecdfa9fa7c6de3d634770ac84c8ab9b08c9355857003fa46ba3",
+   "up_axis": "Y",
+   "half_extents_m": [
+    1.12,
+    0.7703,
+    2.46
+   ],
+   "center_m": [
+    0.0,
+    0.7703,
+    0.02
+   ],
+   "mass_kg": 1180.0,
+   "mass_source": "estimated",
+   "box_inertia_kgm2": [
+    2613.6851,
+    2873.6933,
+    726.7864
+   ],
+   "static_friction": 0.55,
+   "dynamic_friction": 0.42,
+   "restitution": 0.2,
+   "qcode": "Q1420",
+   "license": null
+  },
+  "f1_ffzero1": {
+   "name_zh": "FFZERO1",
+   "game_id": "ffzero1",
+   "category": "vehicle",
+   "url": "./models/f1_ffzero1.glb",
+   "sha256": "c925cc6f40297372373ccf71893f352532e3c59ee166309c1d69b5937306a673",
+   "up_axis": "Y",
+   "half_extents_m": [
+    1.05,
+    0.5155,
+    2.4868
+   ],
+   "center_m": [
+    0.0,
+    0.5155,
+    -0.0068
+   ],
+   "mass_kg": 1050.0,
+   "mass_source": "estimated",
+   "box_inertia_kgm2": [
+    2257.4701,
+    2550.336,
+    478.8841
+   ],
+   "static_friction": 0.4,
+   "dynamic_friction": 0.3,
+   "restitution": 0.15,
+   "qcode": "Q1420",
+   "license": null
+  },
+  "f1_lotus79": {
+   "name_zh": "Lotus 79",
+   "game_id": "lotus79",
+   "category": "vehicle",
+   "url": "./models/f1_lotus79.glb",
+   "sha256": "6ccd252f6fc900e6fb74e69abb9b5a5d4413b36323d4727085c9ffd7732b2a15",
+   "up_axis": "Y",
+   "half_extents_m": [
+    1.0295,
+    0.4811,
+    2.2778
+   ],
+   "center_m": [
+    0.0,
+    0.4811,
+    0.0056
+   ],
+   "mass_kg": 620.0,
+   "mass_source": "estimated",
+   "box_inertia_kgm2": [
+    1120.0982,
+    1291.3036,
+    266.8743
+   ],
+   "static_friction": 0.55,
+   "dynamic_friction": 0.42,
+   "restitution": 0.2,
+   "qcode": "Q1420",
+   "license": null
+  },
+  "f1_mclaren_720s": {
+   "name_zh": "McLaren 720S Spider",
+   "game_id": "mclaren720s",
+   "category": "vehicle",
+   "url": "./models/f1_mclaren_720s.glb",
+   "sha256": "3cb0549ddab4d56e2532b3e96be805f00166c058c06b52b5825f573927b56f9c",
+   "up_axis": "Y",
+   "half_extents_m": [
+    1.218,
+    0.6251,
+    2.3427
+   ],
+   "center_m": [
+    0.0,
+    0.5751,
+    -0.0052
+   ],
+   "mass_kg": 1360.0,
+   "mass_source": "estimated",
+   "box_inertia_kgm2": [
+    2665.1436,
+    3160.5345,
+    849.6709
+   ],
+   "static_friction": 0.4,
+   "dynamic_friction": 0.3,
+   "restitution": 0.15,
+   "qcode": "Q1420",
+   "license": null
+  },
+  "f1_neonx_2035": {
+   "name_zh": "NEON-X 2035",
+   "game_id": "neonx",
+   "category": "vehicle",
+   "url": "./models/f1_neonx_2035.glb",
+   "sha256": "d32016f61a12cce6c293e79a8f84dd3291429da981a101a282f154bc5c930bc8",
+   "up_axis": "Y",
+   "half_extents_m": [
+    1.0512,
+    0.4646,
+    2.794
+   ],
+   "center_m": [
+    0.0,
+    0.4646,
+    -0.1388
+   ],
+   "mass_kg": 760.0,
+   "mass_source": "estimated",
+   "box_inertia_kgm2": [
+    2032.3133,
+    2257.5692,
+    334.6216
+   ],
+   "static_friction": 0.4,
+   "dynamic_friction": 0.3,
+   "restitution": 0.15,
+   "qcode": "Q1420",
+   "license": null
+  },
+  "f1_tc26_apex": {
+   "name_zh": "TC-26 APEX",
+   "game_id": "tc26",
+   "category": "vehicle",
+   "url": "./models/f1_tc26_apex.glb",
+   "sha256": "4f0b85345017e2662c70426dfa772ac290228f6e3d717ecff99315564c6d241a",
+   "up_axis": "Y",
+   "half_extents_m": [
+    1.0538,
+    0.5065,
+    2.7099
+   ],
+   "center_m": [
+    0.0,
+    0.5065,
+    -0.1699
+   ],
+   "mass_kg": 768.0,
+   "mass_source": "estimated",
+   "box_inertia_kgm2": [
+    1945.6257,
+    2164.2374,
+    349.9614
+   ],
+   "static_friction": 0.4,
+   "dynamic_friction": 0.3,
+   "restitution": 0.15,
+   "qcode": "Q1420",
+   "license": null
+  },
+  "f1_tyrrell_p34": {
+   "name_zh": "Tyrrell P34",
+   "game_id": "tyrrell_p34",
+   "category": "vehicle",
+   "url": "./models/f1_tyrrell_p34.glb",
+   "sha256": "c2eca481fcc5c4cc92332d42e357c1e336dbd8dabc874782238a03dbf0711936",
+   "up_axis": "Y",
+   "half_extents_m": [
+    1.0295,
+    0.525,
+    2.325
+   ],
+   "center_m": [
+    0.0,
+    0.525,
+    0.015
+   ],
+   "mass_kg": 660.0,
+   "mass_source": "estimated",
+   "box_inertia_kgm2": [
+    1249.875,
+    1422.409,
+    293.809
+   ],
+   "static_friction": 0.55,
+   "dynamic_friction": 0.42,
+   "restitution": 0.2,
+   "qcode": "Q1420",
+   "license": null
+  }
+ }
+}

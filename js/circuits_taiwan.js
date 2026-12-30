@@ -3,6 +3,7 @@
 // Hualien-Taitung: 太魯閣峽谷 × 清水斷崖 (taroko_cliff) & 池上伯朗 × 三仙台跨海道 (taitung_coast)
 // Southern: 高雄亞灣 × 過港隧道海港賽 (kaohsiung_bay)
 import * as THREE from '../vendor/three.module.js';
+import { mistMaterial, mountainMesh, groundMaterial, waterMaterial, addTetrapods } from './realism.js?v=real1';
 
 function makeMarbleTexture() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 256;
@@ -59,32 +60,11 @@ function makeTunnelLiningTexture(theme = 'concrete') {
   return t;
 }
 
-function makeOceanTexture() {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
-  const g = c.getContext('2d');
-  const gr = g.createLinearGradient(0, 0, 0, 256);
-  gr.addColorStop(0.0, '#072a52');
-  gr.addColorStop(0.45, '#0b4b7a');
-  gr.addColorStop(0.82, '#13789c');
-  gr.addColorStop(0.95, '#59c9d8');
-  gr.addColorStop(1.0, '#d9f6ff');
-  g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 65; i++) {
-    g.fillStyle = `rgba(200,242,255,${0.08 + (i % 4) * 0.04})`;
-    g.fillRect((i * 47) % 240, (i * 29) % 240, 18 + (i % 24), 2);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(16, 1);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
 function makePaddyTexture() {
   const c = document.createElement('canvas'); c.width = 512; c.height = 512;
   const g = c.getContext('2d');
   g.fillStyle = '#334d22'; g.fillRect(0, 0, 512, 512);
-  const cols = ['#c99b2a', '#d8ab38', '#9eb832', '#4c7c2c', '#6a9630', '#b88a24', '#3b6a27'];
+  const cols = ['#a8914a', '#b39b55', '#8a9a4a', '#5f7a3e', '#75894a', '#9c8646', '#53703a'];
   let idx = 0;
   for (let y = 0; y < 512; y += 64) {
     for (let x = 0; x < 512; x += 64) {
@@ -107,10 +87,7 @@ function makePaddyTexture() {
 // ============================================================================
 function addClearedMountainRange(circuit, peaks, colorHex, emissiveHex) {
   const group = circuit.group;
-  const mat = new THREE.MeshStandardMaterial({
-    color: colorHex, emissive: emissiveHex, emissiveIntensity: 0.20, roughness: 0.90, metalness: 0.04,
-  });
-
+  const style = circuit.circuitId === 'taroko_cliff' ? 'marble' : 'forest';
   const minRoadDist = (cx, cz) => {
     let best = Infinity;
     for (let i = 0; i < circuit.sampleCount; i += 4) {
@@ -131,8 +108,8 @@ function addClearedMountainRange(circuit, peaks, colorHex, emissiveHex) {
     const finalR = r * shrink;
     const finalH = h * Math.max(0.65, shrink);
 
-    const m = new THREE.Mesh(new THREE.ConeGeometry(finalR, finalH, 8), mat);
-    m.position.set(x, finalH * 0.48, z);
+    const m = mountainMesh(finalR, finalH * (style === 'marble' ? 1.08 : 1.0), Math.abs(x * 0.37 + z * 0.73) + 1, { style });
+    m.position.set(x, 0, z);
     m.scale.set(sx, 1, sz);
     m.rotation.y = ry;
     group.add(m);
@@ -586,23 +563,22 @@ export const EXTRA_CIRCUITS = {
       const g = circuit.group;
 
       // 1. North Coast Pacific Ocean (z < -286)
-      const oceanTex = makeOceanTexture();
       const ocean = new THREE.Mesh(
         new THREE.PlaneGeometry(2600, 1000),
-        new THREE.MeshStandardMaterial({ map: oceanTex, roughness: 0.16, metalness: 0.62, emissive: 0x062544, emissiveIntensity: 0.32 })
+        waterMaterial('pacific')
       );
       ocean.rotation.x = -Math.PI / 2;
       ocean.position.set(0, -0.05, -786);
       g.add(ocean);
+      addTetrapods(g, -284, -1, -300, 400);
 
       // 2. KEELUNG ISLET + LIGHTHOUSE
       const islet = new THREE.Group();
       islet.position.set(80, 0, -480);
-      const rockMat = new THREE.MeshStandardMaterial({ color: 0x264234, roughness: 0.88 });
-      const peak = new THREE.Mesh(new THREE.ConeGeometry(72, 95, 7), rockMat);
-      peak.scale.set(1.5, 1, 0.85); peak.position.y = 42; islet.add(peak);
+      const peak = mountainMesh(72, 90, 42, { style: 'island' });
+      peak.scale.set(1.5, 1, 0.85); islet.add(peak);
       const lh = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3.2, 16, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-      lh.position.set(0, 94, 0); islet.add(lh);
+      lh.position.set(0, 96, 0); islet.add(lh);
       const lhGlow = new THREE.Mesh(new THREE.SphereGeometry(3.2, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfff099 }));
       lhGlow.position.set(0, 103, 0); islet.add(lhGlow);
       g.add(islet);
@@ -709,16 +685,16 @@ export const EXTRA_CIRCUITS = {
       const g = circuit.group;
       const marbleTex = makeMarbleTexture();
       const marbleMat = new THREE.MeshStandardMaterial({ map: marbleTex, roughness: 0.76, metalness: 0.08 });
-      const oceanTex = makeOceanTexture();
 
       // 1. Two-Tone Hualien Pacific Ocean (North side z < -286)
       const ocean = new THREE.Mesh(
         new THREE.PlaneGeometry(2600, 1000),
-        new THREE.MeshStandardMaterial({ map: oceanTex, roughness: 0.14, metalness: 0.58, emissive: 0x063052, emissiveIntensity: 0.36 })
+        waterMaterial('pacific')
       );
       ocean.rotation.x = -Math.PI / 2;
       ocean.position.set(120, -0.05, -786);
       g.add(ocean);
+      addTetrapods(g, -284, -1, -260, 330);
 
       // 2. CONTINUOUS QINGSHUI CLIFF SEMI-OPEN PACIFIC GALLERY TUNNEL (u = 0.165..0.285)
       buildSplineTunnel(circuit, {
@@ -870,17 +846,16 @@ export const EXTRA_CIRCUITS = {
       const paddyTex = makePaddyTexture();
       const paddy = new THREE.Mesh(
         new THREE.PlaneGeometry(1900, 760),
-        new THREE.MeshStandardMaterial({ map: paddyTex, roughness: 0.86, metalness: 0.04, emissive: 0x3b2f10, emissiveIntensity: 0.18 })
+        new THREE.MeshStandardMaterial({ map: paddyTex, roughness: 0.95, metalness: 0 })
       );
       paddy.rotation.x = -Math.PI / 2;
       paddy.position.set(20, -0.02, -135);
       g.add(paddy);
 
       // 2. East Coast Pacific Ocean (South of z = +250)
-      const oceanTex = makeOceanTexture();
       const ocean = new THREE.Mesh(
         new THREE.PlaneGeometry(2600, 1000),
-        new THREE.MeshStandardMaterial({ map: oceanTex, roughness: 0.14, metalness: 0.62, emissive: 0x083558, emissiveIntensity: 0.34 })
+        waterMaterial('pacific')
       );
       ocean.rotation.x = -Math.PI / 2;
       ocean.rotation.z = Math.PI;
@@ -956,8 +931,8 @@ export const EXTRA_CIRCUITS = {
       }
       const islMat = new THREE.MeshStandardMaterial({ color: 0x2d4a36, roughness: 0.86 });
       for (const [ix, iz, r, h] of [[0, 225, 42, 48], [-32, 238, 32, 36], [34, 232, 36, 40]]) {
-        const pk = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), islMat);
-        pk.position.set(ix, h * 0.45, iz); sx.add(pk);
+        const pk = mountainMesh(r, h, ix + 60, { style: 'island' });
+        pk.position.set(ix, 0, iz); sx.add(pk);
       }
       const sSignTex = circuit._makeSignTexture('台東三仙台 SANXIANTAI', '八拱跨海步橋 · 東海岸地標', '#b80f24', '台 11 線濱海段');
       const sSign = new THREE.Mesh(new THREE.PlaneGeometry(36, 9), new THREE.MeshBasicMaterial({ map: sSignTex, side: THREE.DoubleSide }));
@@ -1041,14 +1016,12 @@ export const EXTRA_CIRCUITS = {
       const anim = [];
 
       // 1. KAOHSIUNG HARBOR & LOVE RIVER BAY (North Harbor Basin z < -288 + South Shipping Channel z > +258)
-      const oceanTex = makeOceanTexture();
-      const harborMat = new THREE.MeshStandardMaterial({
-        map: oceanTex, roughness: 0.14, metalness: 0.68, emissive: 0x052846, emissiveIntensity: 0.36,
-      });
+      const harborMat = waterMaterial('harbor');
       const northHarbor = new THREE.Mesh(new THREE.PlaneGeometry(2600, 960), harborMat);
       northHarbor.rotation.x = -Math.PI / 2;
       northHarbor.position.set(0, -0.05, -768);
       g.add(northHarbor);
+      addTetrapods(g, -286, -1, -300, 400);
 
       const southHarbor = new THREE.Mesh(new THREE.PlaneGeometry(2600, 960), harborMat);
       southHarbor.rotation.x = -Math.PI / 2;
@@ -1264,10 +1237,9 @@ export const EXTRA_CIRCUITS = {
       const anim = [];
 
       // 1. Pacific Ocean & Iconic GUISHAN ISLAND (龜山島 — Twin Volcanic Turtle Silhouette in NE Pacific!)
-      const oceanTex = makeOceanTexture();
       const ocean = new THREE.Mesh(
         new THREE.PlaneGeometry(3000, 1200),
-        new THREE.MeshStandardMaterial({ map: oceanTex, roughness: 0.15, metalness: 0.62, emissive: 0x072d50, emissiveIntensity: 0.34 })
+        waterMaterial('pacific')
       );
       ocean.rotation.x = -Math.PI / 2;
       ocean.position.set(120, -0.12, -990);
@@ -1277,17 +1249,17 @@ export const EXTRA_CIRCUITS = {
       turtle.position.set(120, 0, -640);
       const islMat = new THREE.MeshStandardMaterial({ color: 0x1d3b34, emissive: 0x091a18, emissiveIntensity: 0.25, roughness: 0.86 });
       // Turtle shell peak (401 Highlands) + Turtle head cliff facing east!
-      const shell = new THREE.Mesh(new THREE.ConeGeometry(118, 125, 9), islMat);
+      const shell = mountainMesh(118, 118, 21, { style: 'island' });
       shell.scale.set(1.55, 1.0, 0.85);
-      shell.position.set(-20, 56, 0);
+      shell.position.set(-20, 0, 0);
       turtle.add(shell);
-      const head = new THREE.Mesh(new THREE.ConeGeometry(54, 72, 7), islMat);
+      const head = mountainMesh(54, 66, 33, { style: 'island' });
       head.scale.set(1.15, 1.0, 0.78);
-      head.position.set(138, 32, 12);
+      head.position.set(138, 0, 12);
       turtle.add(head);
-      const tail = new THREE.Mesh(new THREE.ConeGeometry(46, 28, 6), islMat);
+      const tail = mountainMesh(46, 26, 44, { style: 'island' });
       tail.scale.set(1.8, 0.6, 0.65);
-      tail.position.set(-165, 10, -8);
+      tail.position.set(-165, 0, -8);
       turtle.add(tail);
       g.add(turtle);
 
@@ -1362,7 +1334,7 @@ export const EXTRA_CIRCUITS = {
       mgr.addColorStop(1, 'rgba(200, 220, 245, 0)');
       mctx.fillStyle = mgr; mctx.fillRect(0, 0, 256, 256);
       const mistTex = new THREE.CanvasTexture(mc);
-      const mistMat = new THREE.MeshBasicMaterial({ map: mistTex, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+      const mistMat = mistMaterial(mistTex);
       const mistClouds = [];
       for (const [mx, my, mz, mw, mh, ph] of [
         [ 140, 19, -110, 320, 220, 0.0],
@@ -1457,46 +1429,23 @@ export const EXTRA_CIRCUITS = {
       const anim = [];
 
       // 1. CRYSTAL-CLEAR TURQUOISE PENGHU CORAL SEA (endless sparkling lagoon & outer Taiwan Strait!)
-      const sc = document.createElement('canvas'); sc.width = 512; sc.height = 512;
-      const sg = sc.getContext('2d');
-      const sgr = sg.createLinearGradient(0, 0, 512, 512);
-      sgr.addColorStop(0.0, '#075885');
-      sgr.addColorStop(0.35, '#0b86ad');
-      sgr.addColorStop(0.65, '#17b5bc');
-      sgr.addColorStop(1.0, '#0a6c96');
-      sg.fillStyle = sgr; sg.fillRect(0, 0, 512, 512);
-      for (let i = 0; i < 120; i++) {
-        sg.fillStyle = `rgba(215, 252, 255, ${0.09 + (i % 4) * 0.04})`;
-        sg.fillRect((i * 73) % 480, (i * 41) % 480, 22 + (i % 30), 2.5);
-      }
-      const seaTex = new THREE.CanvasTexture(sc);
-      seaTex.wrapS = seaTex.wrapT = THREE.RepeatWrapping;
-      seaTex.repeat.set(14, 14);
-      seaTex.colorSpace = THREE.SRGBColorSpace;
-      const seaMat = new THREE.MeshStandardMaterial({
-        map: seaTex, roughness: 0.14, metalness: 0.58,
-        emissive: 0x063d58, emissiveIntensity: 0.32,
-      });
+      const seaMat = waterMaterial('coral');
       const sea = new THREE.Mesh(new THREE.PlaneGeometry(3400, 3400), seaMat);
       sea.rotation.x = -Math.PI / 2;
       sea.position.y = -0.18;
       g.add(sea);
-      anim.push((dt) => {
-        seaTex.offset.x = (seaTex.offset.x + dt * 0.015) % 1;
-        seaTex.offset.y = (seaTex.offset.y + dt * 0.008) % 1;
-      });
 
       // 2. BAISHA ISLAND (North) & XIYU ISLAND (South) Golden Coral-Sand & Volcanic-Grass Landmasses!
       const sandMat = new THREE.MeshStandardMaterial({ color: 0xdcc391, roughness: 0.86, metalness: 0.04 });
-      const turfMat = new THREE.MeshStandardMaterial({ color: 0x3b6334, emissive: 0x102210, emissiveIntensity: 0.18, roughness: 0.88 });
+      const turfMat = groundMaterial('coast');
       const buildIsland = (cx, cz, rx, rz) => {
         const beach = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.07, 0.42, 32), sandMat);
         beach.scale.set(rx, 1, rz);
-        beach.position.set(cx, -0.22, cz);
+        beach.position.set(cx, -0.33, cz);
         g.add(beach);
         const land = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.96, 0.52, 32), turfMat);
         land.scale.set(rx, 1, rz);
-        land.position.set(cx, -0.20, cz);
+        land.position.set(cx, -0.31, cz);
         g.add(land);
       };
       // North Island: Baisha (白沙島 — cleanly supports Start/Finish straight, Pit Lane & Wind Turbines)

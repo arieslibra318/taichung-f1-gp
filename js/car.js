@@ -1,6 +1,7 @@
 // TAICHUNG GP — Blender GLB Model Bank, Livery Rig, Arcade-Sim F1 Physics & AI
 import * as THREE from '../vendor/three.module.js';
 import { VEHICLES, TIRES } from './config.js?v=glass3';
+import { ImpactFX, initBody, resetBody, stepBody, collideWall, recover, CarBody, SURFACES } from './impact.js?v=real1';
 
 // ==================== PROCEDURAL AAA AUTOMOTIVE PBR MATERIAL LAB ====================
 // Generates high-resolution metallic micro-flake clearcoat normals, 2x2 diagonal twill carbon weave,
@@ -548,7 +549,9 @@ export class ModelBank {
           return upgraded;
         });
         obj.material = Array.isArray(obj.material) ? clonedMats : clonedMats[0];
-        obj.castShadow = !isGhost;
+        // 小零件不投影，省下一半以上的陰影繪製次數
+        if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
+        obj.castShadow = !isGhost && obj.geometry.boundingSphere.radius > 0.30;
         obj.receiveShadow = !isGhost;
       }
     });
@@ -722,7 +725,7 @@ export class RaceVFX {
     const skidGeo = new THREE.PlaneGeometry(0.42, 1.45);
     skidGeo.rotateX(-Math.PI / 2);
     const skidMat = new THREE.MeshBasicMaterial({
-      color: 0x090b10, transparent: true, opacity: 0.52,
+      color: 0x0b0b0c, transparent: true, opacity: 0.34,
       depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
     });
     this.skidMesh = new THREE.InstancedMesh(skidGeo, skidMat, this.maxSkids);
@@ -735,9 +738,15 @@ export class RaceVFX {
     this.skidMesh.instanceMatrix.needsUpdate = true;
 
     this._dummy = new THREE.Object3D();
+    this.impact = new ImpactFX(this.scene);
+    this.view = null; // 由引擎設為玩家位置，遠處碰撞不做昂貴的變形
   }
 
-  emitSkid(pos, yaw, trackW = 1.44, rearOffset = 1.25) {
+  nearView(x, z) {
+    return !this.view || (x - this.view.x) ** 2 + (z - this.view.z) ** 2 < 16000;
+  }
+
+  emitSkid(pos, yaw, trackW = 1.44, rearOffset = 1.25, travelYaw = yaw) {
     const fwdX = -Math.sin(yaw), fwdZ = -Math.cos(yaw);
     const rgtX = Math.cos(yaw), rgtZ = -Math.sin(yaw);
     for (const sgn of [-0.5, 0.5]) {
@@ -749,8 +758,8 @@ export class RaceVFX {
         (pos.y || 0) + 0.044,
         pos.z - fwdZ * rearOffset + rgtZ * (sgn * trackW)
       );
-      this._dummy.rotation.set(0, yaw, 0);
-      this._dummy.scale.set(1, 1, 1);
+      this._dummy.rotation.set(0, travelYaw, 0);
+      this._dummy.scale.set(0.8, 1, 1);
       this._dummy.updateMatrix();
       this.skidMesh.setMatrixAt(idx, this._dummy.matrix);
     }
@@ -822,7 +831,7 @@ export class RaceVFX {
       this.flashSprite.scale.set(fs, fs, 1);
       this.flashSprite.visible = true;
       this.flashLight.position.set(pos.x, Math.max(0.6, pos.y + 0.6), pos.z);
-      this.flashLight.intensity = 28 * intensity;
+      this.flashLight.intensity = 7 * intensity;
     }
   }
 
@@ -840,7 +849,7 @@ export class RaceVFX {
         const spdLen = Math.min(2.4, 0.55 + sp.vel.length() * 0.065);
         this._dummy.position.copy(sp.pos);
         this._dummy.lookAt(sp.pos.x + sp.vel.x, sp.pos.y + sp.vel.y, sp.pos.z + sp.vel.z);
-        this._dummy.scale.set(ratio * 1.1, ratio * 1.1, spdLen * ratio);
+        this._dummy.scale.set(ratio * 0.62, ratio * 0.62, spdLen * ratio * 0.8);
         this._dummy.updateMatrix();
         this.sparkMesh.setMatrixAt(i, this._dummy.matrix);
       } else if (sp.life > -1) {
@@ -883,7 +892,7 @@ export class RaceVFX {
       this.flashLife -= dt;
       const frac = Math.max(0, this.flashLife / 0.18);
       this.flashSprite.material.opacity = frac;
-      this.flashLight.intensity = frac * 34;
+      this.flashLight.intensity = frac * 8;
       if (this.flashLife <= 0) {
         this.flashSprite.visible = false;
         this.flashLight.intensity = 0;
@@ -939,6 +948,8 @@ export class Racer {
     this.aiSkill = opts.aiSkill || 0.94;
     this.rig = opts.rig;
     this.mesh = opts.rig.root;
+    this.body = new CarBody(opts.rig);
+    initBody(this);
 
     // Physics state
     this.pos = new THREE.Vector3();
@@ -1067,32 +1078,61 @@ export class Racer {
     this.scrapeTimer = 0;
     this.impactShock = 0;
     this.impactDir.set(0, 0, 0);
+    resetBody(this);
+    this._latCmd = lat;
+    this.aiTargetLat = lat;
+    this.body.repair();
     this.syncMesh();
   }
 
-  applyDamage(amount, hitPos, bounceVel, impulseStrength, vfx, audio, onEvent, isWall = false) {
-    // Deduct vehicle durability (wingHealth) with physical shock, blazing spark burst & damage warning!
+  // 一次接觸的所有後果：耐久、凹陷、零件脫落、火花、碎片、聲音、鏡頭
+  // h: { dv 速度變化(m/s), vt 切向滑動速度, nx/nz 推向車身的法線, ox/oz 接觸點相對車心, material, dt }
+  registerHit(h, vfx, audio, onEvent) {
+    const S = SURFACES[h.material] || SURFACES.concrete, c = Math.cos(this.yaw), s = Math.sin(this.yaw), y = this.pos.y || 0;
+    const lx = h.ox * c - h.oz * s, lz = h.ox * s + h.oz * c;                      // 車身座標，前方是 -z
+    const px = this.pos.x + h.ox, pz = this.pos.z + h.oz, near = this.isPlayer || (vfx && vfx.nearView(px, pz));
+    const [vx, vz] = [-s * this.speed + c * this.lateralSlip, -c * this.speed - s * this.lateralSlip];
+    const pan = Math.max(-0.85, Math.min(0.85, lx * 0.8)), p1 = this.isPlayer && this.playerIndex === 1;
+    const hit = h.dv > 1.6 && (this.hitCooldown <= 0 || h.dv > this.lastDv * 1.25 + 1.5);
     const prevHp = this.wingHealth;
-    this.wingHealth = Math.max(0, this.wingHealth - amount);
-    this.impactShock = Math.min(1.0, this.impactShock + Math.max(0.28, impulseStrength));
-    if (bounceVel) {
-      this.impactDir.copy(bounceVel).normalize();
-    }
-    if (vfx && hitPos) {
-      const cnt = Math.round(14 + impulseStrength * 28);
-      vfx.emitSpark(hitPos, bounceVel || new THREE.Vector3(0, 3, 0), cnt, 0.95 + impulseStrength * 1.15);
-    }
-    if (this.isPlayer && this.playerIndex === 1 && audio) {
-      if (isWall && impulseStrength < 0.38) audio.playMetalScrape(0.35 + impulseStrength);
-      else audio.playCollision(Math.min(1.0, 0.35 + impulseStrength * 0.85));
-    }
-    if (this.isPlayer && onEvent) {
-      onEvent('impact', this, { strength: impulseStrength, isWall, damage: amount });
-      if (!this.dmgWarned && prevHp >= 35 && this.wingHealth < 35) {
-        this.dmgWarned = true;
-        onEvent('damage_low', this);
+
+    if (hit) {
+      this.hitCooldown = 0.22; this.lastDv = h.dv;
+      const k = Math.min(1, h.dv / 22), front = lz < -1.2, side = Math.abs(lx) > 0.75;
+      const dmg = Math.min(34, h.dv * 1.05) * (h.material === 'tyre_wall' ? 0.5 : 1) * (this.isPlayer ? 1 : 0.6);
+      this.wingHealth = Math.max(0, this.wingHealth - dmg);
+      this.loose = Math.min(1, Math.max(this.loose, Math.max(0, h.dv - 2.5) / 15));
+      if (front) this.frontDamage = Math.min(1, this.frontDamage + dmg * 0.022);
+      if (h.dv > 5) this.steerPull = Math.max(-0.055, Math.min(0.055, this.steerPull - Math.sign(lx) * k * 0.028));
+      this.impactShock = Math.min(1, this.impactShock + 0.15 + k * 0.85);
+      this.impactDir.set(h.nx, 0, h.nz);
+      if (near && vfx) {
+        const p = new THREE.Vector3(px, y + 0.38, pz), lp = new THREE.Vector3(lx, 0.36, lz), ld = new THREE.Vector3(h.nx * c - h.nz * s, 0, h.nx * s + h.nz * c);
+        const depth = Math.min(0.30, h.dv * 0.030 * S.crush);
+        if (depth > 0.018) this.body.dent(lp, ld, depth, Math.min(1.15, 0.45 + h.dv * 0.035));
+        const torn = h.dv > (side && !front ? 5 : 7.5) ? this.body.tear(lp, front ? 0.35 : 0.2, h.dv > 15 ? 5 : 2) : [];
+        for (const t of torn) vfx.impact.part(t, vx + h.nx * 3, vz + h.nz * 3, y);
+        if (S.spark) vfx.emitSpark(p, new THREE.Vector3(vx * 0.6 + h.nx * 7, 3.0, vz * 0.6 + h.nz * 7), Math.round(8 + k * 34), 0.8 + k * 1.3);
+        if (h.dv > 3) vfx.impact.burst(p, vx * 0.75, vz * 0.75, h.nx, h.nz, Math.round(4 + k * 44), this.livery.color, y);
+        vfx.impact.puff(p, vx, vz, Math.round(2 + k * 11), S.dust, 0.7 + k * 1.1, 0.35 + k * 0.35);
+        if (h.material === 'concrete') vfx.impact.scar(px, y + 0.42, pz, h.nx, h.nz, 0.9 + k * 1.8, 0.34 + k * 0.3);
+      }
+      if (p1 && audio) audio.playCrash(h.dv, h.material, pan);
+      if (this.isPlayer && onEvent) onEvent('impact', this, { strength: k, dv: h.dv, nx: h.nx, nz: h.nz, pan, material: h.material, isWall: h.material !== 'car', damage: dmg });
+    } else if (h.vt > 7) {
+      // 持續摩擦：火花流、刮痕、磨擦聲，耐久慢慢掉
+      const k = Math.min(1, h.vt / 70);
+      this.wingHealth = Math.max(0, this.wingHealth - k * 3.2 * h.dt);
+      this.scrapeLevel = Math.max(this.scrapeLevel || 0, k); this.scrapePan = pan; this.scrapeMat = h.material;
+      if (this.scrapeTimer <= 0 && near && vfx) {
+        this.scrapeTimer = 0.035;
+        const p = new THREE.Vector3(px, y + 0.22 + Math.random() * 0.3, pz);
+        if (S.spark) vfx.emitSpark(p, new THREE.Vector3(vx * 0.62 + h.nx * 3, 1.6, vz * 0.62 + h.nz * 3), 3 + Math.round(k * 7), 0.65 + k * 0.5);
+        else vfx.impact.puff(p, vx, vz, 1, S.dust, 0.8, 0.3);
+        if (h.material === 'concrete') vfx.impact.scar(px, y + 0.24 + Math.random() * 0.4, pz, h.nx, h.nz, Math.max(0.6, h.vt * 0.045), 0.05 + Math.random() * 0.12);
       }
     }
+    if (this.isPlayer && onEvent && !this.dmgWarned && prevHp >= 35 && this.wingHealth < 35) { this.dmgWarned = true; onEvent('damage_low', this); }
   }
 
   stepPhysics(dt, input, track, raceTime, totalLaps, vfx, audio, onEvent, allRacers = []) {
@@ -1100,7 +1140,9 @@ export class Racer {
     this.pitCooldown = Math.max(0, this.pitCooldown - dt);
     this.hitCooldown = Math.max(0, this.hitCooldown - dt);
     this.scrapeTimer = Math.max(0, this.scrapeTimer - dt);
-    this.impactShock = Math.max(0, this.impactShock - dt * 3.4);
+    this.impactShock = Math.max(0, this.impactShock - dt * 2.6);
+    this.lastDv = Math.max(0, (this.lastDv || 0) - dt * 40);
+    this.scrapeLevel = Math.max(0, (this.scrapeLevel || 0) - dt * 7);
 
     // 0. Real 3D Pit Box Quick 2.2s Tire Service Handling!
     if (this.pitState === 'servicing') {
@@ -1109,7 +1151,7 @@ export class Racer {
       this.speed += (0 - this.speed) * Math.min(1, dt * 10);
       this.gear = 1;
       this.throttle = 0; this.brake = 1; this.drsOpen = false; this.ersActive = false;
-      this.gLong *= 0.85; this.gLat *= 0.85; this.tireLoad = 0; this.slipstream = 0;
+      this.gLong *= 0.85; this.gLat *= 0.85; this.lateralSlip *= 0.8; this.yawVel = 0; this.tireLoad = 0; this.slipstream = 0;
       // Gently align car centered inside the glowing Pit Box
       const fBox = track.getFrameAtS(track.pitLane.boxCenter * track.totalLength);
       const boxPos = fBox.pos.clone().addScaledVector(fBox.right, track.pitLane.laneCenterLat);
@@ -1134,6 +1176,8 @@ export class Racer {
         this.ersEnergy = Math.max(this.ersEnergy, 65);
         this.tireWarned = false;
         this.dmgWarned = false;
+        resetBody(this);
+        this.body.repair(); // 換鼻翼、鈑金復原
         this.speed = 20; // Crisp green-light pit launch!
         if (onEvent) onEvent(this.isPlayer ? 'pit_done' : 'ai_pit_done', this);
       }
@@ -1239,7 +1283,7 @@ export class Racer {
     const drag = (0.0020 * absV * absV + 0.000016 * absV * absV * absV) * dragMul;
 
     if (this.throttle > 0) {
-      const a = baseAccel * accelBoost * (1.16 - 0.72 * speedFrac) * this.tire.gripMul * wearGrip;
+      const a = baseAccel * accelBoost * (1.16 - 0.72 * speedFrac) * this.tire.gripMul * wearGrip * (1 - 0.55 * this.loose);
       this.speed += (a * this.throttle - drag * 0.28) * dt;
     } else if (Math.abs(this.speed) > 0.001) {
       // Natural engine braking & aerodynamic drag ALWAYS decelerate cleanly toward 0 (never accelerate backwards!)
@@ -1290,7 +1334,8 @@ export class Racer {
       const highSpeedDamp = 1.0 / (1.0 + absSpd * (aiD && aiD.pace > 1.04 ? 0.0152 : 0.0185));
       const lowSpeedRamp = Math.min(1.0, absSpd / 10.0);
       const turnDir = this.speed >= 0 ? 1 : -1;
-      const desiredYaw = this.steerAngle * this.spec.turnRate * grip * highSpeedDamp * lowSpeedRamp * turnDir;
+      const bite = (1 - 0.70 * this.loose) * (1 - 0.16 * this.frontDamage);           // 打滑或鼻翼受損時轉向變鈍
+      const desiredYaw = (this.steerAngle * bite + this.steerPull * Math.min(1, absSpd / 30)) * this.spec.turnRate * grip * highSpeedDamp * lowSpeedRamp * turnDir;
 
       // Physical lateral G ceiling: charging into a sharp corner too fast triggers REAL understeer push & tire scrub!
       const maxLatG = 3.55 * grip * (1.0 + Math.min(0.35, absSpd / 110)); // downforce raises G limit slightly with speed
@@ -1303,10 +1348,10 @@ export class Racer {
         this.speed -= understeerOverload * (aiD && aiD.pace > 1.04 ? 9.0 : 16.5) * dt;
         // Outward centrifugal drift push (left turn -> +right push!)
         const pushSign = Math.sign(desiredYaw);
-        this.lateralSlip += (pushSign * understeerOverload * (aiD && aiD.pace > 1.04 ? 4.4 : 7.8) - this.lateralSlip) * Math.min(1, dt * 6.5);
+        this.lateralSlip += (pushSign * understeerOverload * (aiD && aiD.pace > 1.04 ? 4.4 : 7.8) - this.lateralSlip) * Math.min(1, dt * 6.5 * (1 - 0.8 * this.loose));
       } else {
         yawRate = desiredYaw;
-        this.lateralSlip += (0 - this.lateralSlip) * Math.min(1, dt * 9.0);
+        this.lateralSlip += (0 - this.lateralSlip) * Math.min(1, dt * 9.0 * (1 - 0.86 * this.loose));
       }
       this.yaw += yawRate * dt;
 
@@ -1352,13 +1397,14 @@ export class Racer {
 
     // Tire lock-up, extreme understeer, persistent tarmac skid marks & damaged-engine vapor smoke!
     const heavyBrake = this.brake > 0.30 && this.speed > 16;
-    const hardScrub = understeerOverload > 0.34 || (this.tireLife < 30 && Math.abs(this.gLat) > 1.8);
+    const sliding = Math.abs(this.lateralSlip) > 4.5 && this.loose > 0.05;
+    const hardScrub = sliding || understeerOverload > 0.34 || (this.tireLife < 30 && Math.abs(this.gLat) > 1.8);
     const dmgSmoking = this.wingHealth < 45 && this.speed > 6;
     this.smokeTimer -= dt;
     this.skidTimer = Math.max(0, (this.skidTimer || 0) - dt);
     if (vfx && this.skidTimer <= 0 && (heavyBrake || hardScrub) && this.speed > 14) {
       this.skidTimer = 0.026;
-      vfx.emitSkid(this.pos, this.yaw, 1.48, heavyBrake ? -0.95 : 1.25);
+      vfx.emitSkid(this.pos, this.yaw, 1.48, heavyBrake ? -0.95 : 1.25, this.yaw - Math.atan2(this.lateralSlip, Math.max(1, Math.abs(this.speed))));
     }
     if (vfx && this.smokeTimer <= 0 && (heavyBrake || hardScrub || dmgSmoking)) {
       this.smokeTimer = dmgSmoking && !heavyBrake ? 0.11 : 0.048;
@@ -1381,60 +1427,14 @@ export class Racer {
     this.pos.x += (fwdX * this.speed + rightX * this.lateralSlip) * dt;
     this.pos.z += (fwdZ * this.speed + rightZ * this.lateralSlip) * dt;
 
+    stepBody(this, dt);
     const proj = track.project(this.pos, this.s);
     const bounds = track.getLateralBounds(proj.u, this.lateral);
-    if (proj.lateral < bounds.minLat || proj.lateral > bounds.maxLat) {
-      const hitRightWall = proj.lateral > bounds.maxLat;
-      const clampedLat = Math.max(bounds.minLat, Math.min(bounds.maxLat, proj.lateral));
-      this.pos.copy(proj.frame.pos).addScaledVector(proj.frame.right, clampedLat);
-      this.pos.y = proj.frame.pos.y || 0;
-
-      // Measure actual angle & speed hitting the concrete barrier (glancing scrape vs heavy angled slam!)
-      const trackYaw = Math.atan2(-proj.frame.tan.x, -proj.frame.tan.z);
-      let diff = trackYaw - this.yaw;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      const hitAngle = Math.abs(diff);
-      const impactNormalSpd = Math.abs(this.speed * Math.sin(hitAngle)) + Math.abs(this.lateralSlip);
-
-      // Deflect yaw + genuine elastic wall rebound kick away from barrier (never stick or ghost-slide!)
-      this.yaw += diff * 0.52;
-      const pushAway = hitRightWall ? -1 : 1;
-      const reboundLat = Math.min(11.0, 3.2 + impactNormalSpd * 0.45);
-      this.lateralSlip = pushAway * reboundLat;
-
-      if (this.speed > 10) {
-        const contactSide = hitRightWall ? 1.02 : -1.02;
-        const contactPos = this.pos.clone()
-          .addScaledVector(proj.frame.right, contactSide)
-          .add(new THREE.Vector3(0, 0.35, 0));
-        const sparkVel = new THREE.Vector3(
-          -fwdX * this.speed * 0.65 + proj.frame.right.x * pushAway * 5.5,
-          2.6,
-          -fwdZ * this.speed * 0.65 + proj.frame.right.z * pushAway * 5.5
-        );
-
-        if (this.hitCooldown <= 0 && (impactNormalSpd > 6.5 || hitAngle > 0.22)) {
-          // Hard barrier slam: crisp speed loss, chassis pitch jolt, heavy sparks + durability loss!
-          const strength = Math.min(1.0, (impactNormalSpd / 28) + (this.speed / 120) * 0.35);
-          const dmg = Math.min(20, 4.5 + strength * 14.5);
-          this.speed *= (0.76 - strength * 0.24);
-          this.pitchAnim = -0.065 * strength;
-          this.hitCooldown = 0.28;
-          this.applyDamage(dmg, contactPos, sparkVel, strength, vfx, audio, onEvent, true);
-        } else if (this.scrapeTimer <= 0 && this.speed > 14) {
-          // Continuous high-speed barrier scraping: roaring spark shower + light durability grind!
-          this.scrapeTimer = 0.06;
-          this.speed *= 0.965;
-          const scrapeStrength = Math.min(0.55, this.speed / 115);
-          this.applyDamage(0.85 + scrapeStrength * 1.1, contactPos, sparkVel, scrapeStrength * 0.65, vfx, audio, onEvent, true);
-        }
-      }
-      this.lateral = clampedLat;
-    } else {
-      this.lateral = proj.lateral;
-      this.pos.y = proj.frame.pos.y || 0;
-    }
+    const wall = collideWall(this, track, proj, dt);
+    if (wall) this.registerHit({ ...wall, dt }, vfx, audio, onEvent);
+    this.lateral = proj.lateral;
+    this.pos.y = proj.frame.pos.y || 0;
+    recover(this, proj.frame, this.throttle > 0.2 || !this.isPlayer, dt);
     this.roadPitch += ((proj.frame.pitch || 0) - (this.roadPitch || 0)) * Math.min(1, dt * 10);
 
     // Kerb titanium sparks, chassis chatter phase & high-speed floor plank sparks!
@@ -1606,22 +1606,42 @@ export class Racer {
       this.aiTargetLat += (blended - this.aiTargetLat) * Math.min(1, dt * 6.5);
     }
 
-    // Smart overtaking maneuver around slower traffic ahead (never parks behind a slower car!)
+    // 交通判斷：前車太近就挑空的一側超車，沒空間就跟車；並排時守住自己的車道不擠過去
+    let followKmh = Infinity;
     if (!inPitApproach) {
-      for (const other of allRacers) {
-        if (other === this) continue;
-        let ds = other.s - this.s;
-        if (ds < -track.totalLength * 0.5) ds += track.totalLength;
-        if (ds > 2.5 && ds < 28 && Math.abs(other.lateral - this.lateral) < 3.4) {
-          // Pick the freer passing side (with wall clearance margin)
-          const passLat = other.lateral > 0.6 ? Math.max(-6.2, other.lateral - 4.4) : Math.min(6.2, other.lateral + 4.4);
-          this.aiTargetLat = passLat;
-          break;
+      let lead = null, leadDs = 1e9;
+      const L = track.totalLength, lim = track.halfWidth - 2.0;
+      const others = [];
+      for (const o of allRacers) {
+        if (o === this) continue;
+        let ds = o.s - this.s; if (ds > L * 0.5) ds -= L; if (ds < -L * 0.5) ds += L;
+        if (ds < -7 || ds > 60) continue;
+        others.push([o, ds]);
+        if (ds > 2 && ds < 14 + Math.max(0, this.speed - o.speed) * 1.5 && Math.abs(o.lateral - this.lateral) < 2.7 && ds < leadDs) { lead = o; leadDs = ds; }
+      }
+      if (lead) {
+        const closing = this.speed - lead.speed;
+        let best = null, bestCost = 1e9;
+        for (const lat of [lead.lateral - 2.75, lead.lateral + 2.75]) {
+          if (Math.abs(lat) > lim) continue;
+          let cost = Math.abs(lat - this.lateral);
+          for (const [o, ds] of others) if (o !== lead && ds > -6 && ds < leadDs + 6 && Math.abs(o.lateral - lat) < 2.4) cost += 9;
+          if (cost < bestCost) { bestCost = cost; best = lat; }
         }
+        if (best !== null && bestCost < 8) this.aiTargetLat = best;
+        if (Math.abs(lead.lateral - this.lateral) < 2.3 && leadDs < 6.0 + Math.max(0, closing) * 0.62) followKmh = Math.max(20, (lead.speed + (leadDs - 6.4) * 1.6) * 3.6);
+      }
+      for (const [o, ds] of others) if (Math.abs(ds) < 5.8) {
+        const d = o.lateral - this.lateral;
+        if (d > 0 && this.aiTargetLat > o.lateral - 2.5) this.aiTargetLat = Math.max(-lim, o.lateral - 2.5);
+        if (d <= 0 && this.aiTargetLat < o.lateral + 2.5) this.aiTargetLat = Math.min(lim, o.lateral + 2.5);
       }
     }
+    this._latCmd = this._latCmd === undefined ? this.lateral : this._latCmd;
+    this._latCmd += Math.max(-7.5 * dt, Math.min(7.5 * dt, this.aiTargetLat - this._latCmd));
+    const cmdLat = inPitApproach ? this.aiTargetLat : this._latCmd;
 
-    const targetPos = fAhead.pos.clone().addScaledVector(fAhead.right, this.aiTargetLat);
+    const targetPos = fAhead.pos.clone().addScaledVector(fAhead.right, cmdLat);
     const dx = targetPos.x - this.pos.x;
     const dz = targetPos.z - this.pos.z;
     const desiredYaw = Math.atan2(-dx, -dz);
@@ -1670,6 +1690,7 @@ export class Racer {
       }
     }
 
+    targetKmh = Math.min(targetKmh, followKmh) * (1 - 0.45 * this.loose);
     const curKmh = this.speed * 3.6;
     const deltaKmh = curKmh - targetKmh;
     const throttle = deltaKmh <= 2 ? 1 : (deltaKmh < 10 ? Math.max(0.25, 1 - deltaKmh / 12) : 0);
@@ -1690,12 +1711,13 @@ export class Racer {
     const kerbVibY = (this.onKerb && this.speed > 10) ? Math.abs(Math.sin(this.kerbPhase || 0)) * 0.026 : 0;
     const kerbRoll = (this.onKerb && this.speed > 10) ? Math.sin((this.kerbPhase || 0) * 1.4) * 0.018 : 0;
 
-    this.mesh.position.set(this.pos.x, this.pos.y + kerbVibY, this.pos.z);
+    const S = this.sus;
+    this.mesh.position.set(this.pos.x, this.pos.y + kerbVibY + S.h, this.pos.z);
     this.mesh.rotation.order = 'YXZ';
     this.mesh.rotation.set(
-      (this.roadPitch || 0) + (this.pitchAnim || 0) - dmgFrac * 0.024,
+      (this.roadPitch || 0) + (this.pitchAnim || 0) + S.p - dmgFrac * 0.024,
       this.yaw,
-      (this.rollAnim || 0) + kerbRoll + dmgFrac * 0.042
+      (this.rollAnim || 0) + kerbRoll + S.r + dmgFrac * 0.030
     );
 
     for (const sNode of this.rig.steerNodes) {

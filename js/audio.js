@@ -672,6 +672,7 @@ export class RaceAudio {
   }
 
   setPaused(paused) {
+    this.setScrape(0);
     if (!this.ctx || !this.nodes) return;
     const now = this.ctx.currentTime;
     const n = this.nodes;
@@ -688,6 +689,7 @@ export class RaceAudio {
   }
 
   stopEngine() {
+    this.setScrape(0);
     this.running = false;
     this.stopBGM();
     if (!this.nodes) return;
@@ -788,59 +790,48 @@ export class RaceAudio {
     src.start(now, Math.random() * 1.2, 0.15);
   }
 
-  playCollision(intensity = 0.6) {
+  _noise(now, dur, { type = 'bandpass', f = 1000, f1 = null, q = 1, gain = 0.3, attack = 0.002, out, offset = Math.random() * 1.3 }) {
+    const ctx = this.ctx, n = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain();
+    n.buffer = this._noiseBuf; b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f, now); if (f1) b.frequency.exponentialRampToValueAtTime(f1, now + dur);
+    g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(gain, now + attack); g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    n.connect(b); b.connect(g); g.connect(out); n.start(now, offset, dur + 0.05);
+  }
+
+  // 撞擊聲分層：低頻重擊、鈑金擠壓、碳纖斷裂、碎片落地。材質決定各層比例
+  playCrash(dv, material = 'concrete', pan = 0) {
     if (!this.flags.sfx) return;
-    const ctx = this.ensure();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const amp = Math.max(0.25, Math.min(1.0, intensity));
-
-    const sub = ctx.createOscillator();
-    const subG = ctx.createGain();
-    sub.type = 'triangle';
-    sub.frequency.setValueAtTime(118 + amp * 42, now);
-    sub.frequency.exponentialRampToValueAtTime(34, now + 0.19);
-    subG.gain.setValueAtTime(0.48 * amp, now);
-    subG.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-    sub.connect(subG); subG.connect(this.master);
-    sub.start(now); sub.stop(now + 0.24);
-
-    const dur = 0.24;
-    const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < data.length; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.055));
+    const ctx = this.ensure(); if (!ctx || !this._noiseBuf) return;
+    const now = ctx.currentTime + 0.001, a = Math.min(1, Math.max(0.12, dv / 20)), soft = material === 'tyre_wall', metal = material === 'car';
+    const bus = ctx.createGain(), sp = ctx.createStereoPanner ? ctx.createStereoPanner() : null; bus.gain.value = 0.95;
+    if (sp) { sp.pan.value = pan; bus.connect(sp); sp.connect(this.master); } else bus.connect(this.master);
+    const o = ctx.createOscillator(), og = ctx.createGain(); o.type = 'sine';
+    o.frequency.setValueAtTime(soft ? 92 : 128 - a * 30, now); o.frequency.exponentialRampToValueAtTime(soft ? 38 : 30, now + 0.16 + a * 0.16);
+    og.gain.setValueAtTime(0.0001, now); og.gain.linearRampToValueAtTime(0.95 * a, now + 0.004); og.gain.exponentialRampToValueAtTime(0.0001, now + 0.24 + a * 0.26);
+    o.connect(og); og.connect(bus); o.start(now); o.stop(now + 0.6);
+    this._noise(now, 0.10 + a * 0.12, { type: 'lowpass', f: soft ? 420 : 2400, f1: soft ? 120 : 240, q: 0.7, gain: 0.85 * a, out: bus });
+    if (!soft) {
+      this._noise(now + 0.004, 0.16 + a * 0.30, { f: metal ? 1250 : 820, f1: metal ? 520 : 340, q: 1.8, gain: 0.55 * a, out: bus });
+      for (let i = 0, n = Math.round(2 + a * 7); i < n; i++) this._noise(now + 0.012 + Math.random() * (0.05 + a * 0.20), 0.018 + Math.random() * 0.03, { type: 'highpass', f: 2600 + Math.random() * 3200, q: 0.8, gain: (0.16 + Math.random() * 0.3) * a, attack: 0.001, out: bus });
+      if (metal) for (const f of [410, 677, 1130]) { const r = ctx.createOscillator(), g = ctx.createGain(); r.type = 'triangle'; r.frequency.value = f * (0.94 + Math.random() * 0.12); g.gain.setValueAtTime(0.10 * a, now); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.10 + Math.random() * 0.16); r.connect(g); g.connect(bus); r.start(now); r.stop(now + 0.3); }
     }
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    const filt = ctx.createBiquadFilter();
-    filt.type = 'bandpass';
-    filt.frequency.value = 680 + amp * 540;
-    filt.Q.value = 1.4;
-    const g = ctx.createGain();
-    g.gain.value = Math.min(0.55, 0.24 + amp * 0.34);
-    src.connect(filt); filt.connect(g); g.connect(this.master);
-    src.start(now);
+    if (dv > 6) for (let i = 0, n = Math.round(4 + a * 12); i < n; i++) this._noise(now + 0.20 + Math.random() * 1.15, 0.012 + Math.random() * 0.03, { f: 1900 + Math.random() * 4600, q: 7, gain: (0.05 + Math.random() * 0.11) * a, attack: 0.001, out: bus });
   }
 
-  playMetalScrape(intensity = 0.5) {
-    if (!this.flags.sfx) return;
-    const ctx = this.ensure();
-    if (!ctx || !this._noiseBuf) return;
-    const now = ctx.currentTime;
-    const src = ctx.createBufferSource();
-    src.buffer = this._noiseBuf;
-    const hp = ctx.createBiquadFilter();
-    hp.type = 'bandpass';
-    hp.frequency.value = 2100 + Math.random() * 900;
-    hp.Q.value = 3.2;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(Math.min(0.24, intensity * 0.30), now + 0.015);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
-    src.connect(hp); hp.connect(g); g.connect(this.master);
-    src.start(now, Math.random() * 1.2, 0.12);
+  // 連續摩擦聲：貼牆多久就響多久，音高隨滑動速度
+  setScrape(level, pan = 0, material = 'concrete') {
+    const ctx = this.ctx; if (!ctx || !this._noiseBuf) return;
+    if (!this._scr) {
+      if (level < 0.02) return;
+      const n = ctx.createBufferSource(), b1 = ctx.createBiquadFilter(), b2 = ctx.createBiquadFilter(), g = ctx.createGain(), sp = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+      n.buffer = this._noiseBuf; n.loop = true; b1.type = 'bandpass'; b1.Q.value = 1.3; b2.type = 'peaking'; b2.Q.value = 9; b2.gain.value = 17; g.gain.value = 0.0001;
+      n.connect(b1); b1.connect(b2); b2.connect(g); if (sp) { g.connect(sp); sp.connect(this.master); } else g.connect(this.master); n.start(); this._scr = { n, b1, b2, g, sp };
+    }
+    const q = this._scr, t = ctx.currentTime, soft = material === 'tyre_wall', on = this.flags.sfx ? level : 0;
+    q.g.gain.setTargetAtTime(Math.max(0.0001, on * (soft ? 0.16 : 0.24)), t, on > 0.02 ? 0.012 : 0.05);
+    q.b1.frequency.setTargetAtTime(soft ? 420 : 900 + level * 1500, t, 0.03); q.b2.frequency.setTargetAtTime(soft ? 300 : 2100 + level * 1700 + Math.random() * 320, t, 0.02); if (q.sp) q.sp.pan.setTargetAtTime(pan, t, 0.02);
   }
+
+  playCone(k = 0.5) { this.playTone(210 + Math.random() * 60, 0.09, 'triangle', 0.10 + k * 0.10, 110); if (this.ctx && this._noiseBuf && this.flags.sfx) this._noise(this.ctx.currentTime, 0.05, { f: 950, q: 2, gain: 0.12 + k * 0.12, out: this.master }); }
 
   playLapChime(isBest = false) {
     const notes = isBest ? [523.25, 659.25, 783.99, 1046.5] : [440, 554.37, 659.25];

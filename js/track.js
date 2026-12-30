@@ -1,7 +1,11 @@
 // TAICHUNG GP — High-Fidelity Real Taichung 7th Redevelopment Zone Circuit
 // Real Compass: North = -Z (臺灣大道三段), South = +Z (市政路), West = -X (朝富路/秋紅谷), East = +X (文心路/中捷綠線)
 import * as THREE from '../vendor/three.module.js';
-import { EXTRA_CIRCUITS } from './circuits_taiwan.js?v=ai2';
+import { EXTRA_CIRCUITS } from './circuits_taiwan.js?v=real1';
+import {
+  createSky, setSkyAtmos, WORLD_ATMOS, U, rng, roadMaterial, groundMaterial, barrierMaterial, tyreStackGeometry, facadeMaterial,
+  plant, plantGrass, facadeBox, addShophouses, addFarRanges, instanced, concreteTex,
+} from './realism.js?v=real1';
 
 export class TaichungCircuit {
   constructor(scene, gltfLoader, circuitId = 'taichung') {
@@ -36,9 +40,10 @@ export class TaichungCircuit {
   setCircuit(circuitId = 'taichung') {
     this.circuitId = circuitId;
     this._buildGen += 1;
-    while (this.group.children.length) {
-      this.group.remove(this.group.children[0]);
-    }
+    this._disposeScenery();
+    this.tyreZones = [];
+    this.propSpots = [];
+    this.nightMats = [];
     this.samples = [];
     this.totalLength = 0;
     this.startLightMats = [];
@@ -100,6 +105,7 @@ export class TaichungCircuit {
     this._buildRealTaichungSpline(extra);
     this._computeMinimapBounds();
     this._buildGroundAndBoulevards();
+    U.uLampV.value = (14 / this.sampleCount) * (this.totalLength / 18);
     this._buildDynamicRacingLine();
     this._buildKerbsSidewalksAndBarriers();
     this._buildPitLaneStation();
@@ -116,8 +122,31 @@ export class TaichungCircuit {
       this.customUpdater = extra.buildScenery(this);
       this._buildOverheadLightsAndTaiwanSigns(extra.roadGantries, circuitId === 'taitung_coast');
     }
+    const RIDGES = {
+      taichung: [[-60, 75], [150, 215]], taipei101: [[0, 360]], beiyi_coast: [[12, 168]], taroko_cliff: [[8, 172]], taitung_coast: [[-172, -8]],
+      kaohsiung_bay: [[-22, 24], [160, 200]], yilan_9bends: [[10, 170]], penghu_bridge: [],
+    }[circuitId] || [];
+    addFarRanges(this.group, RIDGES, { h: circuitId === 'taichung' || circuitId === 'kaohsiung_bay' ? 120 : (circuitId === 'taipei101' ? 170 : 290), seed: circuitId.length * 3.7 });
     this._loadBlenderLandmarks();
     this.setAtmosphere(this.currentAtmos);
+  }
+
+  // 換賽道時釋放 GPU 記憶體（共用貼圖與材質保留）
+  _disposeScenery() {
+    const keep = new Set(['skyDome']);
+    for (const ch of [...this.group.children]) {
+      this.group.remove(ch);
+      if (keep.has(ch.name)) continue;
+      ch.traverse((o) => {
+        if (o.isInstancedMesh) o.dispose();
+        if (o.geometry && !o.userData.sharedGeo) o.geometry.dispose();
+        for (const m of o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []) {
+          if (m.userData.shared) continue;
+          for (const k of ['map', 'emissiveMap', 'normalMap', 'roughnessMap']) if (m[k] && !m[k].userData.shared) m[k].dispose();
+          m.dispose();
+        }
+      });
+    }
   }
 
   _computeMinimapBounds() {
@@ -135,77 +164,6 @@ export class TaichungCircuit {
     this.minimapBounds = { minX: minX - 55, maxX: maxX + 55, minZ: minZ - 65, maxZ: maxZ + 65 };
   }
 
-  _makeSkyTexture(mode = 'night') {
-    const c = document.createElement('canvas');
-    c.width = 512; c.height = 512;
-    const g = c.getContext('2d');
-    const grad = g.createLinearGradient(0, 0, 0, 512);
-    if (mode === 'day') {
-      grad.addColorStop(0.00, '#1e62b8');
-      grad.addColorStop(0.35, '#4b9ae6');
-      grad.addColorStop(0.50, '#b5dcff');
-      grad.addColorStop(0.58, '#d9ecff');
-      grad.addColorStop(1.00, '#6a849e');
-    } else if (mode === 'dusk') {
-      grad.addColorStop(0.00, '#14193a');
-      grad.addColorStop(0.28, '#383063');
-      grad.addColorStop(0.44, '#a64d59');
-      grad.addColorStop(0.51, '#f4954c');
-      grad.addColorStop(0.57, '#ffd28e');
-      grad.addColorStop(1.00, '#2a2234');
-    } else {
-      // Rich cinematic Taichung Blue-Hour twilight (luminous sapphire horizon + subtle city amber haze + starry zenith!)
-      grad.addColorStop(0.00, '#040814');
-      grad.addColorStop(0.24, '#0c1b3b');
-      grad.addColorStop(0.39, '#19366b');
-      grad.addColorStop(0.46, '#2e5996');
-      grad.addColorStop(0.495, '#5979a8');
-      grad.addColorStop(0.515, '#6b6787');
-      grad.addColorStop(0.55, '#1e2c48');
-      grad.addColorStop(1.00, '#09101e');
-    }
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 512, 512);
-
-    // Crisp backlit twilight / daylight cloud wisps across visible horizon sky band (v = 0.28..0.49)
-    for (let i = 0; i < 48; i++) {
-      const cx = Math.random() * 512;
-      const cy = 148 + Math.random() * 100;
-      const rx = 34 + Math.random() * 82;
-      const ry = 5 + Math.random() * 13;
-      const rg = g.createRadialGradient(cx, cy, 2, cx, cy, rx);
-      const col = mode === 'day' ? '255,255,255' : (mode === 'dusk' ? '255,195,135' : '155,205,255');
-      const alpha = mode === 'day' ? 0.30 : (mode === 'dusk' ? 0.28 : 0.24);
-      rg.addColorStop(0, `rgba(${col},${alpha})`);
-      rg.addColorStop(0.6, `rgba(${col},${(alpha * 0.45).toFixed(2)})`);
-      rg.addColorStop(1, `rgba(${col},0)`);
-      g.fillStyle = rg;
-      g.save();
-      g.translate(cx, cy);
-      g.scale(1, ry / rx);
-      g.beginPath();
-      g.arc(0, 0, rx, 0, Math.PI * 2);
-      g.fill();
-      g.restore();
-    }
-
-    // Subtle crisp stars in upper midnight sky
-    if (mode === 'night') {
-      for (let i = 0; i < 200; i++) {
-        const sx = Math.random() * 512;
-        const sy = Math.random() * 195;
-        const a = 0.35 + Math.random() * 0.65;
-        g.fillStyle = `rgba(230,244,255,${a})`;
-        const sz = Math.random() > 0.85 ? 2.0 : 1.3;
-        g.fillRect(sx, sy, sz, sz);
-      }
-    }
-
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-  }
-
   isInTunnel(u, pad = 0.008) {
     if (!this.tunnelZones || !this.tunnelZones.length) return false;
     for (const tz of this.tunnelZones) {
@@ -218,7 +176,7 @@ export class TaichungCircuit {
     // Toggleable F1 Dynamic Braking Racing Line (Green = Full Throttle, Yellow = Lift, Red = Hard Brake!)
     const segStep = 2; // 480 sleek segments around the full circuit
     const count = Math.floor(this.sampleCount / segStep);
-    const halfLineW = 0.78;
+    const halfLineW = 0.40;
     const rawLimit = new Float32Array(count);
 
     for (let i = 0; i < count; i++) {
@@ -288,8 +246,8 @@ export class TaichungCircuit {
     this.racingLineColors = colorAttr;
 
     const mat = new THREE.MeshBasicMaterial({
-      map: tex, vertexColors: true, transparent: true, opacity: 0.78, side: THREE.DoubleSide,
-      depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4,
+      map: tex, vertexColors: true, transparent: true, opacity: 0.30, side: THREE.DoubleSide,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4,
     });
     this.racingLineMesh = new THREE.Mesh(geo, mat);
     this.racingLineMesh.visible = !!this.racingLineVisible;
@@ -326,24 +284,25 @@ export class TaichungCircuit {
   }
 
   _buildSkyDome() {
-    const geo = new THREE.SphereGeometry(1680, 32, 24);
-    this.skyMat = new THREE.MeshBasicMaterial({
-      map: this._makeSkyTexture('night'),
-      side: THREE.BackSide,
-      fog: false,
-      depthWrite: false,
-    });
-    const dome = new THREE.Mesh(geo, this.skyMat);
-    dome.position.set(0, -25, 0);
-    this.group.add(dome);
+    this.sky = this.sky || createSky();
+    this.sky.name = 'skyDome';
+    this.group.add(this.sky);
   }
 
   setAtmosphere(mode) {
     this.currentAtmos = mode;
-    if (!this.skyMat) return;
-    if (this.skyMat.map) this.skyMat.map.dispose();
-    this.skyMat.map = this._makeSkyTexture(mode);
-    this.skyMat.needsUpdate = true;
+    if (!this.sky) return;
+    setSkyAtmos(this.sky, mode);
+    const a = WORLD_ATMOS[mode] || WORLD_ATMOS.night;
+    // 地標自發光、路燈、光池跟著時段變亮變暗，白天不再整片發光
+    this.group.traverse((o) => {
+      for (const m of o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []) {
+        if (m.userData.shared || m.userData.signal || !m.emissive || m.emissiveIntensity === undefined) continue;
+        if (m.userData.emi0 === undefined) m.userData.emi0 = Math.min(m.emissiveIntensity, /Glass|VIP|_White$|WhiteWall/i.test(m.name) ? 0.30 : 1.1); // 過亮的自發光壓下來，避免整面死白
+        m.emissiveIntensity = m.userData.emi0 * a.glow;
+      }
+    });
+    for (const n of this.nightMats || []) n(a.night, a);
   }
 
   _buildRealTaichungSpline(extra = null) {
@@ -516,75 +475,6 @@ export class TaichungCircuit {
     return best;
   }
 
-  _makeRoadTextures() {
-    // High-Res 1024x1024 Wet Street-Circuit Obsidian Tarmac + Matching Wetness Roughness Map!
-    const c = document.createElement('canvas');
-    c.width = 1024; c.height = 1024;
-    const g = c.getContext('2d');
-    g.fillStyle = '#1e2430';
-    g.fillRect(0, 0, 1024, 1024);
-
-    // Fine realistic asphalt mineral aggregate micro-grain
-    for (let i = 0; i < 18000; i++) {
-      const v = 22 + Math.floor(Math.random() * 24);
-      g.fillStyle = `rgb(${v},${v + 3},${v + 8})`;
-      g.fillRect(Math.random() * 1024, Math.random() * 1024, 2, 2);
-    }
-    // Darker rubberized slick tire grooves
-    const grL = g.createLinearGradient(250, 0, 440, 0);
-    grL.addColorStop(0, 'rgba(10,13,18,0)'); grL.addColorStop(0.5, 'rgba(10,13,18,0.42)'); grL.addColorStop(1, 'rgba(10,13,18,0)');
-    g.fillStyle = grL; g.fillRect(250, 0, 190, 1024);
-    const grR = g.createLinearGradient(584, 0, 774, 0);
-    grR.addColorStop(0, 'rgba(10,13,18,0)'); grR.addColorStop(0.5, 'rgba(10,13,18,0.42)'); grR.addColorStop(1, 'rgba(10,13,18,0)');
-    g.fillStyle = grR; g.fillRect(584, 0, 190, 1024);
-
-    // Crisp Taiwanese red curb line + bright white F1 track limits
-    g.fillStyle = '#d92626';
-    g.fillRect(10, 0, 18, 1024); g.fillRect(996, 0, 18, 1024);
-    g.fillStyle = '#eef4ff';
-    g.fillRect(36, 0, 20, 1024); g.fillRect(968, 0, 20, 1024);
-
-    // Crisp dashed lane markings + reflective road cat's-eyes
-    g.fillStyle = 'rgba(235,244,255,0.72)';
-    for (let y = 0; y < 1024; y += 160) {
-      g.fillRect(344, y, 14, 72);
-      g.fillRect(666, y, 14, 72);
-    }
-    // Classic Taiwanese double yellow center stripe
-    g.fillStyle = 'rgba(245,190,34,0.68)';
-    g.fillRect(500, 0, 8, 1024); g.fillRect(516, 0, 8, 1024);
-
-    // Matching Roughness Map (dark = wet reflective sheen 0.14, bright = drier granular asphalt 0.56!)
-    const rc = document.createElement('canvas');
-    rc.width = 512; rc.height = 512;
-    const rg = rc.getContext('2d');
-    rg.fillStyle = '#787878'; // ~0.47 base roughness
-    rg.fillRect(0, 0, 512, 512);
-    // Wet glossy tire tracks & rainwater sheen pools
-    rg.fillStyle = '#2c2c2c';
-    rg.fillRect(128, 0, 86, 512);
-    rg.fillRect(298, 0, 86, 512);
-    for (let i = 0; i < 45; i++) {
-      const px = 40 + Math.random() * 432, py = Math.random() * 512;
-      const pr = 18 + Math.random() * 42;
-      const pg = rg.createRadialGradient(px, py, 2, px, py, pr);
-      pg.addColorStop(0, 'rgba(30,30,30,0.65)');
-      pg.addColorStop(1, 'rgba(120,120,120,0)');
-      rg.fillStyle = pg;
-      rg.beginPath(); rg.arc(px, py, pr, 0, Math.PI * 2); rg.fill();
-    }
-
-    const map = new THREE.CanvasTexture(c);
-    map.wrapS = map.wrapT = THREE.RepeatWrapping;
-    map.anisotropy = 12;
-    map.colorSpace = THREE.SRGBColorSpace;
-
-    const rough = new THREE.CanvasTexture(rc);
-    rough.wrapS = rough.wrapT = THREE.RepeatWrapping;
-    rough.anisotropy = 8;
-    return { map, rough };
-  }
-
   _makeSignTexture(titleZh, titleEn, bgColor = '#0a6e3d', subTag = '臺中七期 · TAICHUNG GP', withArrows = false) {
     const c = document.createElement('canvas');
     c.width = 1024; c.height = 280;
@@ -624,16 +514,16 @@ export class TaichungCircuit {
   _buildGroundAndBoulevards() {
     const isUrban = this.circuitId === 'taichung' || this.circuitId === 'taipei101';
     const isSeaBridge = this.circuitId === 'penghu_bridge';
-    const gCol = isSeaBridge ? 0x0b5880 : (isUrban ? 0x161d2b : (this.circuitId === 'taitung_coast' ? 0x2a3b1e : 0x1b2e21));
-    const gGeo = new THREE.PlaneGeometry(3200, 3200);
-    const gMat = new THREE.MeshStandardMaterial({ color: gCol, roughness: isSeaBridge ? 0.22 : 0.88, metalness: isSeaBridge ? 0.55 : 0.06 });
-    const ground = new THREE.Mesh(gGeo, gMat);
+    const gGeo = new THREE.PlaneGeometry(4400, 4400);
+    const kind = isUrban ? 'urban' : (this.circuitId === 'taitung_coast' || this.circuitId === 'kaohsiung_bay' ? 'coast' : 'grass');
+    const ground = new THREE.Mesh(gGeo, groundMaterial(kind));
+    ground.receiveShadow = true;
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(0, isSeaBridge ? -0.45 : (isUrban ? -0.08 : -0.25), -20);
     this.group.add(ground);
 
     if (isUrban) {
-      const gridRoadMat = new THREE.MeshStandardMaterial({ color: 0x202736, roughness: 0.55, metalness: 0.12 });
+      const gridRoadMat = new THREE.MeshStandardMaterial({ color: 0x3c3d3f, roughness: 0.9, metalness: 0 });
       const auxStreets = [
         { x: 110, z: -20, w: 14, l: 500 },
         { x: -195, z: -155, w: 12, l: 220 },
@@ -671,17 +561,7 @@ export class TaichungCircuit {
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geo.setIndex(indices);
 
-    const { map: roadTex, rough: roadRough } = this._makeRoadTextures();
-    const roadMat = new THREE.MeshStandardMaterial({
-      map: roadTex,
-      roughnessMap: roadRough,
-      emissiveMap: roadTex,
-      emissive: new THREE.Color(0x5a76a8),
-      emissiveIntensity: 0.24,
-      roughness: 0.72,
-      metalness: 0.26,
-      envMapIntensity: 0.75,
-    });
+    const roadMat = roadMaterial();
     const roadMesh = new THREE.Mesh(geo, roadMat);
     roadMesh.receiveShadow = true;
     this.group.add(roadMesh);
@@ -762,13 +642,18 @@ export class TaichungCircuit {
         skGeo.setIndex(skIdx);
         skGeo.computeVertexNormals();
         const skMat = new THREE.MeshStandardMaterial({
-          color: 0x26382b, emissive: 0x0b1710, emissiveIntensity: 0.22,
-          roughness: 0.90, metalness: 0.05, side: THREE.DoubleSide,
+          color: 0x26382b, roughness: 0.95, side: THREE.DoubleSide,
         });
-        this.group.add(new THREE.Mesh(skGeo, skMat));
+        skMat.dispose();
+        const bank = groundMaterial('bank');
+        bank.side = THREE.DoubleSide;
+        skGeo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(skPos.length / 3 * 2), 2));
+        const skMesh = new THREE.Mesh(skGeo, bank);
+        skMesh.receiveShadow = true;
+        this.group.add(skMesh);
 
         // Concrete Viaduct Bridge Support Columns on Steep Mountain Terraces (y > 4.5m)
-        const pierMat = new THREE.MeshStandardMaterial({ color: 0x5c6878, roughness: 0.72, metalness: 0.14 });
+        const pierMat = new THREE.MeshStandardMaterial({ map: concreteTex(), color: 0xb8b4aa, roughness: 0.9 });
         const pierGeo = new THREE.CylinderGeometry(1.35, 1.65, 1, 10);
         const pierMats = [];
         const pd = new THREE.Object3D();
@@ -830,8 +715,8 @@ export class TaichungCircuit {
     const kerbRed = new THREE.MeshStandardMaterial({ color: 0xc81c22, roughness: 0.42, metalness: 0.08 });
     const kerbWht = new THREE.MeshStandardMaterial({ color: 0xecf1f7, roughness: 0.42, metalness: 0.08 });
     const isPenghu = this.circuitId === 'penghu_bridge';
-    const walkMat = new THREE.MeshStandardMaterial({ color: isPenghu ? 0xcad6e4 : 0x3b4456, roughness: 0.60, metalness: 0.1 });
-    const wallMat = new THREE.MeshStandardMaterial({ color: isPenghu ? 0xe8f1fa : 0x263040, roughness: 0.42, metalness: isPenghu ? 0.12 : 0.32 });
+    const walkMat = new THREE.MeshStandardMaterial({ map: concreteTex(), color: isPenghu ? 0xdedbd2 : 0x9a968e, roughness: 0.92, metalness: 0 });
+    const wallMat = barrierMaterial();
     const postMat = new THREE.MeshStandardMaterial({ color: 0x7b8aa0, roughness: 0.35, metalness: 0.78 });
     const neonMat = new THREE.MeshBasicMaterial({ color: isPenghu ? 0x00c4b4 : 0xf59e0b }); // Turquoise bridge accent on Penghu / warm FIA amber elsewhere!
     const redStrip = new THREE.MeshBasicMaterial({ color: 0xb91c1c });
@@ -841,7 +726,7 @@ export class TaichungCircuit {
     const fg = fc.getContext('2d');
     fg.clearRect(0, 0, 64, 64);
     fg.strokeStyle = 'rgba(175, 195, 222, 0.28)';
-    fg.lineWidth = 1.4;
+    fg.lineWidth = 1.0;
     for (let d = -64; d <= 128; d += 12) {
       fg.beginPath(); fg.moveTo(d, 0); fg.lineTo(d + 64, 64); fg.stroke();
       fg.beginPath(); fg.moveTo(d + 64, 0); fg.lineTo(d, 64); fg.stroke();
@@ -850,6 +735,7 @@ export class TaichungCircuit {
     fenceTex.wrapS = fenceTex.wrapT = THREE.RepeatWrapping;
     fenceTex.repeat.set(6, 1.5);
     const fenceMat = new THREE.MeshBasicMaterial({ map: fenceTex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+    this.nightMats.push((n) => { fenceMat.color.setHex(0xaab0b6).multiplyScalar(0.62 - n * 0.42); });
 
     // Low chamfered realistic F1 apex kerbs & sleek FIA barriers (dynamically sized to totalLength so ZERO gaps on long 4.6km circuits!)
     const seg1 = (this.totalLength / N) * 1.08;
@@ -857,7 +743,7 @@ export class TaichungCircuit {
     const seg4 = (this.totalLength / N) * 4.06;
     const kGeo = new THREE.BoxGeometry(1.1, 0.07, seg1);
     const sGeo = new THREE.BoxGeometry(3.8, 0.16, seg2);
-    const wGeo = new THREE.BoxGeometry(0.42, 0.86, seg2);
+    const wGeo = new THREE.BoxGeometry(0.42, 0.98, seg2);
     const postGeo = new THREE.BoxGeometry(0.08, 2.35, 0.08);
     const railGeo = new THREE.BoxGeometry(0.06, 0.06, seg4);
     const meshGeo = new THREE.PlaneGeometry(seg4, 1.65);
@@ -902,7 +788,7 @@ export class TaichungCircuit {
 
           // Sleek FIA Concrete Wall (or crisp white coastal sea-bridge parapet!)
           const pw = smp.pos.clone().addScaledVector(smp.right, side * (this.halfWidth + 1.95));
-          dummy.position.set(pw.x, sy + 0.43, pw.z);
+          dummy.position.set(pw.x, sy + 0.47, pw.z);
           dummy.rotation.set(sp, yaw, 0);
           dummy.updateMatrix();
           walls.push(dummy.matrix.clone());
@@ -923,7 +809,7 @@ export class TaichungCircuit {
           }
 
           // Refined slim illuminated safety trim (warm amber on braking corners, subtle racing red dashes on straights)
-          dummy.position.set(pw.x, sy + 0.89, pw.z);
+          dummy.position.set(pw.x, sy + 0.985, pw.z);
           dummy.updateMatrix();
           if (isSharp) neons.push(dummy.matrix.clone());
           else if (i % 10 === 0) redStrips.push(dummy.matrix.clone());
@@ -936,8 +822,15 @@ export class TaichungCircuit {
       const im = new THREE.InstancedMesh(geo, mat, list.length);
       list.forEach((m, idx) => im.setMatrixAt(idx, m));
       im.instanceMatrix.needsUpdate = true;
+      im.receiveShadow = true;
+      if (geo === wGeo || geo === postGeo) im.castShadow = true;
       this.group.add(im);
     };
+    const rows = new Float32Array(walls.length);
+    for (let i = 0; i < rows.length; i++) rows[i] = Math.floor(i / 6) % 4;
+    wGeo.setAttribute('aRow', new THREE.InstancedBufferAttribute(rows, 1));
+    this.nightMats.push((n) => { neonMat.color.setHex(isPenghu ? 0x00c4b4 : 0xf59e0b).multiplyScalar(0.55 + n * 1.3); });
+    this._buildTyreWalls();
     addInst(kGeo, kerbRed, reds);
     addInst(kGeo, kerbWht, whts);
     addInst(sGeo, walkMat, walks);
@@ -947,6 +840,41 @@ export class TaichungCircuit {
     addInst(meshGeo, fenceMat, meshes);
     addInst(nGeo, neonMat, neons);
     addInst(nGeo, redStrip, redStrips);
+  }
+
+  // 急彎外側輪胎牆（只放在真正會衝出去的地方）；碰撞模組會用較軟的材質處理
+  _buildTyreWalls() {
+    const N = this.sampleCount, seg = this.totalLength / N, on = { '-1': new Uint8Array(N), 1: new Uint8Array(N) };
+    for (let i = 0; i < N; i++) {
+      const c = this.samples[i].curvature;
+      if (Math.abs(c) < 0.0105) continue;
+      const side = c > 0 ? -1 : 1; // 右彎的外側是左邊
+      for (let k = -2; k <= 6; k++) on[side][(i + k + N) % N] = 1;
+    }
+    const D = new THREE.Object3D(), A = [], cols = [], p = this.pitLane;
+    for (const side of [-1, 1]) for (let i = 0; i < N; i++) {
+      const smp = this.samples[i];
+      if (!on[side][i] || this.isInTunnel(smp.u, 0.01) || (side === 1 && smp.u > p.entryStart - 0.01 && smp.u < p.exitEnd + 0.01)) { on[side][i] = 0; continue; }
+      const nx = this.samples[(i + 1) % N], lat = side * (this.halfWidth + 1.36);
+      const a = smp.pos.clone().addScaledVector(smp.right, lat), b = nx.pos.clone().addScaledVector(nx.right, lat), n = Math.max(1, Math.round(a.distanceTo(b) / 0.69));
+      for (let k = 0; k < n; k++) {
+        D.position.lerpVectors(a, b, k / n); D.position.y += 0.02; D.rotation.set(0, k * 1.7, 0); D.scale.setScalar(1); D.updateMatrix();
+        A.push(D.matrix.clone()); cols.push(Math.floor((i * seg + k * 0.69) / 2.8) % 2);
+      }
+    }
+    this.tyreOn = on;
+    if (!A.length) return;
+    const im = instanced(this.group, tyreStackGeometry(), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, side: THREE.DoubleSide }), A, { receive: true });
+    im.userData.sharedGeo = true;
+    const red = new THREE.Color(0x9c1d18), wht = new THREE.Color(0xc9c7c0), blk = new THREE.Color(0x1a1a1b);
+    cols.forEach((c, i) => im.setColorAt(i, i % 7 === 3 ? blk : (c ? red : wht)));
+  }
+
+  // 護牆內側面的位置與材質：碰撞計算用
+  barrierFace(u, side, currentLat = 0) {
+    const b = this.getLateralBounds(u, currentLat), i = Math.floor((((u % 1) + 1) % 1) * this.sampleCount) % this.sampleCount;
+    const tyre = !b.inPitLane && this.tyreOn && this.tyreOn[side][i];
+    return { lat: (side > 0 ? b.maxLat : b.minLat) + side * (tyre ? 0.50 : 1.17), material: tyre ? 'tyre_wall' : 'concrete' };
   }
 
   _buildPitLaneStation() {
@@ -992,16 +920,13 @@ export class TaichungCircuit {
     pitGeo.setAttribute('normal', new THREE.Float32BufferAttribute(normArr, 3));
     pitGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2));
     pitGeo.setIndex(idxArr);
-    const pitRoadMat = new THREE.MeshStandardMaterial({
-      color: 0x1e2534, roughness: 0.60, metalness: 0.20,
-      emissive: new THREE.Color(0x0d1524), emissiveIntensity: 0.24,
-    });
+    const pitRoadMat = new THREE.MeshStandardMaterial({ color: 0x4b4c4e, roughness: 0.92, metalness: 0 });
     const pitRoad = new THREE.Mesh(pitGeo, pitRoadMat);
     pitRoad.receiveShadow = true;
     g.add(pitRoad);
 
     // 2. Continuous Spline-Aligned Pit Concrete Walls (Angled Entry Wall -> Outer Wall -> Angled Exit Wall + Red/White Pit Island!)
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x263144, roughness: 0.46, metalness: 0.28 });
+    const wallMat = new THREE.MeshStandardMaterial({ map: concreteTex(), color: 0xaeaaa2, roughness: 0.88 });
     const fiaRedMat = new THREE.MeshStandardMaterial({ color: 0xd91c1c, roughness: 0.40, metalness: 0.10 });
     const fiaWhtMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.40, metalness: 0.10 });
     const amberLed = new THREE.MeshBasicMaterial({ color: 0xffb800 });
@@ -1365,7 +1290,7 @@ export class TaichungCircuit {
 
   _buildSummerGreenPark() {
     const g = new THREE.Group();
-    const lawnMat = new THREE.MeshStandardMaterial({ color: 0x1e5c2c, emissive: 0x0a2410, emissiveIntensity: 0.22, roughness: 0.84 });
+    const lawnMat = groundMaterial('lawn');
     const pathMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.55 });
     const fntMat  = new THREE.MeshStandardMaterial({ color: 0x18b8d8, emissive: 0x0ea5e9, emissiveIntensity: 0.85, roughness: 0.1 });
 
@@ -1386,7 +1311,7 @@ export class TaichungCircuit {
 
     const lawn = new THREE.Mesh(
       new THREE.BoxGeometry(132, 0.35, 118),
-      new THREE.MeshStandardMaterial({ color: 0x1f5e2e, emissive: 0x0a2612, emissiveIntensity: 0.24, roughness: 0.82 })
+      groundMaterial('lawn')
     );
     lawn.position.y = 0.08; g.add(lawn);
 
@@ -1421,10 +1346,7 @@ export class TaichungCircuit {
     // 1. 新光三越台中中港店
     const skm = new THREE.Group();
     skm.position.set(-115, 0, -322);
-    const skmBody = new THREE.Mesh(
-      new THREE.BoxGeometry(74, 58, 46),
-      new THREE.MeshStandardMaterial({ color: 0xdcd4c6, emissive: 0x332d26, emissiveIntensity: 0.3, roughness: 0.32, metalness: 0.15 })
-    );
+    const skmBody = facadeBox(74, 58, 46, 0.62);
     skmBody.position.y = 29; skm.add(skmBody);
     const skmWin = new THREE.Mesh(
       new THREE.BoxGeometry(74.8, 12, 46.8),
@@ -1439,10 +1361,7 @@ export class TaichungCircuit {
     // 2. Top City 台中大遠百
     const mega = new THREE.Group();
     mega.position.set(12, 0, -322);
-    const megaBody = new THREE.Mesh(
-      new THREE.BoxGeometry(82, 62, 46),
-      new THREE.MeshStandardMaterial({ color: 0x2a456e, emissive: 0x163159, emissiveIntensity: 0.55, metalness: 0.6, roughness: 0.16 })
-    );
+    const megaBody = facadeBox(82, 62, 46, 1.9);
     megaBody.position.y = 31; mega.add(megaBody);
     const megaGlow = new THREE.Mesh(new THREE.BoxGeometry(83, 2.0, 47), new THREE.MeshBasicMaterial({ color: 0x38e8ff }));
     megaGlow.position.y = 61; mega.add(megaGlow);
@@ -1461,7 +1380,7 @@ export class TaichungCircuit {
     cBase.position.y = 11; cBase.rotation.y = -0.5; council.add(cBase);
     const cGlass = new THREE.Mesh(
       new THREE.CylinderGeometry(33, 33, 18, 24),
-      new THREE.MeshStandardMaterial({ color: 0x3b8ac9, emissive: 0x2065a6, emissiveIntensity: 0.75, roughness: 0.12, metalness: 0.5 })
+      new THREE.MeshStandardMaterial({ color: 0x3b8ac9, emissive: 0x2065a6, emissiveIntensity: 0.30, roughness: 0.12, metalness: 0.5 })
     );
     cGlass.position.y = 11; council.add(cGlass);
     const cTex = this._makeSignTexture('臺中市議會', 'TAICHUNG CITY COUNCIL', '#1e3a5f', '市政北二路 · 惠中路');
@@ -1510,70 +1429,12 @@ export class TaichungCircuit {
     this.group.add(g);
   }
 
-  _makeFacadeTexture(style) {
-    // High-res Architectural Curtain-Wall Facade Textures (3 distinct Taichung 7th-District tower styles!)
-    const c = document.createElement('canvas');
-    c.width = 256; c.height = 512;
-    const g = c.getContext('2d');
-    if (style === 'luxury_warm') {
-      g.fillStyle = '#1b2232';
-      g.fillRect(0, 0, 256, 512);
-      // Warm horizontal stone cornice bands + glowing luxury penthouse windows
-      for (let y = 8; y < 504; y += 20) {
-        g.fillStyle = '#2d374c'; g.fillRect(0, y - 3, 256, 4);
-        for (let x = 10; x < 246; x += 22) {
-          if (Math.random() > 0.25) {
-            g.fillStyle = `rgba(255,212,135,${0.48 + Math.random() * 0.45})`;
-            g.fillRect(x, y + 2, 15, 11);
-          } else {
-            g.fillStyle = 'rgba(32,45,68,0.65)';
-            g.fillRect(x, y + 2, 15, 11);
-          }
-        }
-      }
-      // Bright warm retail lobby base
-      g.fillStyle = 'rgba(255,222,155,0.85)';
-      g.fillRect(10, 474, 236, 30);
-    } else {
-      // Sleek modern glass corporate curtain-wall skyscraper with vertical mullions
-      g.fillStyle = '#141f33';
-      g.fillRect(0, 0, 256, 512);
-      for (let x = 0; x < 256; x += 16) {
-        g.fillStyle = '#223350'; g.fillRect(x, 0, 2, 512);
-      }
-      for (let y = 10; y < 502; y += 14) {
-        const floorLit = Math.random() > 0.30;
-        for (let x = 4; x < 252; x += 16) {
-          if (floorLit && Math.random() > 0.22) {
-            const cool = Math.random() > 0.32;
-            g.fillStyle = cool ? `rgba(148,218,255,${0.45 + Math.random() * 0.45})` : `rgba(255,232,175,${0.45 + Math.random() * 0.4})`;
-            g.fillRect(x, y, 10, 8);
-          }
-        }
-      }
-      g.fillStyle = 'rgba(175,230,255,0.78)';
-      g.fillRect(8, 478, 240, 26);
-    }
-    const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-  }
-
   _buildTaichung7thSkylineAndTrees(customKeepClear = null) {
-    const texWarm = this._makeFacadeTexture('luxury_warm');
-    const texCool = this._makeFacadeTexture('glass_cool');
-    const bldgWarm = new THREE.MeshStandardMaterial({
-      map: texWarm, emissiveMap: texWarm, emissive: new THREE.Color(0xffe8c2),
-      emissiveIntensity: 0.65, roughness: 0.24, metalness: 0.48,
-    });
-    const bldgCool = new THREE.MeshStandardMaterial({
-      map: texCool, emissiveMap: texCool, emissive: new THREE.Color(0xcceeff),
-      emissiveIntensity: 0.62, roughness: 0.16, metalness: 0.68,
-    });
-    const penthouseMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.6 });
-    const goldCrown = new THREE.MeshBasicMaterial({ color: 0xffc845 });
-    const cyanCrown = new THREE.MeshBasicMaterial({ color: 0x38e8ff });
+    const bldgMat = facadeMaterial();
+    const penthouseMat = new THREE.MeshStandardMaterial({ color: 0x77746d, roughness: 0.85 });
+    const goldCrown = new THREE.MeshBasicMaterial({ color: 0xffc27a });
+    const cyanCrown = new THREE.MeshBasicMaterial({ color: 0x9fd6ff });
+    this.nightMats.push((n) => { for (const [m, h] of [[goldCrown, 0xffc27a], [cyanCrown, 0x9fd6ff]]) m.color.setHex(h).multiplyScalar(0.25 + n * 1.0); });
 
     const boxGeo = new THREE.BoxGeometry(1, 1, 1);
     const bWarm = [], bCool = [], pent = [], cGold = [], cCyan = [];
@@ -1592,13 +1453,13 @@ export class TaichungCircuit {
       { x:  295, z:  122, r: 68 },
     ];
 
-    const isClear = (x, z, rad) => {
+    const isClear = (x, z, rad, road = 32) => {
       if (this.circuitId === 'taichung' && x > 442 && x < 490) return false;
       if (this.circuitId === 'kaohsiung_bay' && (z < -215 || z > 185)) return false;
       for (const k of keepClear) if (Math.hypot(x - k.x, z - k.z) < k.r + rad) return false;
       for (let i = 0; i < this.sampleCount; i += 4) {
         const p = this.samples[i].pos;
-        if (Math.hypot(x - p.x, z - p.z) < rad + 32) return false;
+        if (Math.hypot(x - p.x, z - p.z) < (road < 32 ? road + rad * 0.72 : rad + road)) return false;
       }
       return true;
     };
@@ -1625,11 +1486,13 @@ export class TaichungCircuit {
       dummy.updateMatrix();
       pent.push(dummy.matrix.clone());
 
-      dummy.position.set(x, h + 0.7, z);
-      dummy.scale.set(w + 0.6, 1.3, d + 0.6);
-      dummy.updateMatrix();
-      if (att % 2 === 0) cGold.push(dummy.matrix.clone());
-      else cCyan.push(dummy.matrix.clone());
+      // 樓頂燈帶只留給少數高樓，線條收細
+      if (h > 95 && att % 3 === 0) {
+        dummy.position.set(x, h + 0.25, z);
+        dummy.scale.set(w + 0.25, 0.45, d + 0.25);
+        dummy.updateMatrix();
+        (att % 2 === 0 ? cGold : cCyan).push(dummy.matrix.clone());
+      }
     }
 
     const addInst = (geo, mat, list) => {
@@ -1639,156 +1502,85 @@ export class TaichungCircuit {
       im.instanceMatrix.needsUpdate = true;
       this.group.add(im);
     };
-    addInst(boxGeo, bldgWarm, bWarm);
-    addInst(boxGeo, bldgCool, bCool);
+    addInst(boxGeo, bldgMat, bWarm);
+    addInst(boxGeo, bldgMat, bCool);
+    addShophouses(this, isClear);
     addInst(boxGeo, penthouseMat, pent);
     addInst(boxGeo, goldCrown, cGold);
     addInst(boxGeo, cyanCrown, cCyan);
     this._buildBoulevardTreesOnly();
   }
 
+  // 行道樹、坡地森林與草叢
   _buildBoulevardTreesOnly() {
-    let seed = 4321;
-    const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-    const dummy = new THREE.Object3D();
-    const addInst = (geo, mat, list) => {
-      if (!list.length) return;
-      const im = new THREE.InstancedMesh(geo, mat, list.length);
-      list.forEach((m, i) => im.setMatrixAt(i, m));
-      im.instanceMatrix.needsUpdate = true;
-      this.group.add(im);
-    };
+    const r = rng(4321), id = this.circuitId, urban = id === 'taichung' || id === 'taipei101' || id === 'kaohsiung_bay';
+    const palmy = id === 'kaohsiung_bay' || id === 'taitung_coast' || id === 'penghu_bridge';
+    const mountain = id === 'beiyi_coast' || id === 'yilan_9bends' || id === 'taroko_cliff';
+    const N = this.sampleCount, spots = [], planters = [], D = new THREE.Object3D();
+    const seaSide = (u) => ((mountain || id === 'kaohsiung_bay') && u < 0.24);           // 保留海景
+    const span = (u) => id === 'penghu_bridge' && ((u > 0.23 && u < 0.44) || (u > 0.76 && u < 0.94));
+    const pit = (u, side) => side === 1 && u >= this.pitLane.entryStart - 0.006 && u <= this.pitLane.exitEnd + 0.006;
+    const skipU = (u, side) => pit(u, side) || (side === -1 && seaSide(u)) || span(u) || this.isInTunnel(u, 0.012) || (id === 'taitung_coast' && u < 0.24);
+    const pick = () => (palmy ? (r() < 0.72 ? 'palm' : 'broad') : (mountain && r() < 0.5 ? 'cedar' : 'broad'));
 
-    // REFINED BOTANICAL LEAF-CLUSTER BOULEVARD TREES (crisp alpha-cutout foliage cards — zero clay balls!)
-    const lc = document.createElement('canvas'); lc.width = 256; lc.height = 256;
-    const lg = lc.getContext('2d');
-    lg.clearRect(0, 0, 256, 256);
-    // Paint dark interior twigs first
-    lg.strokeStyle = '#2d2219';
-    lg.lineWidth = 4;
-    for (let b = 0; b < 7; b++) {
-      const a = (b / 7) * Math.PI * 2 + 0.3;
-      lg.beginPath();
-      lg.moveTo(128, 168);
-      lg.lineTo(128 + Math.cos(a) * 68, 128 + Math.sin(a) * 58);
-      lg.stroke();
-    }
-    // Paint ~240 layered individual botanical leaves with organic silhouette & moonlight highlights!
-    const leafCols = ['#12331c', '#184425', '#215931', '#2c6f3e', '#3a824a'];
-    for (let k = 0; k < 240; k++) {
-      const ang = rand() * Math.PI * 2;
-      const rad = Math.sqrt(rand()) * 96;
-      const lx = 128 + Math.cos(ang) * rad * 1.05;
-      const ly = 126 + Math.sin(ang) * rad * 0.92;
-      if (lx < 16 || lx > 240 || ly < 16 || ly > 240) continue;
-      // Top leaves catch subtle night sky / streetlamp glow
-      const shadeIdx = Math.min(4, Math.floor((1 - ly / 256) * 3.5 + rand() * 2.2));
-      lg.fillStyle = leafCols[shadeIdx];
-      lg.save();
-      lg.translate(lx, ly);
-      lg.rotate(rand() * Math.PI);
-      lg.beginPath();
-      lg.ellipse(0, 0, 7 + rand() * 7, 3.5 + rand() * 3.5, 0, 0, Math.PI * 2);
-      lg.fill();
-      lg.restore();
-    }
-    const leafTex = new THREE.CanvasTexture(lc);
-    leafTex.colorSpace = THREE.SRGBColorSpace;
-
-    const planterGeo = new THREE.BoxGeometry(2.1, 0.32, 2.1);
-    const trunkGeo   = new THREE.CylinderGeometry(0.14, 0.26, 4.0, 7);
-    const branchGeo  = new THREE.CylinderGeometry(0.06, 0.12, 2.1, 6);
-    const cardGeo    = new THREE.PlaneGeometry(4.6, 4.1);
-
-    const planterMat = new THREE.MeshStandardMaterial({ color: 0x363f52, roughness: 0.72 });
-    const trunkMat   = new THREE.MeshStandardMaterial({ color: 0x35281e, roughness: 0.92 });
-    const cardMat    = new THREE.MeshStandardMaterial({
-      map: leafTex, alphaTest: 0.35, side: THREE.DoubleSide,
-      roughness: 0.82, metalness: 0.04,
-      emissive: new THREE.Color(0x0b2212), emissiveIntensity: 0.28,
-    });
-
-    const planters = [], trunks = [], branches = [], leafCards = [];
-    for (let i = 10; i < this.sampleCount; i += 10) {
+    for (let i = 10; i < N; i += 10) for (const side of [-1, 1]) {
       const smp = this.samples[i];
-      for (const side of [-1, 1]) {
-        if (side === 1 && smp.u >= this.pitLane.entryStart - 0.006 && smp.u <= this.pitLane.exitEnd + 0.006) continue;
-        // Keep coastal ocean/harbor views & ALL spline tunnels 100% unobstructed!
-        if ((this.circuitId === 'beiyi_coast' || this.circuitId === 'taroko_cliff' || this.circuitId === 'kaohsiung_bay' || this.circuitId === 'yilan_9bends') && side === -1 && smp.u < 0.24) continue;
-        if (this.circuitId === 'penghu_bridge' && ((smp.u > 0.23 && smp.u < 0.44) || (smp.u > 0.76 && smp.u < 0.94))) continue;
-        if (this.isInTunnel(smp.u, 0.012)) continue;
-        const p = smp.pos.clone().addScaledVector(smp.right, side * (this.halfWidth + 5.9));
-        if (this.circuitId === 'taichung' && Math.hypot(p.x - (-158), p.z - 28) < 62) continue;
-        const sc = 0.86 + rand() * 0.34;
-        const rotY = rand() * Math.PI * 2;
-        const ty = smp.pos.y;
-
-        // Concrete sidewalk tree planter box
-        dummy.position.set(p.x, ty + 0.18, p.z);
-        dummy.rotation.set(0, Math.atan2(smp.tan.x, smp.tan.z), 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        planters.push(dummy.matrix.clone());
-
-        // Slim natural tapered trunk
-        dummy.position.set(p.x, ty + 2.0 * sc, p.z);
-        dummy.rotation.set(0, rotY, 0);
-        dummy.scale.set(sc, sc, sc);
-        dummy.updateMatrix();
-        trunks.push(dummy.matrix.clone());
-
-        // Twin V-fork upper branches
-        for (const bs of [-1, 1]) {
-          dummy.position.set(p.x + Math.cos(rotY) * bs * 0.42 * sc, ty + 3.65 * sc, p.z + Math.sin(rotY) * bs * 0.42 * sc);
-          dummy.rotation.set(0.32 * bs, rotY, 0.36 * bs);
-          dummy.scale.set(sc, sc, sc);
-          dummy.updateMatrix();
-          branches.push(dummy.matrix.clone());
-        }
-
-        // 5 crossed multi-angle botanical leaf canopy cards (delicate lacy silhouette from every angle!)
-        const cardSpecs = [
-          { dy: 4.9, ry: 0.0,           rx:  0.14, sx: 1.05, sy: 0.95 },
-          { dy: 5.0, ry: Math.PI / 3,   rx: -0.16, sx: 1.00, sy: 0.95 },
-          { dy: 4.8, ry: Math.PI * 2/3, rx:  0.12, sx: 1.08, sy: 0.92 },
-          { dy: 5.5, ry: 0.5,           rx:  1.12, sx: 0.95, sy: 0.95 },
-          { dy: 4.3, ry: 1.9,           rx: -1.18, sx: 0.90, sy: 0.90 },
-        ];
-        for (const cs of cardSpecs) {
-          dummy.position.set(p.x, ty + cs.dy * sc, p.z);
-          dummy.rotation.set(cs.rx, rotY + cs.ry, (rand() - 0.5) * 0.25);
-          dummy.scale.set(cs.sx * sc, cs.sy * sc, 1);
-          dummy.updateMatrix();
-          leafCards.push(dummy.matrix.clone());
-        }
-      }
+      if (skipU(smp.u, side)) continue;
+      const p = smp.pos.clone().addScaledVector(smp.right, side * (this.halfWidth + 5.9));
+      if (id === 'taichung' && Math.hypot(p.x + 158, p.z - 28) < 62) continue;
+      const kind = urban || palmy ? (palmy ? pick() : 'broad') : pick();
+      spots.push({ x: p.x, y: smp.pos.y, z: p.z, s: (kind === 'cedar' ? 0.95 : 1.12) + r() * 0.42, ry: r() * 6.28, kind, v: Math.floor(r() * 3) });
+      if (urban) { D.position.set(p.x, smp.pos.y + 0.12, p.z); D.rotation.set(0, Math.atan2(smp.tan.x, smp.tan.z), 0); D.updateMatrix(); planters.push(D.matrix.clone()); }
     }
-    addInst(planterGeo, planterMat, planters);
-    addInst(trunkGeo, trunkMat, trunks);
-    addInst(branchGeo, trunkMat, branches);
-    addInst(cardGeo, cardMat, leafCards);
+    instanced(this.group, new THREE.BoxGeometry(1.9, 0.26, 1.9), new THREE.MeshStandardMaterial({ map: concreteTex(), color: 0x8f8b84, roughness: 0.9 }), planters, { receive: true });
+
+    // 離賽道任一段都要保持距離，並避開地標
+    const far = (x, z, m) => {
+      for (let i = 0; i < N; i += 5) { const q = this.samples[i].pos; if (Math.abs(x - q.x) < m && Math.abs(z - q.z) < m && Math.hypot(x - q.x, z - q.z) < m) return false; }
+      return true;
+    };
+    const lmR = { keelung: 0, bends: 30, pinglin: 0, tree: 22, bridge: 40 };
+    const landmarkFree = (x, z) => this.landmarks.every((l) => Math.hypot(x - l.x, z - l.z) > (lmR[l.id] ?? 58));
+    const hw = this.halfWidth, slopeY = (smp, d) => { // 山道路堤的坡面高度
+      if (!this.hasElevation || id === 'penghu_bridge') return -0.2;
+      const w = 7.5 + smp.pos.y * 0.22, t = (d - hw - 4.2) / w;
+      return t <= 0 ? smp.pos.y - 0.1 : (t < 1 ? smp.pos.y + (-1.5 - smp.pos.y) * t : -0.25);
+    };
+    if (!urban) {
+      const want = mountain ? 620 : 170, grass = [];
+      for (let k = 0; k < want * 5 && spots.length < want + 150; k++) {
+        const smp = this.samples[Math.floor(r() * N)], side = r() < 0.5 ? -1 : 1;
+        if (skipU(smp.u, side) || (side === -1 && smp.u < 0.25 && mountain)) continue;
+        const d = hw + 9 + Math.pow(r(), 1.5) * (mountain ? 62 : 90), x = smp.pos.x + smp.right.x * d * side, z = smp.pos.z + smp.right.z * d * side;
+        if ((mountain && z < -276) || (id === 'taitung_coast' && (z > 242 || (z > -515 && z < 245 && r() < 0.86)))) continue;
+        if (id === 'penghu_bridge' && Math.min(((x - 40) / 470) ** 2 + ((z + 318) / 112) ** 2, ((x - 20) / 465) ** 2 + ((z - 318) / 122) ** 2) > 1) continue;
+        if (!far(x, z, Math.min(d - 1.5, hw + 8.5)) || !landmarkFree(x, z)) continue;
+        const kind = pick();
+        spots.push({ x, y: slopeY(smp, d) - 0.1, z, s: 0.95 + r() * 0.75, sy: 0.9 + r() * 0.25, ry: r() * 6.28, kind, v: Math.floor(r() * 3) });
+      }
+      for (let k = 0; k < 9000 && grass.length < 3400; k++) {
+        const smp = this.samples[Math.floor(r() * N)], side = r() < 0.5 ? -1 : 1;
+        if (pit(smp.u, side) || span(smp.u) || this.isInTunnel(smp.u, 0.006)) continue;
+        const d = hw + 5.7 + Math.pow(r(), 1.8) * 13, x = smp.pos.x + smp.right.x * d * side, z = smp.pos.z + smp.right.z * d * side;
+        if (mountain && z < -280) continue;
+        if (!far(x, z, Math.min(d - 0.8, hw + 5.2))) continue;
+        grass.push({ x, y: slopeY(smp, d) - 0.05, z, s: 0.7 + r() * 0.8, h: 0.6 + r() * 0.8, ry: r() * 6.28 });
+      }
+      plantGrass(this.group, grass);
+    }
+    plant(this.group, spots);
   }
 
   _buildOverheadLightsAndTaiwanSigns(customGantries = null, noPolesOnStraight = false) {
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x3b485c, metalness: 0.78, roughness: 0.28 });
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x6d7176, metalness: 0.55, roughness: 0.48 });
     const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff5dc });
 
-    // Soft radial wet-asphalt streetlamp light-pool decal!
-    const lc = document.createElement('canvas'); lc.width = 128; lc.height = 128;
-    const lg = lc.getContext('2d');
-    const rg = lg.createRadialGradient(64, 64, 4, 64, 64, 62);
-    rg.addColorStop(0, 'rgba(255,232,185,0.34)');
-    rg.addColorStop(0.5, 'rgba(180,215,255,0.12)');
-    rg.addColorStop(1, 'rgba(0,0,0,0)');
-    lg.fillStyle = rg; lg.fillRect(0, 0, 128, 128);
-    const poolTex = new THREE.CanvasTexture(lc);
-    const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-    const poolGeo = new THREE.PlaneGeometry(13.5, 13.5);
+    this.nightMats.push((n) => { lampMat.color.setHex(0xffe2b8).multiplyScalar(0.55 + n * 3.4); });
 
     const poleGeo = new THREE.CylinderGeometry(0.14, 0.22, 9.6, 8);
     const armGeo  = new THREE.BoxGeometry(4.4, 0.22, 0.22);
     const lampGeo = new THREE.BoxGeometry(2.2, 0.24, 0.65);
-    const poles = [], arms = [], lamps = [], pools = [];
+    const poles = [], arms = [], lamps = [];
     const dummy = new THREE.Object3D();
 
     for (let i = 14; i < this.sampleCount; i += 14) {
@@ -1816,12 +1608,6 @@ export class TaichungCircuit {
         dummy.updateMatrix();
         lamps.push(dummy.matrix.clone());
 
-        // Glowing light pool on wet asphalt under each streetlamp!
-        const pp = smp.pos.clone().addScaledVector(smp.right, side * (this.halfWidth - 2.6));
-        dummy.position.set(pp.x, ly + 0.06, pp.z);
-        dummy.rotation.set(-Math.PI / 2, 0, 0);
-        dummy.updateMatrix();
-        pools.push(dummy.matrix.clone());
       }
     }
     const addInst = (geo, mat, list) => {
@@ -1833,7 +1619,7 @@ export class TaichungCircuit {
     addInst(poleGeo, poleMat, poles);
     addInst(armGeo, poleMat, arms);
     addInst(lampGeo, lampMat, lamps);
-    addInst(poolGeo, poolMat, pools);
+    // 光池改由路面材質直接計算照度，平面貼片在坡道上會切出硬邊
 
     // Authentic Taiwanese Steel-Truss Overhead Highway Gantry Signs with White Lane Arrows!
     const roadGantries = customGantries || [
@@ -1885,12 +1671,14 @@ export class TaichungCircuit {
           if (m) {
             const idx = parseInt(m[1], 10) - 1;
             obj.material = obj.material.clone();
+            obj.material.userData.signal = true;
             this.startLightMats[idx] = obj.material;
           }
         }
       });
       this.setStartLights(0, false);
       this.group.add(model);
+      this.setAtmosphere(this.currentAtmos);
     });
 
     if (this.circuitId !== 'taichung') return;
@@ -1902,6 +1690,7 @@ export class TaichungCircuit {
       opera.rotation.y = Math.PI / 2;
       opera.scale.setScalar(1.75);
       this.group.add(opera);
+      this.setAtmosphere(this.currentAtmos);
 
       const opLight = new THREE.PointLight(0xffebd2, 95, 190, 1.1);
       opLight.position.set(-68, 34, 28);
@@ -1915,6 +1704,7 @@ export class TaichungCircuit {
       hall.rotation.y = Math.PI;
       hall.scale.setScalar(1.35);
       this.group.add(hall);
+      this.setAtmosphere(this.currentAtmos);
     });
 
     this.loader.load('./models/landmark_taichung_brt.glb', (gltf) => {
@@ -1927,11 +1717,13 @@ export class TaichungCircuit {
       const brt2 = brt1.clone(true);
       brt2.position.set(215, 0, -276);
       this.group.add(brt2);
+      this.setAtmosphere(this.currentAtmos);
     });
   }
 
   update(dt) {
     this.animTime += dt;
+    U.uTime.value = this.animTime;
     if (this.mrtTrain) {
       this.mrtPhase += dt * 0.22;
       this.mrtTrain.position.z = Math.sin(this.mrtPhase) * 285 - 10;

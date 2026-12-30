@@ -3,9 +3,12 @@ import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=ai2';
-import { TaichungCircuit } from './track.js?v=ai2';
-import { ModelBank, RaceVFX, Racer } from './car.js?v=ai3';
-import { RaceAudio } from './audio.js?v=brake2';
+import { TaichungCircuit } from './track.js?v=real1';
+import { ModelBank, RaceVFX, Racer } from './car.js?v=real1';
+import { RaceAudio } from './audio.js?v=real1';
+import { WORLD_ATMOS, skyEnvironment } from './realism.js?v=real1';
+import { PostFX } from './postfx.js?v=real1';
+import { collideCars, loadMasses } from './impact.js?v=real1';
 
 const PB_KEY = 'taichung_gp_pb_v1';
 const RELAY_PB_KEY = 'taichung_gp_relay_pb_v2';
@@ -14,6 +17,7 @@ const RACING_LINE_KEY = 'taichung_gp_racing_line_v1';
 const VOL_KEY = 'taichung_gp_vol_v2';
 const DELTA_KEY = 'taichung_gp_delta_v1';
 const DELTA_BUCKETS = 200;
+const QUALITY_KEY = 'taichung_gp_quality_v1';
 
 function fmtTime(sec) {
   if (sec === null || sec === undefined || !isFinite(sec)) return '--:--.---';
@@ -37,6 +41,7 @@ class TaichungGPGame {
     this._camGLat = 0;
     this._camRoll = 0;
     this._impactFlash = 0;
+    this._hitFx = 0; this._hitDx = 0; this._slowmo = 0; this._kick = new THREE.Vector3(); this._kickV = new THREE.Vector3(); this._trauma = 0;
     this._tunnelBlend = 0;
     this._wasInTunnel = false;
     this._tunnelExitFlash = 0;
@@ -50,8 +55,12 @@ class TaichungGPGame {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
+    this.post = new PostFX(this.renderer);
+    this.quality = 'auto';
+    this._resScale = 1;
+    this._perf = { t: 0, n: 0, step: 0 };
     this.scene = new THREE.Scene();
-    this.cameraP1 = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 2800);
+    this.cameraP1 = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 3200);
     this.cameraP2 = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.2, 2800);
     this.garageCam = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 150);
     const narrow = (window.innerWidth / Math.max(1, window.innerHeight)) < 1.38;
@@ -110,6 +119,7 @@ class TaichungGPGame {
     this.keys = {};
     this.simCtrl = { throttle: 0, brake: 0, steerLeft: 0, steerRight: 0, dragSteer: 0, dragging: false, drs: false, ers: false };
 
+    loadMasses();
     this._setupLighting();
     this._setupShowroomIBL();
     this._setupGarageShowroom();
@@ -162,6 +172,10 @@ class TaichungGPGame {
     this.carFloodLight.position.set(0, 10, 0);
     this.scene.add(this.carFloodLight);
 
+    // 真正會照亮路面與護牆的頭燈（只給 P1，夜間與隧道開啟）
+    this.headSpot = new THREE.SpotLight(0xfff1dc, 0, 110, 0.46, 1.0, 1.15);
+    this.scene.add(this.headSpot, this.headSpot.target);
+
     // Dynamic Crimson Wet-Road Brake Light Glow right behind Player 1's rear diffuser!
     this.brakeGlowLight = new THREE.PointLight(0xff1408, 0, 11, 1.8);
     this.brakeGlowLight.position.set(0, 0.65, 0);
@@ -170,21 +184,83 @@ class TaichungGPGame {
 
   applyAtmosphere(id) {
     this.selectedAtmos = id;
-    const a = ATMOSPHERES[id] || ATMOSPHERES.night;
-    this.scene.background = new THREE.Color(a.skyTop);
-    this.scene.fog = new THREE.Fog(a.fogColor, a.fogNear, a.fogFar);
-    this.ambLight.color.setHex(a.ambientColor);
-    this.ambLight.intensity = a.ambientIntensity;
-    this.hemiLight.color.setHex(a.hemiSky);
-    this.hemiLight.groundColor.setHex(a.hemiGround);
-    this.hemiLight.intensity = a.hemiIntensity;
-    this.sunLight.color.setHex(a.sunColor);
-    this.sunLight.intensity = a.sunIntensity;
-    this._sunOffset.set(...a.sunPos);
-    this.sunLight.position.copy(this._sunOffset);
-    this.sunLight.target.position.set(0, 0, 0);
-    this.renderer.toneMappingExposure = a.exposure;
     if (this.track && this.track.setAtmosphere) this.track.setAtmosphere(id);
+    if (this.showroomEnv) this._setWorldLighting(!!this._worldRace && !!this.track);
+  }
+
+  // 車庫維持攝影棚光；上賽道時換成和天空一致的光線、霧與反射
+  _setWorldLighting(race) {
+    this._worldRace = race;
+    if (!race) {
+      const a = ATMOSPHERES[this.selectedAtmos] || ATMOSPHERES.night;
+      this.scene.environment = this.showroomEnv; this.scene.environmentIntensity = 1.28;
+      this.scene.background = new THREE.Color(a.skyTop);
+      this.scene.fog = null;
+      this.ambLight.color.setHex(a.ambientColor); this.ambLight.intensity = a.ambientIntensity;
+      this.hemiLight.color.setHex(a.hemiSky); this.hemiLight.groundColor.setHex(a.hemiGround); this.hemiLight.intensity = a.hemiIntensity;
+      this.sunLight.color.setHex(a.sunColor); this.sunLight.intensity = a.sunIntensity;
+      this.rimLight.intensity = 1.35; this.carFloodLight.intensity = 18; this.headSpot.intensity = 0;
+      this.renderer.toneMappingExposure = a.exposure;
+      this._setShadowRange(22);
+      return;
+    }
+    const w = WORLD_ATMOS[this.selectedAtmos] || WORLD_ATMOS.night;
+    this.scene.background = null;
+    this.scene.fog = new THREE.FogExp2(new THREE.Color(w.hor), w.fog);
+    if (this._raceEnv) this._raceEnv.dispose();
+    this._raceEnv = skyEnvironment(this.renderer, this.track.sky);
+    this.scene.environment = this._raceEnv.texture; this.scene.environmentIntensity = w.env;
+    this.vfx.impact.setLight(1 - 0.72 * w.night);
+    this.ambLight.color.set(w.hemiSky); this.ambLight.intensity = w.amb;
+    this.hemiLight.color.set(w.hemiSky); this.hemiLight.groundColor.set(w.hemiGround); this.hemiLight.intensity = w.hemi;
+    this.sunLight.color.set(w.keyColor); this.sunLight.intensity = w.key;
+    this.rimLight.intensity = w.rim; this.carFloodLight.intensity = 0;
+    this.renderer.toneMappingExposure = w.exposure;
+    this._sunOffset.set(...w.sunPos).normalize().multiplyScalar(110);
+    this._setShadowRange(this.quality === 'low' ? 30 : 58);
+  }
+
+  _setShadowRange(d) {
+    const s = this.sunLight.shadow, c = s.camera, want = this.quality === 'low' ? 1024 : 2048;
+    c.left = -d; c.right = d; c.top = d; c.bottom = -d; c.near = 2; c.far = 260; c.updateProjectionMatrix();
+    s.normalBias = d > 30 ? 0.06 : 0.025; s.bias = -0.0004;
+    if (s.mapSize.x !== want) { s.mapSize.set(want, want); if (s.map) { s.map.dispose(); s.map = null; } }
+    this._shadowD = d;
+  }
+
+  // 陰影範圍往車頭方向推，並對齊貼圖格點避免邊緣抖動
+  _aimSun(pos, yaw) {
+    const d = this._shadowD || 22, k = d > 25 ? d * 0.55 : 0, t = this.sunLight.target.position, g = (2 * d) / this.sunLight.shadow.mapSize.x * 4;
+    t.set(Math.round((pos.x - Math.sin(yaw) * k) / g) * g, pos.y || 0, Math.round((pos.z - Math.cos(yaw) * k) / g) * g);
+    this.sunLight.position.copy(t).add(this._sunOffset);
+    this.sunLight.target.updateMatrixWorld();
+  }
+
+  setQuality(q) {
+    this.quality = q;
+    this._resScale = 1; this._perf = { t: 0, n: 0, step: 0 };
+    this._applyQuality();
+    try { localStorage.setItem(QUALITY_KEY, q); } catch (_) {}
+  }
+
+  _applyQuality() {
+    const q = this.quality, cap = q === 'low' ? 1 : (q === 'high' ? 2 : 1.5);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap) * this._resScale);
+    this.post.enabled = q !== 'low';
+    this.post.samples = q === 'low' || this._perf.step >= 4 ? 0 : 4;
+    this.post.bloom = this._perf.step < 5;
+    if (this._worldRace !== undefined) this._setShadowRange(this._worldRace ? (q === 'low' ? 30 : 58) : 22);
+  }
+
+  // 自動畫質：連續 1.5 秒低於約 42 FPS 就降一級，不會自己升回去以免畫面跳動
+  _watchPerf(rawDt) {
+    if (this.quality !== 'auto' || this._perfHold || document.hidden) return;
+    const p = this._perf; p.t += rawDt; p.n++;
+    if (p.t < 1.5) return;
+    const avg = p.t / p.n; p.t = 0; p.n = 0;
+    if (avg > 0.024 && p.step < 6) {
+      p.step++; this._resScale = [1, 0.85, 0.72, 0.62, 0.62, 0.55, 0.5][p.step]; this._applyQuality();
+    }
   }
 
   _setupShowroomIBL() {
@@ -241,6 +317,7 @@ class TaichungGPGame {
     addHDRStrip([2.4, 2.8, 3.8], [0, 2.2,  20],    [26, 0.9, 1], [0, Math.PI, 0]);
 
     const envRT = pmrem.fromScene(envScene, 0.025);
+    this.showroomEnv = envRT.texture;
     this.scene.environment = envRT.texture;
     this.scene.environmentIntensity = 1.28;
     pmrem.dispose();
@@ -545,6 +622,7 @@ class TaichungGPGame {
     }
     if (this.track) {
       this.track.setCircuit(ct.id);
+      if (this._worldRace) this._setWorldLighting(true);
     }
   }
 
@@ -609,6 +687,14 @@ class TaichungGPGame {
     if (volMasterEl) { volMasterEl.value = String(savedVol.master); volMasterEl.oninput = syncVolumes; }
     if (volEngineEl) { volEngineEl.value = String(savedVol.engine); volEngineEl.oninput = syncVolumes; }
     syncVolumes();
+    const qSel = document.getElementById('opt-quality');
+    if (qSel) {
+      let q = 'auto';
+      try { q = localStorage.getItem(QUALITY_KEY) || 'auto'; } catch (_) {}
+      if (!['auto', 'high', 'medium', 'low'].includes(q)) q = 'auto';
+      qSel.value = q; this.quality = q; this._applyQuality();
+      qSel.onchange = () => { this.setQuality(qSel.value); qSel.blur(); };
+    }
     const rlCb = document.getElementById('opt-racing-line');
     if (rlCb) {
       let savedRL = true;
@@ -744,6 +830,9 @@ class TaichungGPGame {
 
     // Clear previous race cars & old tarmac skid marks
     if (this.vfx && this.vfx.clearSkids) this.vfx.clearSkids();
+    this.vfx.impact.clear(); this.vfx.impact.buildCones(this.track);
+    this._hitFx = this._trauma = this._slowmo = 0; this._kick.set(0, 0, 0); this._kickV.set(0, 0, 0);
+    for (const r of this.racers) r.body.dispose();
     this._tunnelBlend = 0;
     this._wasInTunnel = false;
     this._tunnelExitFlash = 0;
@@ -1003,6 +1092,8 @@ class TaichungGPGame {
 
   exitToGarage() {
     this.audio.stopEngine();
+    this.vfx.impact.clear(); this.vfx.clearSkids();
+    if (this.vfx.impact.coneMesh) this.vfx.impact.coneMesh.visible = false;
     if (this.track && this.track.setPitGuidance) this.track.setPitGuidance(false);
     for (const r of this.racers) this.scene.remove(r.mesh);
     if (this.ghostRig) { this.scene.remove(this.ghostRig.root); this.ghostRig = null; }
@@ -1138,7 +1229,13 @@ class TaichungGPGame {
         this.showTeamRadio('DAMAGE!', '車體耐久偏低（<35%）！可進右側維修站修復車況！');
       }
     } else if (type === 'impact') {
-      this._impactFlash = Math.min(1.0, Math.max(this._impactFlash, 0.35 + (data.strength || 0.5) * 0.75));
+      const k = data.strength || 0;
+      this._impactFlash = Math.min(0.5, Math.max(this._impactFlash, k * 0.5));
+      this._hitFx = Math.min(1, Math.max(this._hitFx, 0.12 + k * 0.95)); this._hitDx = data.pan || 0;
+      this._trauma = Math.min(1, this._trauma + 0.18 + k * 0.85);
+      this._kickV.x += data.nx * Math.min(7, data.dv * 0.45); this._kickV.z += data.nz * Math.min(7, data.dv * 0.45); this._kickV.y += Math.min(2.6, data.dv * 0.13);
+      if (k > 0.42 && this.selectedMode !== 'split') this._slowmo = Math.max(this._slowmo, 0.10 + k * 0.16); // 重撞瞬間的時間凝滯
+      this._rumble(k);
     } else if (type === 'pit_enter') {
       this.showTeamRadio('PIT CREW', '進入維修格！2.2 秒閃電換胎＋修復車體中...');
     } else if (type === 'pit_done') {
@@ -1452,6 +1549,55 @@ class TaichungGPGame {
     if (openModal) document.getElementById('modal-results').classList.add('show');
   }
 
+  _stepRacers(h, diff, leadProg) {
+    const ev = (e, car, data) => this._onRaceEvent(e, car, data);
+    for (const r of this.racers) {
+      if (r.finished) { // Gentle cooldown cruise after checkered flag
+        const aiIn = r.computeAIInput(h, this.track, { pace: 0.55, rubberBand: 0 }, leadProg, this.racers, this.selectedLaps);
+        r.stepPhysics(h, aiIn, this.track, this.raceTime, this.selectedLaps, this.vfx, null, null, this.racers);
+        continue;
+      }
+      const inp = r.isPlayer ? this._getPlayerInput(r.playerIndex) : r.computeAIInput(h, this.track, diff, leadProg, this.racers, this.selectedLaps);
+      r.stepPhysics(h, inp, this.track, this.raceTime, this.selectedLaps, this.vfx, this.audio, ev, this.racers);
+    }
+    for (let i = 0; i < this.racers.length; i++) for (let j = i + 1; j < this.racers.length; j++) {
+      const a = this.racers[i], b = this.racers[j];
+      if (a.pitState === 'servicing' || b.pitState === 'servicing') continue;
+      const c = collideCars(a, b);
+      if (!c) continue;
+      const base = { vt: c.vt, material: 'car', dt: h };
+      a.registerHit({ ...base, dv: c.dva, nx: -c.nx, nz: -c.nz, ox: c.oa[0], oz: c.oa[1] }, this.vfx, this.audio, ev);
+      b.registerHit({ ...base, dv: c.dvb, nx: c.nx, nz: c.nz, ox: c.ob[0], oz: c.ob[1] }, this.vfx, this.audio, ev);
+      a.syncMesh(); b.syncMesh();
+    }
+  }
+
+  // 手把與手機震動
+  _rumble(k) {
+    try {
+      for (const gp of navigator.getGamepads ? navigator.getGamepads() : []) if (gp && gp.vibrationActuator) gp.vibrationActuator.playEffect('dual-rumble', { duration: 90 + k * 260, strongMagnitude: Math.min(1, 0.25 + k), weakMagnitude: Math.min(1, 0.4 + k * 0.6) });
+      if (k > 0.2 && navigator.vibrate && 'ontouchstart' in window) navigator.vibrate(Math.round(20 + k * 90));
+    } catch (_) {}
+  }
+
+  _updateHeadlights() {
+    const w = WORLD_ATMOS[this.selectedAtmos] || WORLD_ATMOS.night, c = this.p1;
+    for (const r of this.racers) if (r !== c && r.rig.headlightBeamMat) r.rig.headlightBeamMat.opacity = (r.rig.baseBeamOpacity || 0.34) * w.beam * 0.55;
+    if (!c) return;
+    if (c.rig.headlightBeamMat) c.rig.headlightBeamMat.opacity = 0;
+    const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), y = c.pos.y || 0, sl = Math.sin(c.roadPitch || 0);
+    this.headSpot.intensity = 150 * Math.max(w.beam, this._tunnelBlend * 0.8);
+    this.headSpot.position.set(c.pos.x - fx * 1.5, y + 1.9, c.pos.z - fz * 1.5);
+    this.headSpot.target.position.set(c.pos.x + fx * 30, y - 0.4 + sl * 28, c.pos.z + fz * 30);
+    this.headSpot.target.updateMatrixWorld();
+  }
+
+  _renderView(cam) {
+    const w = WORLD_ATMOS[this.selectedAtmos] || WORLD_ATMOS.night, p = this.p1, hit = this._hitFx || 0;
+    const sp = p && this.screen === 'racing' && p.pitState !== 'servicing' ? Math.max(0, Math.min(1, (p.speed - 42) / 52)) : 0;
+    this.post.render(this.scene, cam, { bloom: 0.16 + w.night * 0.22, speed: sp * (0.7 + (p && p.ersActive ? 0.3 : 0)), hit, hx: this._hitDx || 0, hy: 0.15, sat: w.sat, contrast: w.contrast, tint: w.tint });
+  }
+
   _getStandings() {
     return [...this.racers].sort((a, b) => {
       if (a.finished && b.finished) return a.finishTime - b.finishTime;
@@ -1504,7 +1650,7 @@ class TaichungGPGame {
     const spdShake = Math.max(0, speedRatio - 0.62) * 0.042;
     const brakeShudder = (racer.brake > 0.22 && racer.speed > 14) ? (0.048 * racer.brake * Math.min(1, racer.speed / 50)) : 0;
     const loadShake = (racer.onKerb ? 0.055 : 0) + racer.tireLoad * 0.032 + brakeShudder;
-    const impactShake = (racer.impactShock || 0) * 0.34;
+    const impactShake = racer === this.p1 ? 0 : (racer.impactShock || 0) * 0.3;
     const shakeAmp = racer.pitState === 'servicing' ? 0 : (spdShake + loadShake + impactShake);
     const shX = Math.sin(this._camShakePhase * 1.3) * shakeAmp + (racer.impactDir ? racer.impactDir.x * impactShake * 0.8 : 0);
     const shY = Math.cos(this._camShakePhase * 2.1) * shakeAmp * 0.75 + impactShake * 0.25;
@@ -1551,8 +1697,22 @@ class TaichungGPGame {
       cam.position.copy(targetPos);
     }
 
-    // Apply dramatic cinema cornering bank (tilted camera up vector along car right axis!)
-    cam.up.set(0, 1, 0).addScaledVector(right, Math.sin(cRoll)).normalize();
+    // 追尾鏡頭留在護牆內側，貼牆行駛時不會穿到牆外
+    if (mode === 'chase' || mode === 'rear') {
+      const q = this.track.project(cam.position, racer.s), side = q.lateral > 0 ? 1 : -1;
+      const over = side * (q.lateral - this.track.barrierFace(q.u, side, racer.lateral).lat) + 0.55;
+      if (over > 0) cam.position.addScaledVector(q.frame.right, -side * over);
+    }
+
+    // 撞擊：鏡頭先被慣性甩出去再彈回（_kick），外加衰減的手持震動（_trauma）
+    let tr = 0;
+    if (racer === this.p1) {
+      const k = mode === 'cockpit' ? 0.45 : (mode === 'nose' ? 0.3 : 1), t = this._camShakePhase;
+      cam.position.addScaledVector(this._kick, -k); cam.position.y = Math.max((racer.pos.y || 0) + 0.32, cam.position.y);
+      tr = this._trauma * this._trauma;
+      lookTarget.x += (Math.sin(t * 0.83) + Math.sin(t * 1.91 + 1.3)) * tr * 0.55; lookTarget.y += (Math.sin(t * 1.07 + 2.1) + Math.sin(t * 2.3)) * tr * 0.42; lookTarget.z += Math.sin(t * 0.97 + 0.7) * tr * 0.55;
+    }
+    cam.up.set(0, 1, 0).addScaledVector(right, Math.sin(cRoll) + Math.sin(this._camShakePhase * 0.71) * tr * 0.10).normalize();
     cam.lookAt(lookTarget);
   }
 
@@ -1596,7 +1756,7 @@ class TaichungGPGame {
     if (brakeG > 0.04 || hitF > 0.03) {
       const gr = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.28, w * 0.5, h * 0.5, Math.hypot(w, h) * 0.54);
       gr.addColorStop(0, 'rgba(255, 60, 12, 0)');
-      const alpha = Math.min(0.46, brakeG * 0.34 + hitF * 0.42);
+      const alpha = Math.min(0.30, brakeG * 0.20 + hitF * 0.30);
       gr.addColorStop(1, hitF > 0.12 ? `rgba(255, 92, 18, ${alpha.toFixed(3)})` : `rgba(230, 22, 14, ${alpha.toFixed(3)})`);
       ctx.fillStyle = gr;
       ctx.fillRect(0, 0, w, h);
@@ -2092,7 +2252,11 @@ class TaichungGPGame {
 
   _loop() {
     requestAnimationFrame(() => this._loop());
-    const dt = Math.min(0.05, this.clock.getDelta());
+    const rawDt = this.clock.getDelta();
+    let dt = Math.min(0.05, rawDt);
+    const raceView = this.screen !== 'splash' && this.screen !== 'garage';
+    if (raceView !== this._worldRace) this._setWorldLighting(raceView);
+    if (this.screen === 'racing') this._watchPerf(rawDt);
 
     if (this.screen === 'splash' || this.screen === 'garage') {
       if (this.screen === 'splash') {
@@ -2204,115 +2368,16 @@ class TaichungGPGame {
     }
 
     if (this.screen === 'racing') {
+      if (this._slowmo > 0) { this._slowmo -= rawDt; dt *= 0.22 + 0.78 * Math.max(0, 1 - this._slowmo / 0.12); }
       this.raceTime += dt;
       const diff = DIFFICULTIES[this.selectedDiff] || DIFFICULTIES.strong;
       let leadProg = -9999;
       for (const r of this.racers) if (r.totalProgress > leadProg) leadProg = r.totalProgress;
 
-      for (const r of this.racers) {
-        if (r.finished) {
-          // Gentle cooldown cruise after checkered flag
-          const aiIn = r.computeAIInput(dt, this.track, { pace: 0.55, rubberBand: 0 }, leadProg, this.racers, this.selectedLaps);
-          r.stepPhysics(dt, aiIn, this.track, this.raceTime, this.selectedLaps, this.vfx, null, null, this.racers);
-          continue;
-        }
-        const inp = r.isPlayer
-          ? this._getPlayerInput(r.playerIndex)
-          : r.computeAIInput(dt, this.track, diff, leadProg, this.racers, this.selectedLaps);
-        r.stepPhysics(dt, inp, this.track, this.raceTime, this.selectedLaps, this.vfx, this.audio,
-          (ev, car, data) => this._onRaceEvent(ev, car, data), this.racers);
-      }
-
-      // Solid 2D Oriented-Bounding-Box (OBB 4.7m x 2.08m) Car-to-Car Collisions — ZERO Ghost Clipping!
-      // Separates bodies cleanly, transfers momentum, kicks lateral rebound + yaw stagger, blasts sparks & drains durability!
-      const halfW = 1.04, halfL = 2.34;
-      for (let i = 0; i < this.racers.length; i++) {
-        for (let j = i + 1; j < this.racers.length; j++) {
-          const a = this.racers[i], b = this.racers[j];
-          if (a.pitState === 'servicing' || b.pitState === 'servicing') continue;
-          const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;
-          // Fast broad-phase reject
-          if (dx * dx + dz * dz > 28.0) continue;
-
-          // Exact 2D Separating Axis Theorem (SAT) on the 4 axes of cars A and B
-          const aFx = -Math.sin(a.yaw), aFz = -Math.cos(a.yaw), aRx = Math.cos(a.yaw), aRz = -Math.sin(a.yaw);
-          const bFx = -Math.sin(b.yaw), bFz = -Math.cos(b.yaw), bRx = Math.cos(b.yaw), bRz = -Math.sin(b.yaw);
-          const axes = [[aRx, aRz], [aFx, aFz], [bRx, bRz], [bFx, bFz]];
-          let minOverlap = Infinity;
-          let mtvX = 0, mtvZ = 0;
-          let separated = false;
-
-          for (const [ax, az] of axes) {
-            const distProj = Math.abs(dx * ax + dz * az);
-            const rA = Math.abs(aRx * ax + aRz * az) * halfW + Math.abs(aFx * ax + aFz * az) * halfL;
-            const rB = Math.abs(bRx * ax + bRz * az) * halfW + Math.abs(bFx * ax + bFz * az) * halfL;
-            const ov = (rA + rB) - distProj;
-            if (ov <= 0) { separated = true; break; }
-            if (ov < minOverlap) {
-              minOverlap = ov;
-              const sign = (dx * ax + dz * az) >= 0 ? 1 : -1;
-              mtvX = ax * sign; mtvZ = az * sign; // Points from A toward B
-            }
-          }
-          if (separated || minOverlap <= 0.001) continue;
-
-          // 1. Solid Anti-Penetration Separation (cars NEVER clip through each other!)
-          const sep = minOverlap * 0.52;
-          a.pos.x -= mtvX * sep; a.pos.z -= mtvZ * sep;
-          b.pos.x += mtvX * sep; b.pos.z += mtvZ * sep;
-
-          // 2. Real World Velocity Vectors & Relative Closing Impact Speed along Contact Normal!
-          const aVx = aFx * a.speed + aRx * a.lateralSlip, aVz = aFz * a.speed + aRz * a.lateralSlip;
-          const bVx = bFx * b.speed + bRx * b.lateralSlip, bVz = bFz * b.speed + bRz * b.lateralSlip;
-          const relVx = aVx - bVx, relVz = aVz - bVz;
-          const closingVn = relVx * mtvX + relVz * mtvZ; // >0 means slamming into each other
-          const relSpeed = Math.hypot(relVx, relVz);
-
-          // 3. Physical Momentum Transfer, Elastic Rebound Kick & Slight Yaw Stagger!
-          const impactMag = Math.max(0, closingVn);
-          const strength = Math.min(1.0, Math.max(0.22, impactMag / 24 + (relSpeed / 70) * 0.25));
-          const impulse = Math.max(3.6, impactMag * 0.72);
-
-          // Project impulse onto each car's forward & lateral axes (so rear-ending slows rear car & shoves front car, side-banging bounces sideways!)
-          const aImpFwd = -(mtvX * aFx + mtvZ * aFz) * impulse;
-          const aImpLat = -(mtvX * aRx + mtvZ * aRz) * impulse;
-          const bImpFwd =  (mtvX * bFx + mtvZ * bFz) * impulse;
-          const bImpLat =  (mtvX * bRx + mtvZ * bRz) * impulse;
-
-          a.speed = Math.max(-8, a.speed + aImpFwd * 0.85);
-          b.speed = Math.max(-8, b.speed + bImpFwd * 0.85);
-          a.lateralSlip = Math.max(-13, Math.min(13, a.lateralSlip + aImpLat * 1.15));
-          b.lateralSlip = Math.max(-13, Math.min(13, b.lateralSlip + bImpLat * 1.15));
-
-          // Crisp physical yaw stagger & nose jolt on contact
-          a.yaw += Math.max(-0.14, Math.min(0.14, -aImpLat * 0.011));
-          b.yaw += Math.max(-0.14, Math.min(0.14, -bImpLat * 0.011));
-          a.pitchAnim = Math.max(-0.075, Math.min(0.055, aImpFwd * 0.008));
-          b.pitchAnim = Math.max(-0.075, Math.min(0.055, bImpFwd * 0.008));
-          a.syncMesh();
-          b.syncMesh();
-
-          // 4. Blazing Spark Shower at Exact Contact Point + Durability Drain + Crash SFX + Camera Jolt!
-          const hitPos = new THREE.Vector3((a.pos.x + b.pos.x) * 0.5, (a.pos.y + b.pos.y) * 0.5 + 0.36, (a.pos.z + b.pos.z) * 0.5);
-          const avgVx = (aVx + bVx) * 0.35, avgVz = (aVz + bVz) * 0.35;
-          const sparkVelA = new THREE.Vector3(-mtvX * 7 + avgVx, 3.2, -mtvZ * 7 + avgVz);
-          const sparkVelB = new THREE.Vector3( mtvX * 7 + avgVx, 3.2,  mtvZ * 7 + avgVz);
-          const dmgAmt = Math.min(22, 3.5 + strength * 15.5);
-
-          if (a.hitCooldown <= 0) {
-            a.hitCooldown = 0.26;
-            a.applyDamage(dmgAmt, hitPos, sparkVelA, strength, this.vfx, this.audio, (ev, car, data) => this._onRaceEvent(ev, car, data), false);
-          } else if (a.scrapeTimer <= 0 && (a.speed > 12 || b.speed > 12)) {
-            a.scrapeTimer = 0.07;
-            this.vfx.emitSpark(hitPos, sparkVelA, 10, 0.85);
-            if (a === this.p1) this.audio.playMetalScrape(0.65);
-          }
-          if (b.hitCooldown <= 0) {
-            b.hitCooldown = 0.26;
-            b.applyDamage(dmgAmt, hitPos, sparkVelB, strength, this.vfx, this.audio, (ev, car, data) => this._onRaceEvent(ev, car, data), false);
-          }
-        }
-      }
+      // 固定小步長：高速時不會穿牆，碰撞結果也不受幀率影響
+      const n = Math.max(1, Math.ceil(dt / 0.0105)), h = dt / n;
+      this.vfx.view = this.p1 && this.p1.pos;
+      for (let k = 0; k < n; k++) { this._stepRacers(h, diff, leadProg, k, n); if (this.screen !== 'racing') break; }
       this._impactFlash = Math.max(0, this._impactFlash - dt * 3.8);
 
       // Time Trial Ghost Recording & Playback
@@ -2334,6 +2399,12 @@ class TaichungGPGame {
       }
 
       this.vfx.update(dt);
+      const cone = this.vfx.impact.update(dt, this.racers);
+      if (cone > 0) this.audio.playCone(cone);
+      if (this.p1) this.audio.setScrape(this.p1.scrapeLevel || 0, this.p1.scrapePan || 0, this.p1.scrapeMat);
+      this._hitFx = Math.max(0, this._hitFx - dt * 2.7); this._trauma = Math.max(0, this._trauma - dt * 1.7);
+      const sub = Math.max(1, Math.ceil(dt / 0.008)), sh = dt / sub;
+      for (let i = 0; i < sub; i++) { this._kickV.addScaledVector(this._kick, -210 * sh).multiplyScalar(Math.exp(-sh * 13)); this._kick.addScaledVector(this._kickV, sh); }
       this.track.update(dt);
       if (this.p1) {
         // Dynamic Braking Racing Line color feedback & Tunnel Acoustics / Optics / Eye Adaptation!
@@ -2346,22 +2417,15 @@ class TaichungGPGame {
         this._tunnelBlend += ((nowInTunnel ? 1 : 0) - this._tunnelBlend) * Math.min(1, dt * 6.5);
         this._tunnelExitFlash = Math.max(0, this._tunnelExitFlash - dt * 1.45);
         if (this.p1.rig && this.p1.rig.headlightBeamMat) {
-          this.p1.rig.headlightBeamMat.opacity = Math.min(0.92, (this.p1.rig.baseBeamOpacity || 0.34) + this._tunnelBlend * 0.38);
+          this.p1.rig.headlightBeamMat.opacity = 0; // P1 改用真實聚光燈
         }
 
         // Track shadow-casting key light smoothly with P1 so car & wings always cast crisp real-time shadows!
-        this.sunLight.position.copy(this.p1.pos).add(this._sunOffset);
-        this.sunLight.target.position.copy(this.p1.pos);
-        this.sunLight.target.updateMatrixWorld();
-
-        if (this.carFloodLight) {
-          const fx = -Math.sin(this.p1.yaw), fz = -Math.cos(this.p1.yaw);
-          this.carFloodLight.position.set(this.p1.pos.x + fx * 12, (this.p1.pos.y || 0) + 9.5, this.p1.pos.z + fz * 12);
-        }
+        this._aimSun(this.p1.pos, this.p1.yaw);
         if (this.brakeGlowLight) {
           const rx = Math.sin(this.p1.yaw), rz = Math.cos(this.p1.yaw);
           this.brakeGlowLight.position.set(this.p1.pos.x + rx * 2.55, (this.p1.pos.y || 0) + 0.65, this.p1.pos.z + rz * 2.55);
-          this.brakeGlowLight.intensity = this.p1.brake > 0.12 ? 14.0 * this.p1.brake : 2.2;
+          this.brakeGlowLight.intensity = (this.p1.brake > 0.12 ? 14.0 * this.p1.brake : 2.2) * (0.12 + 0.88 * Math.max(this._tunnelBlend, (WORLD_ATMOS[this.selectedAtmos] || WORLD_ATMOS.night).night));
         }
         const kerbInt = (this.p1.onKerb && this.p1.speed > 12) ? Math.min(1, this.p1.speed / 62) : 0;
         this.audio.updateEngine(
@@ -2383,7 +2447,7 @@ class TaichungGPGame {
         const aiIn = r.computeAIInput(dt, this.track, aiCfg, leadProg, this.racers, this.selectedLaps);
         r.stepPhysics(dt, aiIn, this.track, this.raceTime, this.selectedLaps, this.vfx, null, null, this.racers);
       }
-      this.vfx.update(dt);
+      this.vfx.update(dt); this.vfx.impact.update(dt, this.racers); this.audio.setScrape(0); this._hitFx = 0; this._trauma = 0; this._kick.set(0, 0, 0);
       this.track.update(dt);
       this._refreshSpectateUI();
 
@@ -2411,15 +2475,12 @@ class TaichungGPGame {
       }
       const focusCar = this.racers[this.spectateIdx] || this.p1;
       if (focusCar) {
-        this.sunLight.position.copy(focusCar.pos).add(this._sunOffset);
-        this.sunLight.target.position.copy(focusCar.pos);
-        this.sunLight.target.updateMatrixWorld();
+        this._aimSun(focusCar.pos, focusCar.yaw);
       }
     } else if (this.screen === 'countdown' && this.p1) {
-      this.sunLight.position.copy(this.p1.pos).add(this._sunOffset);
-      this.sunLight.target.position.copy(this.p1.pos);
-      this.sunLight.target.updateMatrixWorld();
+      this._aimSun(this.p1.pos, this.p1.yaw);
     }
+    this._updateHeadlights();
 
     // Render Single-Viewport, Post-Race Live Spectator, or 2P Split-Screen!
     const w = window.innerWidth, h = window.innerHeight;
@@ -2428,7 +2489,7 @@ class TaichungGPGame {
       this.renderer.setViewport(0, 0, w, h);
       const targetCar = this.racers[this.spectateIdx] || this.p1;
       this._updateCamera(this.cameraP1, targetCar, dt, w / Math.max(1, h), 'chase');
-      this.renderer.render(this.scene, this.cameraP1);
+      this._renderView(this.cameraP1);
     } else if (this.selectedMode === 'split' && this.p1 && this.p2) {
       const halfW = Math.floor(w / 2);
       this.renderer.setScissorTest(true);
@@ -2448,7 +2509,7 @@ class TaichungGPGame {
       this.renderer.setScissorTest(false);
       this._updateCamera(this.cameraP1, this.p1, dt, w / h);
       this.renderer.setViewport(0, 0, w, h);
-      this.renderer.render(this.scene, this.cameraP1);
+      this._renderView(this.cameraP1);
     }
   }
 }
