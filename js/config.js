@@ -425,34 +425,19 @@ export const ATMOSPHERES = {
   },
 };
 
+// spread：車手實力差距（最強到最弱）；ease／easeSpan：領先玩家時最多收多少油、拉開幾公尺後收到底；dmgMul：玩家受損倍率
 export const DIFFICULTIES = {
   classic: {
-    name: '經典',
-    pace: 0.88,
-    cornerBoost: 0.90,
-    gripMul: 1.02,
-    accelMul: 0.96,
-    speedMul: 0.92,
-    apexFocus: 0.38,
-    ersMin: 55,
-    brakeCap: 34,
-    wearMul: 1.00,
-    rubberBand: 0.08,
-    noLeadSlowdown: false,
+    name: '輕鬆', pace: 0.84, cornerBoost: 0.60, gripMul: 0.98, accelMul: 0.80, speedMul: 0.68, apexFocus: 0.38, ersMin: 85, brakeCap: 34, wearMul: 1.00,
+    rubberBand: 0, spread: 0.24, ease: 0.30, easeSpan: 110, dmgMul: 0.25, noLeadSlowdown: false,
+  },
+  normal: {
+    name: '標準', pace: 0.90, cornerBoost: 0.69, gripMul: 1.00, accelMul: 0.87, speedMul: 0.77, apexFocus: 0.52, ersMin: 65, brakeCap: 36, wearMul: 1.00,
+    rubberBand: 0.02, spread: 0.18, ease: 0.28, easeSpan: 120, dmgMul: 0.45, noLeadSlowdown: false,
   },
   strong: {
-    name: '強勁',
-    pace: 1.00,
-    cornerBoost: 1.08,
-    gripMul: 1.18,
-    accelMul: 1.10,
-    speedMul: 1.01,
-    apexFocus: 0.74,
-    ersMin: 26,
-    brakeCap: 44,
-    wearMul: 0.85,
-    rubberBand: 0.10,
-    noLeadSlowdown: false,
+    name: '強勁', pace: 0.97, cornerBoost: 0.82, gripMul: 1.02, accelMul: 0.96, speedMul: 0.87, apexFocus: 0.70, ersMin: 40, brakeCap: 42, wearMul: 0.92,
+    rubberBand: 0.03, spread: 0.13, ease: 0.18, easeSpan: 160, dmgMul: 0.80, noLeadSlowdown: false,
   },
   extreme: {
     name: '極限',

@@ -1,6 +1,6 @@
 // TAICHUNG GP — 介面：車庫三步驟、比賽畫面、觸控、設定
-import { VEHICLES, TIRES, CAM_MODES, DIFFICULTIES, CIRCUITS, RELAY_ORDER } from './config.js?v=pit6';
-import { ASSISTS } from './car.js?v=pit6';
+import { VEHICLES, TIRES, CAM_MODES, DIFFICULTIES, CIRCUITS, RELAY_ORDER } from './config.js?v=pit9';
+import { ASSISTS } from './car.js?v=pit9';
 
 const $ = (id) => document.getElementById(id);
 const memo = new Map();
@@ -13,7 +13,7 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 const STEPS = ['car', 'track', 'race'];
 const ASSIST_KEY = 'taichung_gp_assist_v1', TOUCH_KEY = 'taichung_gp_touch_v1';
 const MODE_ZH = { gp: '大獎賽', relay: '環島接力', tt: '單人計時', split: '雙人對戰' };
-const DIFF_ZH = { classic: '輕鬆', strong: '強勁', extreme: '極限' }, ATM_ZH = { day: '白天', dusk: '黃昏', night: '夜晚' }, TIRE_ZH = { soft: '軟胎', medium: '中胎', hard: '硬胎' };
+const DIFF_ZH = { classic: '輕鬆', normal: '標準', strong: '強勁', extreme: '極限' }, ATM_ZH = { day: '白天', dusk: '黃昏', night: '夜晚' }, TIRE_ZH = { soft: '軟胎', medium: '中胎', hard: '硬胎' };
 const heat = (v) => { // v 0（完好）→1（全毀）：灰綠、黃、紅
   const c = v < 0.5 ? [[120, 138, 132], [246, 197, 0], v * 2] : [[246, 197, 0], [212, 42, 47], v * 2 - 1]; return `rgb(${c[0].map((a, i) => Math.round(a + (c[1][i] - a) * Math.max(0, Math.min(1, c[2])))).join(',')})`;
 };

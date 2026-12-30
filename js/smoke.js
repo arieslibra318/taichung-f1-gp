@@ -1,6 +1,6 @@
 // TAICHUNG GP — 煙與粉塵：一次繪製畫完全部粒子。噪聲侵蝕邊緣、會翻滾擴散，亮度跟著時段
 import * as THREE from '../vendor/three.module.js';
-import { U } from './realism.js?v=pit6';
+import { U } from './realism.js?v=pit9';
 
 export class SmokeFX {
   constructor(scene, max = 190) {

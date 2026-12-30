@@ -1,9 +1,9 @@
 // TAICHUNG GP — Blender GLB Model Bank, Livery Rig, Arcade-Sim F1 Physics & AI
 import * as THREE from '../vendor/three.module.js';
-import { VEHICLES, TIRES } from './config.js?v=pit6';
-import { ImpactFX, initBody, resetBody, stepBody, collideWall, recover, SURFACES } from './impact.js?v=pit6';
-import { bakeTemplate, assemble, farGeometry, CarBody } from './carbake.js?v=pit6';
-import { paintify, tyreMaterial, addWheelOverlays, makeBoost } from './carlook.js?v=pit6';
+import { VEHICLES, TIRES } from './config.js?v=pit9';
+import { ImpactFX, initBody, resetBody, stepBody, collideWall, recover, SURFACES } from './impact.js?v=pit9';
+import { bakeTemplate, assemble, farGeometry, CarBody } from './carbake.js?v=pit9';
+import { paintify, tyreMaterial, addWheelOverlays, makeBoost } from './carlook.js?v=pit9';
 
 // ==================== PROCEDURAL AAA AUTOMOTIVE PBR MATERIAL LAB ====================
 // Generates high-resolution metallic micro-flake clearcoat normals, 2x2 diagonal twill carbon weave,
@@ -868,6 +868,7 @@ export class Racer {
     this.livery = this.spec.liveries[this.liveryIdx % this.spec.liveries.length];
     this.tire = TIRES.find((t) => t.id === (opts.tireId || 'medium')) || TIRES[1];
     this.aiSkill = opts.aiSkill || 0.94;
+    this.aiRank = opts.aiRank || 0; // 0 最強、1 最弱
     this.rig = opts.rig;
     this.mesh = opts.rig.root;
     this.body = new CarBody(opts.rig);
@@ -1027,7 +1028,7 @@ export class Racer {
     if (hit) {
       this.hitCooldown = 0.22; this.lastDv = h.dv;
       const k = Math.min(1, h.dv / 22), front = lz < -1.2, side = Math.abs(lx) > 0.75;
-      const dmg = Math.min(34, h.dv * 1.05) * (h.material === 'tyre_wall' ? 0.5 : 1) * (this.isPlayer ? 1 : 0.6);
+      const dmg = Math.min(34, h.dv * 1.05) * (h.material === 'tyre_wall' ? 0.5 : 1) * (this.isPlayer ? (this.dmgMul ?? 1) : 0.6);
       this.wingHealth = Math.max(0, this.wingHealth - dmg);
       this.loose = Math.min(1, Math.max(this.loose, Math.max(0, h.dv - 2.5) / 15));
       const zk = lz < -1.0 ? 'f' : (lz > 1.0 ? 'b' : (lx < 0 ? 'l' : 'r')); this.zones[zk] = Math.min(1, this.zones[zk] + dmg / 26);
@@ -1051,7 +1052,7 @@ export class Racer {
     } else if (h.vt > 7) {
       // 持續摩擦：火花流、刮痕、磨擦聲，耐久慢慢掉
       const k = Math.min(1, h.vt / 70);
-      this.wingHealth = Math.max(0, this.wingHealth - k * 3.2 * h.dt);
+      this.wingHealth = Math.max(0, this.wingHealth - k * 3.2 * h.dt * (this.isPlayer ? (this.dmgMul ?? 1) : 1));
       this.scrapeLevel = Math.max(this.scrapeLevel || 0, k); this.scrapePan = pan; this.scrapeMat = h.material;
       if (this.scrapeTimer <= 0 && near && vfx) {
         this.scrapeTimer = 0.035;
@@ -1657,9 +1658,11 @@ export class Racer {
     if (!inPitApproach) {
       if (gapToLead > (pace > 1.04 ? 28 : 85)) {
         targetKmh *= (1 + (difficulty.rubberBand || 0.06));
-      } else if (!noLeadSlowdown && gapToLead < -120) {
-        targetKmh *= (1 - (difficulty.rubberBand || 0.06) * 0.65);
       }
+      // 等一下玩家：領先玩家越多就收一點油，讓比賽保持在看得到車尾的距離；被追上就恢復正常
+      if (difficulty.spread) targetKmh *= 1 - difficulty.spread * this.aiRank;
+      const ease = difficulty.ease || 0, ahead = this.aheadOfHuman ?? -1;
+      if (ease && !noLeadSlowdown && ahead > 25) targetKmh *= 1 - ease * Math.min(1, (ahead - 25) / (difficulty.easeSpan || 240));
     }
 
     targetKmh = Math.min(targetKmh, followKmh) * (1 - 0.45 * this.loose);

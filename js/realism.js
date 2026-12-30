@@ -2,7 +2,7 @@
 // 天空與雲、山脈地形、植被、海面、柏油路、建築立面、街屋招牌、消波塊。全部程序生成，不需要額外下載貼圖。
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
-import { MIRROR } from './mirror.js?v=pit6';
+import { MIRROR } from './mirror.js?v=pit9';
 
 // ==================== 時段設定（日 / 黃昏 / 夜）====================
 export const WORLD_ATMOS = {

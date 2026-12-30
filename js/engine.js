@@ -2,16 +2,16 @@
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=pit6';
-import { TaichungCircuit } from './track.js?v=pit6';
-import { ModelBank, RaceVFX, Racer } from './car.js?v=pit6';
-import { Cockpit } from './carlook.js?v=pit6';
-import { GameUI, setText } from './ui.js?v=pit6';
-import { RaceAudio } from './audio.js?v=pit6';
-import { WORLD_ATMOS, skyEnvironment, U } from './realism.js?v=pit6';
-import { RoadMirror, MIRROR } from './mirror.js?v=pit6';
-import { PostFX } from './postfx.js?v=pit6';
-import { collideCars, loadMasses, resetBody } from './impact.js?v=pit6';
+import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=pit9';
+import { TaichungCircuit } from './track.js?v=pit9';
+import { ModelBank, RaceVFX, Racer } from './car.js?v=pit9';
+import { Cockpit } from './carlook.js?v=pit9';
+import { GameUI, setText } from './ui.js?v=pit9';
+import { RaceAudio } from './audio.js?v=pit9';
+import { WORLD_ATMOS, skyEnvironment, U } from './realism.js?v=pit9';
+import { RoadMirror, MIRROR } from './mirror.js?v=pit9';
+import { PostFX } from './postfx.js?v=pit9';
+import { collideCars, loadMasses, resetBody } from './impact.js?v=pit9';
 
 const PB_KEY = 'taichung_gp_pb_v1';
 const RELAY_PB_KEY = 'taichung_gp_relay_pb_v2';
@@ -92,7 +92,7 @@ class TaichungGPGame {
     this.selectedMode = 'gp'; // gp | tt | split
     this.selectedLaps = 3;
     this.selectedGrid = 6;
-    this.selectedDiff = 'strong';
+    this.selectedDiff = 'normal';
     this.selectedAtmos = 'night';
     this.selectedCircuitId = 'taichung';
     this.p2VehicleId = 'mclaren720s';
@@ -713,7 +713,7 @@ class TaichungGPGame {
         this.racers.push(new Racer({
           id: `ai_${i}`, code: ai.code, name: ai.name, isPlayer: false,
           spec, liveryIdx: ai.liveryIdx, tireId: i % 2 === 0 ? 'soft' : 'medium',
-          aiSkill: ai.skill, rig,
+          aiSkill: ai.skill, aiRank: targetAI > 1 ? i / (targetAI - 1) : 0, rig,
         }));
       }
     }
@@ -872,7 +872,7 @@ class TaichungGPGame {
     this.selectedTireId = saved.selectedTireId || 'soft';
     this.selectedLaps = saved.selectedLaps || 1;
     this.selectedGrid = saved.selectedGrid || 6;
-    this.selectedDiff = saved.selectedDiff || 'strong';
+    this.selectedDiff = saved.selectedDiff || 'normal';
     this.relay = { stageIdx: saved.nextStageIdx, stages: saved.stages.slice() };
     this.selectCircuit(RELAY_ORDER[this.relay.stageIdx]);
     this.startRace(true);
@@ -1384,6 +1384,8 @@ class TaichungGPGame {
 
   _stepRacers(h, diff, leadProg) {
     const ev = (e, car, data) => this._onRaceEvent(e, car, data);
+    let hum = -Infinity; for (const r of this.racers) if (r.isPlayer && !r.finished) hum = Math.max(hum, r.totalProgress); // 對手依領先玩家的距離收油
+    for (const r of this.racers) { if (r.isPlayer) r.dmgMul = diff.dmgMul ?? 1; else r.aheadOfHuman = hum > -Infinity ? r.totalProgress - hum : -1; }
     for (const r of this.racers) {
       if (r.finished) { // Gentle cooldown cruise after checkered flag
         const aiIn = r.computeAIInput(h, this.track, { pace: 0.55, rubberBand: 0 }, leadProg, this.racers, this.selectedLaps);
@@ -2124,7 +2126,7 @@ class TaichungGPGame {
     if (this.screen === 'racing') {
       if (this._slowmo > 0) { this._slowmo -= rawDt; dt *= 0.22 + 0.78 * Math.max(0, 1 - this._slowmo / 0.12); }
       this.raceTime += dt;
-      const diff = DIFFICULTIES[this.selectedDiff] || DIFFICULTIES.strong;
+      const diff = DIFFICULTIES[this.selectedDiff] || DIFFICULTIES.normal;
       let leadProg = -9999;
       for (const r of this.racers) if (r.totalProgress > leadProg) leadProg = r.totalProgress;
 
@@ -2201,11 +2203,12 @@ class TaichungGPGame {
     } else if (this.screen === 'spectate') {
       // Post-Race Live Spectator Mode: ALL cars continue racing/coasting & scenery stays alive!
       this.raceTime += dt;
-      const diff = DIFFICULTIES[this.selectedDiff] || DIFFICULTIES.strong;
+      const diff = DIFFICULTIES[this.selectedDiff] || DIFFICULTIES.normal;
       let leadProg = -9999;
       for (const r of this.racers) if (r.totalProgress > leadProg) leadProg = r.totalProgress;
       for (const r of this.racers) {
         const aiCfg = r.finished ? { pace: 0.52, rubberBand: 0 } : diff;
+        r.aheadOfHuman = -1; // 玩家已完賽，剩下的車照自己的速度跑
         const aiIn = r.computeAIInput(dt, this.track, aiCfg, leadProg, this.racers, this.selectedLaps);
         r.stepPhysics(dt, aiIn, this.track, this.raceTime, this.selectedLaps, this.vfx, null, null, this.racers);
       }
