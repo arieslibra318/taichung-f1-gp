@@ -1,6 +1,6 @@
 // TAICHUNG GP — 介面：車庫三步驟、比賽畫面、觸控、設定
-import { VEHICLES, TIRES, CAM_MODES, DIFFICULTIES, CIRCUITS, RELAY_ORDER } from './config.js?v=pit3';
-import { ASSISTS } from './car.js?v=pit3';
+import { VEHICLES, TIRES, CAM_MODES, DIFFICULTIES, CIRCUITS, RELAY_ORDER } from './config.js?v=pit4';
+import { ASSISTS } from './car.js?v=pit4';
 
 const $ = (id) => document.getElementById(id);
 const memo = new Map();
@@ -107,7 +107,10 @@ export class GameUI {
       for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, up); el.addEventListener('contextmenu', (e) => e.preventDefault());
     };
     hold('ctrl-gas', () => { sc.throttle = 1; }, () => { sc.throttle = 0; }); hold('ctrl-brake', () => { sc.brake = 1; }, () => { sc.brake = 0; });
-    for (const id of ['flag-drs', 't-drs']) hold(id, () => { sc.drs = true; }, () => { sc.drs = false; }); for (const id of ['flag-ers', 't-ers']) hold(id, () => { sc.ers = true; }, () => { sc.ers = false; }); hold('t-hand', () => { sc.hand = true; }, () => { sc.hand = false; });
+    hold('flag-drs', () => { sc.drs = true; }, () => { sc.drs = false; }); hold('flag-ers', () => { sc.ers = true; }, () => { sc.ers = false; });
+    // 手機上拇指踩著油門，所以點一下就啟動；煞車、用完或離開路段時自動關（見 hud）
+    this.latch = { drs: false, ers: false }; for (const k of ['drs', 'ers']) hold(`t-${k}`, () => { const p = this.G.p1; if (k === 'drs' && p && !p.drsAvailable) return; this.latch[k] = !this.latch[k]; sc[k] = this.latch[k]; }, () => {});
+    document.querySelectorAll('.touch-keys .ico').forEach((e) => { const v = document.querySelector(`#${e.dataset.ico} svg:not(.hex)`); if (v) e.append(v.cloneNode(true)); }); hold('t-hand', () => { sc.hand = true; }, () => { sc.hand = false; });
     // 轉向：手指落在哪裡就從哪裡開始算，中間細、兩端粗
     const pad = $('steer-pad'); let pid = null, x0 = 0, R = 90; const set = (d) => { const k = Math.max(-1, Math.min(1, d / R)); sc.dragSteer = -Math.sign(k) * Math.abs(k) ** 1.35; pad.style.setProperty('--l', Math.max(0, -k).toFixed(2)); pad.style.setProperty('--r', Math.max(0, k).toFixed(2)); pad.style.setProperty('--x', k.toFixed(2)); };
     pad.addEventListener('pointerdown', (e) => { e.preventDefault(); pid = e.pointerId; try { pad.setPointerCapture(pid); } catch (_) {} const b = pad.getBoundingClientRect(); R = b.width * 0.36; const d = e.clientX - (b.left + b.width / 2); x0 = Math.abs(d) > R * 0.30 ? b.left + b.width / 2 : e.clientX; sc.dragging = true; pad.classList.add('pressed'); set(e.clientX - x0); if (navigator.vibrate && e.pointerType === 'touch') navigator.vibrate(6); });
@@ -121,7 +124,7 @@ export class GameUI {
   }
 
   // ---------- 比賽畫面 ----------
-  resetRace() { this.trend = []; this._t.tower = this._t.map = 0; const c = $('delta-canvas'); c.getContext('2d').clearRect(0, 0, c.width, c.height); }
+  resetRace() { if (this.latch) { this.latch.drs = this.latch.ers = this.G.simCtrl.drs = this.G.simCtrl.ers = false; } this.trend = []; this._t.tower = this._t.map = 0; const c = $('delta-canvas'); c.getContext('2d').clearRect(0, 0, c.width, c.height); }
 
   tower(standings, focus, finLabel) {
     const lead = standings[0].totalProgress, me = standings.indexOf(this.G.p1), small = innerHeight <= 520 || innerWidth <= 820, n = small ? 4 : 10; let a = 0; if (standings.length > n) a = Math.max(0, Math.min(standings.length - n, me - 1));
@@ -148,7 +151,7 @@ export class GameUI {
     const lit = Math.round(p.rpmRatio * 16); if (lit !== this._lit) { this._lit = lit; this.revs.forEach((e, i) => { e.className = i < lit ? (i > 13 ? 'on max' : (i > 10 ? 'on hi' : 'on')) : ''; }); }
     for (const [k, v] of [['abs', p.absOn], ['tcs', p.tcsOn], ['esc', ASSISTS.esc && p.slide > 0.35 ? 1 : 0]]) $(`lamp-${k}`).classList.toggle('on', v > 0.2);
     setCss('in-steer', 'transform', `translateX(${Math.round(-p.steerAngle * 108)}px)`); setCss('in-gas', 'transform', `scaleX(${p.throttle.toFixed(2)})`); setCss('in-brk', 'transform', `scaleX(${p.brake.toFixed(2)})`);
-    setCls('flag-drs', `flag ${pitLim ? 'pit' : (p.drsOpen ? 'open' : (p.drsAvailable ? 'avail' : ''))}`); setText('flag-drs', pitLim ? '限速 140' : (p.drsOpen ? 'DRS 開' : 'DRS')); $('t-drs').classList.toggle('avail', !!p.drsAvailable && !p.drsOpen); $('t-drs').classList.toggle('open', !!p.drsOpen); $('t-ers').classList.toggle('on', !!p.ersActive);
+    setCls('flag-drs', `flag ${pitLim ? 'pit' : (p.drsOpen ? 'open' : (p.drsAvailable ? 'avail' : ''))}`); setText('flag-drs', pitLim ? '限速 140' : (p.drsOpen ? 'DRS 開' : 'DRS')); { const L = this.latch, sc = G.simCtrl; if (L.drs && (!p.drsAvailable || p.brake > 0.1)) L.drs = sc.drs = false; if (L.ers && (p.ersEnergy < 2.6 || p.brake > 0.1)) L.ers = sc.ers = false; } $('t-drs').classList.toggle('avail', !!p.drsAvailable && !p.drsOpen); $('t-drs').classList.toggle('open', !!p.drsOpen); $('t-ers').classList.toggle('on', !!p.ersActive);
     setCls('flag-ers', `flag ${p.ersActive ? 'on' : ''}`); setCss('ers-fill', 'transform', `scaleX(${(p.ersEnergy / 100).toFixed(2)})`); setText('ers-pct', Math.round(p.ersEnergy)); setCss('m-ers', 'transform', `scaleX(${(p.ersEnergy / 100).toFixed(2)})`); const eq = (p.ersEnergy / 100).toFixed(2); if (eq !== this._eq) { this._eq = eq; $('t-ers').style.setProperty('--q', eq); }
     // 車況圖
     const z = p.zones || {}; for (const k of ['f', 'l', 'r', 'b']) { const c = heat(Math.min(1, z[k] || 0)); if (this.zones[k]._c !== c) { this.zones[k]._c = c; this.zones[k].style.fill = c; } }

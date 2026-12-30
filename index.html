@@ -11,8 +11,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/style.css?v=pit3" />
-  <link rel="stylesheet" href="./css/touch.css?v=pit3" />
+  <link rel="stylesheet" href="./css/style.css?v=pit4" />
+  <link rel="stylesheet" href="./css/touch.css?v=pit4" />
   <script type="importmap">
     {
       "imports": {
@@ -320,6 +320,15 @@
     <div class="modal">
       <div class="modal-head"><h2>操作說明</h2><button id="btn-close-help" class="tool">關閉</button></div>
       <div class="help-body">
+        <ul class="touch-keys">
+          <li><span class="ico" data-ico="steer-pad"></span><p><b>轉向</b>左手按左右箭頭，按越外側轉越多，也可以左右滑。</p></li>
+          <li><span class="ico" data-ico="ctrl-gas"></span><p><b>油門</b>按住加速，放開滑行。</p></li>
+          <li><span class="ico" data-ico="ctrl-brake"></span><p><b>煞車</b>按住減速，進彎前先踩。停住後再按會倒車。</p></li>
+          <li><span class="ico" data-ico="t-hand"></span><p><b>手煞車</b>鎖住後輪讓車尾甩出去。急彎轉向時點一下，再反打方向、補油門。</p></li>
+          <li><span class="ico" data-ico="t-ers"></span><p><b>ERS 電能</b>點一下加速，約 4 秒。外圈藍線是剩餘電量，煞車會回充；再點一下或踩煞車就關。</p></li>
+          <li><span class="ico" data-ico="t-drs"></span><p><b>DRS 尾翼</b>亮綠色時點一下打開尾翼，直線更快。踩煞車或離開路段會自動關。</p></li>
+          <li><span class="ico" data-ico="btn-recover"></span><p><b>復位</b>車頭反了或卡住時，放回路面、車頭朝前。</p></li>
+        </ul>
         <table class="keys">
           <thead><tr><th></th><th>鍵盤（單人／1P）</th><th>2P</th><th>手把</th></tr></thead>
           <tbody>
@@ -333,12 +342,12 @@
             <tr><th>整場重來</th><td><kbd>Shift</kbd> <kbd>R</kbd></td><td></td><td></td></tr>
           </tbody>
         </table>
-        <p>手機、平板會自動出現螢幕按鈕：左手滑動轉向，右手踩油門與煞車。</p>
+        <p class="kb-only">手機、平板會自動出現螢幕按鈕：左手轉向，右手踩油門與煞車。</p>
         <p>想甩尾，把 TCS 和 ESC 關掉：進彎拉一下手煞車，車尾出去後反打方向盤、補油維持。關掉 ABS 時煞車踩滿會鎖死，前輪冒煙、轉不動，鬆一點才會恢復。</p>
       </div>
     </div>
   </div>
 
-  <script type="module" src="./js/engine.js?v=pit3"></script>
+  <script type="module" src="./js/engine.js?v=pit4"></script>
 </body>
 </html>
