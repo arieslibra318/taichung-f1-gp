@@ -1,9 +1,9 @@
 // TAICHUNG GP — Blender GLB Model Bank, Livery Rig, Arcade-Sim F1 Physics & AI
 import * as THREE from '../vendor/three.module.js';
-import { VEHICLES, TIRES } from './config.js?v=pit2';
-import { ImpactFX, initBody, resetBody, stepBody, collideWall, recover, SURFACES } from './impact.js?v=pit2';
-import { bakeTemplate, assemble, farGeometry, CarBody } from './carbake.js?v=pit2';
-import { paintify, tyreMaterial, addWheelOverlays, makeBoost } from './carlook.js?v=pit2';
+import { VEHICLES, TIRES } from './config.js?v=pit3';
+import { ImpactFX, initBody, resetBody, stepBody, collideWall, recover, SURFACES } from './impact.js?v=pit3';
+import { bakeTemplate, assemble, farGeometry, CarBody } from './carbake.js?v=pit3';
+import { paintify, tyreMaterial, addWheelOverlays, makeBoost } from './carlook.js?v=pit3';
 
 // ==================== PROCEDURAL AAA AUTOMOTIVE PBR MATERIAL LAB ====================
 // Generates high-resolution metallic micro-flake clearcoat normals, 2x2 diagonal twill carbon weave,
@@ -541,8 +541,8 @@ export class ModelBank {
 
       // 2. Race-only Optical Brake-Light Halos, Projected Headlight Road Beams & Exhaust Upshift Flames!
       if (!isShowroom) {
-        const isGT = spec.id === 'ferrari550' || spec.id === 'mclaren720s' || spec.id === 'ffzero1';
-        const flarePositions = spec.id === 'ferrari550'
+        const fx = spec.fx, isGT = (fx && fx.gt) || spec.id === 'ferrari550' || spec.id === 'mclaren720s' || spec.id === 'ffzero1';
+        const flarePositions = fx ? fx.flares : spec.id === 'ferrari550'
           ? [[-0.64, 0.66, 2.34], [-0.44, 0.66, 2.34], [0.44, 0.66, 2.34], [0.64, 0.66, 2.34]]
           : (spec.id === 'mclaren720s'
             ? [[-0.68, 0.66, 2.30], [0.68, 0.66, 2.30]]
@@ -576,22 +576,22 @@ export class ModelBank {
         }
 
         // Titanium Exhaust Blue-Orange Upshift Backfire Flame Sprites!
-        const exhXs = (spec.id === 'ferrari550') ? [-0.46, 0.46]
+        const exhZ = fx ? fx.exhZ : 2.42, exhXs = fx ? fx.exh : (spec.id === 'ferrari550') ? [-0.46, 0.46]
           : (spec.id === 'mclaren720s' || spec.id === 'lotus79' || spec.id === 'tyrrell_p34') ? [-0.18, 0.18]
           : [0.0];
-        const exhY = spec.id === 'mclaren720s' ? 0.58 : (spec.id === 'ferrari550' ? 0.25 : 0.34);
+        const exhY = fx ? fx.exhY : spec.id === 'mclaren720s' ? 0.58 : (spec.id === 'ferrari550' ? 0.25 : 0.34);
         for (const ex of exhXs) {
           const em = new THREE.SpriteMaterial({
             map: lab.exhaustFlameTex, transparent: true, opacity: 0.0,
             blending: THREE.AdditiveBlending, depthWrite: false,
           });
           const fl = new THREE.Sprite(em);
-          fl.position.set(ex, exhY, 2.42);
+          fl.position.set(ex, exhY, exhZ);
           fl.scale.set(0.42, 0.42, 1);
           clone.add(fl);
           rig.exhaustFlames.push(fl);
         }
-        rig.boost = makeBoost(exhXs.map((ex) => [ex, exhY, 2.36])); clone.add(rig.boost);
+        rig.boost = makeBoost(exhXs.map((ex) => [ex, exhY, exhZ - 0.06])); clone.add(rig.boost);
       }
     }
 
@@ -610,8 +610,7 @@ export class RaceVFX {
     // Razor-thin incandescent gold-white titanium spark needles (realistic F1 night rooster-tail, zero chunky sticks!)
     const geo = new THREE.BoxGeometry(0.018, 0.018, 0.55);
     const mat = new THREE.MeshBasicMaterial({
-      color: 0xffd978, transparent: true, opacity: 0.95,
-      blending: THREE.AdditiveBlending, depthWrite: false,
+      color: new THREE.Color(3.4, 1.75, 0.55), transparent: true, opacity: 0.95, depthWrite: false, // 超過 1 的亮度交給泛光，白天路面上也看得清楚
     });
     this.sparkMesh = new THREE.InstancedMesh(geo, mat, this.maxSparks);
     this.sparkMesh.frustumCulled = false;
@@ -734,7 +733,7 @@ export class RaceVFX {
       const sp = this.sparks[this.sparkIdx];
       this.sparkIdx = (this.sparkIdx + 1) % this.maxSparks;
       sp.maxLife = 0.22 + Math.random() * 0.26 * intensity;
-      sp.life = sp.maxLife;
+      sp.life = sp.maxLife; sp.w = intensity > 1.05 ? 1.5 + Math.random() * 1.7 * Math.min(2, intensity) : 0.7;
       sp.pos.copy(pos);
       sp.pos.x += (Math.random() - 0.5) * 0.45;
       sp.pos.y += 0.14 + Math.random() * 0.35;
@@ -785,7 +784,7 @@ export class RaceVFX {
         const spdLen = Math.min(2.4, 0.55 + sp.vel.length() * 0.065);
         this._dummy.position.copy(sp.pos);
         this._dummy.lookAt(sp.pos.x + sp.vel.x, sp.pos.y + sp.vel.y, sp.pos.z + sp.vel.z);
-        this._dummy.scale.set(ratio * 0.62, ratio * 0.62, spdLen * ratio * 0.8);
+        this._dummy.scale.set((0.35 + 0.65 * ratio) * (sp.w || 0.7), (0.35 + 0.65 * ratio) * (sp.w || 0.7), spdLen * (0.25 + 0.75 * ratio) * 0.8);
         this._dummy.updateMatrix();
         this.sparkMesh.setMatrixAt(i, this._dummy.matrix);
       } else if (sp.life > -1) {

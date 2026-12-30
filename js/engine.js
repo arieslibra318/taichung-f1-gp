@@ -2,16 +2,16 @@
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=pit2';
-import { TaichungCircuit } from './track.js?v=pit2';
-import { ModelBank, RaceVFX, Racer } from './car.js?v=pit2';
-import { Cockpit } from './carlook.js?v=pit2';
-import { GameUI, setText } from './ui.js?v=pit2';
-import { RaceAudio } from './audio.js?v=pit2';
-import { WORLD_ATMOS, skyEnvironment, U } from './realism.js?v=pit2';
-import { RoadMirror, MIRROR } from './mirror.js?v=pit2';
-import { PostFX } from './postfx.js?v=pit2';
-import { collideCars, loadMasses } from './impact.js?v=pit2';
+import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=pit3';
+import { TaichungCircuit } from './track.js?v=pit3';
+import { ModelBank, RaceVFX, Racer } from './car.js?v=pit3';
+import { Cockpit } from './carlook.js?v=pit3';
+import { GameUI, setText } from './ui.js?v=pit3';
+import { RaceAudio } from './audio.js?v=pit3';
+import { WORLD_ATMOS, skyEnvironment, U } from './realism.js?v=pit3';
+import { RoadMirror, MIRROR } from './mirror.js?v=pit3';
+import { PostFX } from './postfx.js?v=pit3';
+import { collideCars, loadMasses, resetBody } from './impact.js?v=pit3';
 
 const PB_KEY = 'taichung_gp_pb_v1';
 const RELAY_PB_KEY = 'taichung_gp_relay_pb_v2';
@@ -483,6 +483,7 @@ class TaichungGPGame {
 
     // In-Race HUD Quick Controls (always blur buttons so Space never misfires them!)
     document.getElementById('btn-cam-cycle').onclick = (e) => { this.cycleCamera(); e.currentTarget.blur(); };
+    for (const id of ['btn-recover', 'recover-alert']) document.getElementById(id).onclick = (e) => { this.recoverCar(id === 'recover-alert' && this._recWho ? this._recWho : this.p1); e.currentTarget.blur(); };
     document.getElementById('btn-pause').onclick = (e) => { this.togglePause(); e.currentTarget.blur(); };
     document.getElementById('btn-resume').onclick = (e) => { this.togglePause(); e.currentTarget.blur(); };
     document.getElementById('btn-restart').onclick = (e) => {
@@ -571,7 +572,8 @@ class TaichungGPGame {
         if (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Slash') e.preventDefault();
         if (e.code === 'KeyC') this.cycleCamera();
         if (e.code === 'KeyP' || e.code === 'Escape') this.togglePause();
-        if (e.code === 'KeyR') this.startRace(this.selectedMode === 'relay' && !!this.relay);
+        if (e.code === 'KeyR' && !e.repeat) { if (e.shiftKey) this.startRace(this.selectedMode === 'relay' && !!this.relay); else this.recoverCar(this.p1); }
+        if (e.code === 'KeyM' && !e.repeat && this.selectedMode === 'split') this.recoverCar(this.racers.find((r) => r.isPlayer && r !== this.p1));
       } else if (this.screen === 'paused' && (e.code === 'Escape' || e.code === 'KeyP')) {
         this.togglePause();
       }
@@ -991,7 +993,7 @@ class TaichungGPGame {
           throttle: rt,
           brake: lt,
           drs: !!(gp.buttons[0] && gp.buttons[0].pressed),
-          ers: !!(gp.buttons[1] && gp.buttons[1].pressed), hand: !!(gp.buttons[2] && gp.buttons[2].pressed),
+          ers: !!(gp.buttons[1] && gp.buttons[1].pressed), hand: !!(gp.buttons[2] && gp.buttons[2].pressed), reset: !!(gp.buttons[3] && gp.buttons[3].pressed),
         };
       }
     }
@@ -1375,7 +1377,7 @@ class TaichungGPGame {
     }
     for (let i = 0; i < this.racers.length; i++) for (let j = i + 1; j < this.racers.length; j++) {
       const a = this.racers[i], b = this.racers[j];
-      if (a.pitState === 'servicing' || b.pitState === 'servicing') continue;
+      if (a.pitState === 'servicing' || b.pitState === 'servicing' || a.ghostT > 0 || b.ghostT > 0) continue;
       const c = collideCars(a, b);
       if (!c) continue;
       const base = { vt: c.vt, material: 'car', dt: h };
@@ -1383,6 +1385,34 @@ class TaichungGPGame {
       b.registerHit({ ...base, dv: c.dvb, nx: c.nx, nz: c.nz, ox: c.ob[0], oz: c.ob[1] }, this.vfx, this.audio, ev);
       a.syncMesh(); b.syncMesh();
     }
+  }
+
+  // 復位：放回最近的路面、車頭朝前、帶一點速度；避開其他車，短時間內不參與車對車碰撞
+  recoverCar(r) {
+    if (!r || this.screen !== 'racing' || r.finished || r.pitState !== 'none' || (r._recCd || 0) > 0) return false;
+    const T = this.track, free = (p) => this.racers.every((o) => o === r || o.finished || Math.hypot(o.pos.x - p.x, o.pos.z - p.z) > 6.5), lat0 = Math.max(-5.5, Math.min(5.5, r.lateral || 0));
+    let f = null, lat = 0, back = 0;
+    search: for (const b of [0, 5, 10, 16, 24]) { if (b && r.s - b < 3) break; const g = T.getFrameAtS(r.s - b); for (const l of [lat0, 0, 3.4, -3.4]) if (free(g.pos.clone().addScaledVector(g.right, l))) { f = g; lat = l; back = b; break search; } }
+    if (!f) { f = T.getFrameAtS(r.s); lat = lat0; }
+    r.pos.copy(f.pos).addScaledVector(f.right, lat); r.yaw = Math.atan2(-f.tan.x, -f.tan.z); r.roadPitch = f.pitch || 0; r.s = r.s - back; r.prevU = f.u; r.lateral = lat; r.totalProgress -= back;
+    resetBody(r); r.speed = 15; r.lateralSlip = 0; r.steerAngle = 0; r.gLong = r.gLat = 0; r.impactShock = 0; r.lockF = r.spin = r.slide = r.wt = r.driftT = 0; r._recCd = 1.2; r.ghostT = 2.2; r._badT = 0; r.syncMesh();
+    if (r === this.p1) { this._trauma = 0; if (this._kick) this._kick.set(0, 0, 0); this._camDrift = 0; if (this._chase) this._chase.ok = false; this.showTeamRadio('賽會', '已復位，繼續跑'); } else if (r.isPlayer) this._p2Cut = true;
+    return true;
+  }
+
+  // 車頭反向或卡住時提示復位
+  _updateRecover(dt) {
+    let msg = '';
+    for (const r of this.racers) {
+      if (r._recCd > 0) r._recCd -= dt;
+      if (r.ghostT > 0) { r.ghostT -= dt; if (r.ghostT <= 0 && this.racers.some((o) => o !== r && Math.hypot(o.pos.x - r.pos.x, o.pos.z - r.pos.z) < 4.8) && (r._ghostX = (r._ghostX || 0) + 1) < 40) r.ghostT = 0.1; else if (r.ghostT <= 0) r._ghostX = 0; }
+      if (!r.isPlayer) continue;
+      const f = this.track.getFrameAtS(r.s), dot = -Math.sin(r.yaw) * f.tan.x - Math.cos(r.yaw) * f.tan.z, rev = dot < -0.25, stuck = Math.abs(r.speed) < 2.5 && (r.throttle > 0.3 || r.wallContact > 0);
+      r._badT = this.screen === 'racing' && !r.finished && r.pitState === 'none' && (rev || stuck) ? (r._badT || 0) + dt : Math.max(0, (r._badT || 0) - dt * 4);
+      if (r._badT > (rev ? 0.6 : 1.3)) { r._badT = Math.min(r._badT, 2); msg = msg || `${this.selectedMode === 'split' ? (r === this.p1 ? '1P ' : '2P ') : ''}${rev ? '車頭反了' : '車子卡住了'}|${r === this.p1 ? 'R' : 'M'}`; this._recWho = r; }
+    }
+    const gp = this._readGamepad ? this._readGamepad() : null; if (gp && gp.reset && !this._gpR) this.recoverCar(this.p1); this._gpR = !!(gp && gp.reset);
+    if (msg !== this._recMsg) { this._recMsg = msg; const b = document.getElementById('recover-alert'); b.classList.toggle('show', !!msg); if (msg) { const [a, k] = msg.split('|'); setText('recover-text', a); setText('recover-key', k); } }
   }
 
   // 手把與手機震動
@@ -2083,6 +2113,8 @@ class TaichungGPGame {
         }
       }
 
+      this._updateRecover(dt);
+      this.vfx.impact.eye = this.cameraP1.position;
       this.vfx.update(dt);
       const cone = this.vfx.impact.update(dt, this.racers);
       if (cone > 0) this.audio.playCone(cone);

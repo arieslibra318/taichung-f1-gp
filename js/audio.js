@@ -81,6 +81,44 @@ const ENGINE_PROFILES = {
     crackleProb: 0.46,
     isEV: false,
   },
+  i4_16v: {
+    // 1.6L 自然進氣直四：清脆、偏中高頻，進氣共鳴明顯（KAZE 1600）
+    pulsesPerRev: 2.0,
+    idleRpm: 1300,
+    maxRpm: 9200,
+    bankDetune: 1.004,
+    subRatio: 0.50,
+    harmonics: [0, 1.0, 0.88, 0.62, 0.50, 0.30, 0.20, 0.11],
+    drive: 3.3,
+    formants: [
+      { freq: 270,  q: 1.2, gain: 5.6 },
+      { freq: 920,  q: 1.5, gain: 5.0 },
+      { freq: 1900, q: 1.4, gain: 3.2 },
+    ],
+    turboLevel: 0.0,
+    gearWhine: 0.030,
+    crackleProb: 0.44,
+    isEV: false,
+  },
+  i6_turbo: {
+    // 直六渦輪：厚而滑順，帶渦輪哨音（AKATSUKI GT-T）
+    pulsesPerRev: 3.0,
+    idleRpm: 1100,
+    maxRpm: 8600,
+    bankDetune: 1.003,
+    subRatio: 0.50,
+    harmonics: [0, 1.0, 0.84, 0.58, 0.34, 0.20, 0.12, 0.06],
+    drive: 3.1,
+    formants: [
+      { freq: 205,  q: 1.1, gain: 6.6 },
+      { freq: 700,  q: 1.4, gain: 4.4 },
+      { freq: 1600, q: 1.3, gain: 2.8 },
+    ],
+    turboLevel: 0.044,
+    gearWhine: 0.022,
+    crackleProb: 0.48,
+    isEV: false,
+  },
   v8_tt: {
     // 4.0L Flat-Plane Twin-Turbo V8 (McLaren 720S Spider — deep smooth rumble!)
     pulsesPerRev: 4.0,

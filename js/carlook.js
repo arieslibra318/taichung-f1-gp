@@ -1,6 +1,6 @@
 // TAICHUNG GP — 車輛外觀細節：車漆髒污與刮痕、輪胎胎壁字、輪圈動態模糊、可動駕駛艙
 import * as THREE from '../vendor/three.module.js';
-import { U } from './realism.js?v=pit2';
+import { U } from './realism.js?v=pit3';
 
 // ==================== 車漆 ====================
 // 邊緣加深（清漆厚度感）；下半部會累積胎屑與灰塵；耐久越低刮痕越多。wear.value = (髒污, 刮痕, 亂數)
@@ -142,7 +142,7 @@ const KIND = { tc26: 'modern', f2004: 'modern', neonx: 'modern', lotus79: 'class
 
 export class Cockpit {
   constructor(spec, livery) {
-    this.kind = KIND[spec.id] || 'modern'; this.spec = spec; this.t = 0;
+    this.kind = spec.kind || KIND[spec.id] || 'modern'; this.spec = spec; this.t = 0;
     const root = this.root = new THREE.Group(); root.position.set(...spec.cockpitCam); root.visible = false; root.name = 'COCKPIT';
     const matte = near(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0.05, envMapIntensity: 0.6 }), 'm'), gloss = near(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.24, metalness: 0.35, envMapIntensity: 0.9 }), 'g');
     const paint = livery.color, glove = '#17191d', cuff = livery.badge || '#d8232a', suit = '#23262c', carbon = '#191b1f';

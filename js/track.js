@@ -1,11 +1,11 @@
 // TAICHUNG GP — High-Fidelity Real Taichung 7th Redevelopment Zone Circuit
 // Real Compass: North = -Z (臺灣大道三段), South = +Z (市政路), West = -X (朝富路/秋紅谷), East = +X (文心路/中捷綠線)
 import * as THREE from '../vendor/three.module.js';
-import { EXTRA_CIRCUITS } from './circuits_taiwan.js?v=pit2';
+import { EXTRA_CIRCUITS } from './circuits_taiwan.js?v=pit3';
 import {
   createSky, setSkyAtmos, WORLD_ATMOS, U, rng, roadMaterial, groundMaterial, barrierMaterial, tyreStackGeometry, facadeMaterial,
   plant, plantGrass, facadeBox, addShophouses, addFlags, addFarRanges, instanced, concreteTex,
-} from './realism.js?v=pit2';
+} from './realism.js?v=pit3';
 
 export class TaichungCircuit {
   constructor(scene, gltfLoader, circuitId = 'taichung') {
@@ -1190,8 +1190,8 @@ export class TaichungCircuit {
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
     };
     const distMats = {
-      150: new THREE.MeshBasicMaterial({ map: makeDistTex(150), side: THREE.DoubleSide }),
-      100: new THREE.MeshBasicMaterial({ map: makeDistTex(100), side: THREE.DoubleSide }),
+      150: new THREE.MeshBasicMaterial({ map: makeDistTex(150) }),
+      100: new THREE.MeshBasicMaterial({ map: makeDistTex(100) }),
       50:  new THREE.MeshBasicMaterial({ map: makeDistTex(50),  side: THREE.DoubleSide }),
     };
 
@@ -1262,7 +1262,8 @@ export class TaichungCircuit {
         boardGrp.add(post);
         const board = new THREE.Mesh(bGeo, distMats[dist]);
         board.position.y = 2.05;
-        boardGrp.add(board);
+        const back = new THREE.Mesh(bGeo, postMat); back.position.set(0, 2.05, -0.02); back.rotation.y = Math.PI; // 背面素面，逆向時不會看到反字
+        boardGrp.add(board, back);
         this.group.add(boardGrp);
       }
 

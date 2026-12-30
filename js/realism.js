@@ -2,7 +2,7 @@
 // 天空與雲、山脈地形、植被、海面、柏油路、建築立面、街屋招牌、消波塊。全部程序生成，不需要額外下載貼圖。
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
-import { MIRROR } from './mirror.js?v=pit2';
+import { MIRROR } from './mirror.js?v=pit3';
 
 // ==================== 時段設定（日 / 黃昏 / 夜）====================
 export const WORLD_ATMOS = {
@@ -395,6 +395,63 @@ export function mountainMesh(r, h, seed, opts = {}) {
   const m = new THREE.Mesh(mountainGeometry(r, h, seed, opts), mountainMaterial(opts.style || 'forest'));
   return m;
 }
+// 山坡上的樹叢與岩石：距離遠，用三片交叉的樹形圖卡，一座山一次繪製
+function hillTex() {
+  return once('hilltree', () => {
+    const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'), r = rng(41);
+    const leaf = (x, y, L, a, f) => { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = f; g.beginPath(); g.ellipse(0, 0, L, L * 0.55, 0, 0, 7); g.fill(); g.restore(); };
+    const tone = ['#22341a', '#2f4621', '#3f5a2a', '#527034', '#6a8840', '#84a04e'];
+    for (let q = 0; q < 4; q++) {
+      const ox = (q % 2) * 256 + 128, by = Math.floor(q / 2) * 256 + 252; g.save(); g.beginPath(); g.rect(ox - 126, by - 250, 252, 252); g.clip();
+      if (q === 2) { // 針葉
+        g.fillStyle = '#4a3a2a'; g.fillRect(ox - 5, by - 60, 10, 60);
+        for (let i = 0; i < 1100; i++) { const t = Math.pow(r(), 0.75), y = by - 238 + t * 215, w = (8 + t * 66) * (0.72 + 0.28 * Math.abs(Math.sin(t * 34))), x = ox + (r() * 2 - 1) * w, k = 0.55 - (x - ox) / w * 0.30 - (t * 9 % 1) * 0.35 + r() * 0.3; leaf(x, y, 6 + r() * 6, 0.5 * Math.sign(x - ox) + (r() - 0.5) * 0.6, tone[Math.max(0, Math.min(4, Math.floor(k * 5)))]); }
+      } else { // 闊葉（0、1）與灌木（3）
+        const bl = []; g.fillStyle = '#54432f'; if (q < 3) { g.fillRect(ox - 6, by - 90, 12, 90); }
+        const n = q === 3 ? 6 : 9; for (let i = 0; i < n; i++) { const a = i * 2.4, d = Math.sqrt(i / n); bl.push([ox + Math.cos(a) * d * (q === 3 ? 74 : 66), by - (q === 3 ? 58 : 142) + Math.sin(a) * d * (q === 3 ? 26 : 56), (q === 3 ? 42 : 44) + r() * 14]); }
+        bl.sort((a, b) => a[1] - b[1]);
+        for (const [bx, cy, R] of bl) for (let i = 0; i < 190; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * R, x = bx + Math.cos(a) * d, y = cy + Math.sin(a) * d * 0.86, k = 0.50 - (y - cy) / R * 0.36 - (x - bx) / R * 0.12 + (r() - 0.5) * 0.34; leaf(x, y, 5 + r() * 6, a + r(), tone[Math.max(0, Math.min(5, Math.floor(k * 6)))]); }
+      }
+      g.restore();
+    }
+    return toTex(c, { srgb: true, repeat: false, aniso: 4 });
+  });
+}
+const hillGeo = (q) => once(`hillG-${q}`, () => {
+  const pos = [], nor = [], uv = [], col = [], idx = [], u0 = (q % 2) * 0.5, v0 = q < 2 ? 0.5 : 0;
+  for (let k = 0; k < 3; k++) { const a = k * 1.047 + 0.3, x = Math.cos(a) * 0.5, z = Math.sin(a) * 0.5, b = pos.length / 3; for (const [i, j] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { pos.push(x * i, j, z * i); const n = V(x * i * 1.5, 0.35 + j * 0.9, z * i * 1.5).normalize(); nor.push(n.x, n.y, n.z); uv.push(u0 + (i + 1) * 0.247 + 0.003, v0 + 0.003 + j * 0.494); const o = 0.62 + j * 0.5; col.push(o, o, o); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+  return geoOf(pos, nor, uv, col, idx);
+});
+const boulderGeo = (v) => once(`boulder-${v}`, () => {
+  const g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position, q = V(0, 0, 0), col = [];
+  for (let i = 0; i < p.count; i++) { q.fromBufferAttribute(p, i); const k = 0.80 + fbm(q.x * 1.3 + v * 7 + 3, q.y * 1.3 + q.z * 1.1 + v, 3) * 0.9; p.setXYZ(i, q.x * k * 1.15, q.y * k * 0.82, q.z * k); const o = 0.62 + q.y * 0.38; col.push(o, o, o); }
+  g.computeVertexNormals(); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return g;
+});
+export function dressMountain(m, group, { style = 'forest', seed = 1 } = {}) {
+  m.updateMatrix(); const g = m.geometry, P = g.attributes.position, N = g.attributes.normal, r = rng(Math.round(seed * 97) + 5), p = V(0, 0, 0), n = V(0, 0, 0), D = new THREE.Object3D(), C = new THREE.Color();
+  g.computeBoundingBox(); const H = g.boundingBox.max.y, rad = g.boundingBox.max.x, S = 80, rows = P.count / S - 1, marble = style === 'marble';
+  const want = Math.round(Math.min(2200, rad * rad * (marble ? 0.055 : 0.085))), T = [[], [], [], []], K = [[], []], nm = new THREE.Matrix3().getNormalMatrix(m.matrix);
+  for (let k = 0, got = 0; k < want * 7 && got < want; k++) {
+    const i = Math.sqrt(0.06 + 0.92 * r()) * rows, a = Math.floor(i), f = i - a, j = Math.floor(r() * S), A = a * S + j, B = Math.min(rows, a + 1) * S + j, Q = (A % S === S - 1 ? A - S + 1 : A + 1), t = r();
+    p.fromBufferAttribute(P, A).lerp(n.fromBufferAttribute(P, B), f); D.position.fromBufferAttribute(P, Q).lerp(n.fromBufferAttribute(P, Q + (B - A)), f); p.lerp(D.position, t); n.fromBufferAttribute(N, A);
+    const steep = 1 - n.y, clump = perlin(p.x * 0.045 + seed, p.z * 0.045), hh = p.y / H; if (p.y < 0.2) continue;
+    if (steep > (marble ? 0.40 : 0.62) + clump * 0.35) { // 陡壁：岩石與零星灌木
+      if (r() < 0.16) K[r() < 0.5 ? 0 : 1].push([p.x, p.y, p.z, 1.6 + r() * r() * 5.5]); else if (r() < 0.22) { T[3].push([p.x, p.y, p.z, 4.5 + r() * 3, 0.62]); got++; } continue;
+    }
+    if (clump < -0.22 && r() < 0.75) continue;
+    const q = r(), kd = hh > 0.5 && q < 0.55 ? 2 : (q < 0.36 ? 0 : (q < 0.70 ? 1 : (q < 0.82 ? 2 : 3))), s = kd === 2 ? 8 + r() * 7 : (kd === 3 ? 4 + r() * 4 : 7 + r() * 7); T[kd].push([p.x, p.y, p.z, s, kd === 2 ? 0.92 : (kd === 3 ? 0.62 : 0.98)]); got++;
+  }
+  const w = V(0, 0, 0);
+  T.forEach((L, q) => { if (!L.length) return;
+    const im = new THREE.InstancedMesh(hillGeo(q), leafMaterial(hillTex(), 'hill', 512), L.length);
+    L.forEach(([x, y, z, s, asp], i) => { D.position.copy(w.set(x, y, z).applyMatrix4(m.matrix)); D.position.y -= s * (q === 2 ? 0.12 : (q === 3 ? 0.06 : 0.27)); D.rotation.set(0, r() * 6.28, 0); D.scale.set(s * (q === 2 ? 0.62 : 1), s * asp, s * (q === 2 ? 0.62 : 1)); D.updateMatrix(); im.setMatrixAt(i, D.matrix); const k = r(); im.setColorAt(i, C.setRGB(0.30 + k * 0.30, 0.38 + r() * 0.20, 0.26 + k * 0.14)); });
+    im.computeBoundingSphere(); im.userData.sharedGeo = true; im.userData.noMirror = true; group.add(im); });
+  K.forEach((L, v) => { if (!L.length) return;
+    const mat = once(`boulder-${style}`, () => { ensure(); const x = new THREE.MeshStandardMaterial({ map: concreteTex(), color: new THREE.Color(marble ? 0xb9bab6 : 0x9a8f78).multiplyScalar(2.3), vertexColors: true, roughness: 1, envMapIntensity: 0.6 }); x.userData.shared = true; return inject(x, `boulder-${style}`, { uvScale: 1 / 3, map: 'diffuseColor.rgb *= 0.55 + 0.9*texture2D(uNoise, vWP.xz*0.07 + vWP.y*0.05).g;' }); });
+    const im = new THREE.InstancedMesh(boulderGeo(v), mat, L.length);
+    L.forEach(([x, y, z, s], i) => { D.position.copy(w.set(x, y, z).applyMatrix4(m.matrix)); D.rotation.set(r() * 0.8, r() * 6.28, r() * 0.8); D.scale.set(s, s * (0.8 + r() * 0.5), s); D.updateMatrix(); im.setMatrixAt(i, D.matrix); });
+    im.computeBoundingSphere(); im.userData.sharedGeo = true; im.userData.noMirror = true; group.add(im); });
+}
 // 遠方層疊山脈（中央山脈剪影）。sectors 用角度（度），0 = +X 東，90 = +Z 南，-90 = 北
 export function addFarRanges(group, sectors, { h = 210, seed = 3, style = 'forest' } = {}) {
   [[1080, 0.62], [1460, 0.95], [1900, 1.35]].forEach(([rad, hk], layer) => {
@@ -451,9 +508,10 @@ export function createSky() {
         c = mix(c, moon*uP.y, disc*(1.0-uEnv));
         if (d.y > 0.005) {                                                       // 兩層雲，朝太陽方向取樣做自陰影
           vec2 p = d.xz/(d.y+0.13)*0.075; vec2 w = vec2(uTime*0.00042,uTime*0.00018);
-          float n = fb(p+w), n2 = fb(p + w + uSunDir.xz*0.020), cov = uQ.x; float lo_ = texture2D(uNoise,p+w,3.4).r*0.62+texture2D(uNoise,(p+w)*2.13+0.31,3.0).g*0.38, hi_ = texture2D(uNoise,(p+w)*5.3+0.13).g*0.6+texture2D(uNoise,(p+w)*11.0).b*0.4;
-          float a = smoothstep(cov-0.02,cov+0.20,lo_), sh = clamp((n2-n)*4.5+0.42 - (n-cov)*0.9,0.0,1.0);
-          { float er_ = 0.62*hi_; a = smoothstep(er_*0.55, er_*0.55+0.42, a); } // 先決定雲塊，再侵蝕邊緣，不會有孤立的點和洞
+          vec2 q = p+w, wv = vec2(texture2D(uNoise,q*3.1).g, texture2D(uNoise,q*3.1+0.37).g)-0.5; wv += (vec2(texture2D(uNoise,q*5.7+0.11).b, texture2D(uNoise,q*5.7+0.63).b)-0.5)*0.42;
+          float cov = uQ.x, lo_ = textureLod(uNoise,q*0.86+wv*0.050,3.0).r*0.74+textureLod(uNoise,q*1.9+0.31+wv*0.075,3.6).r*0.26, l2_ = textureLod(uNoise,(q+uSunDir.xz*0.016)*0.86+wv*0.058,3.0).r*0.74+textureLod(uNoise,(q+uSunDir.xz*0.016)*1.9+0.31+wv*0.085,3.6).r*0.26;
+          float a = smoothstep(cov-0.015,cov+0.13,lo_), puff_ = texture2D(uNoise,q*4.3+wv*0.10).g*0.6+texture2D(uNoise,q*9.1).b*0.4;
+          float sh = clamp((l2_-lo_)*5.0+0.44-(lo_-cov)*0.85+(0.5-puff_)*0.55,0.0,1.0); a *= 0.80+0.20*smoothstep(0.35,0.6,puff_);
           vec3 cc = mix(uCD,uCL,1.0-sh) + uSky*uP.x*pow(sd,10.0)*0.35*(1.0-a);
           float ci = smoothstep(0.50,0.80,fb(p*vec2(0.35,1.5)+w*2.0+0.7))*0.30;
           c = mix(c, uCL, ci*smoothstep(0.03,0.30,h));

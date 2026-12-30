@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/style.css?v=pit2" />
+  <link rel="stylesheet" href="./css/style.css?v=pit3" />
   <script type="importmap">
     {
       "imports": {
@@ -31,7 +31,7 @@
       <div class="gantry-beam" aria-hidden="true"></div>
       <div class="sign sign-title">
         <h1>台中大獎賽<span lang="en">TAICHUNG GP</span></h1>
-        <p>台灣 8 條實景賽道，8 款跨世代賽車，環島 8 站接力</p>
+        <p>台灣 8 條實景賽道，10 款跨世代賽車，環島 8 站接力</p>
       </div>
       <div class="gantry-exits">
         <button id="btn-enter-garage" class="sign sign-exit primary"><b>進車庫</b><i class="arrow" aria-hidden="true"></i></button>
@@ -180,6 +180,7 @@
 
     <!-- 中上：彎道提示、進站、無線電 -->
     <div class="hud-top-center">
+      <button id="recover-alert" class="recover-alert"><span id="recover-text"></span><span class="recover-do">按 <kbd id="recover-key">R</kbd> 復位</span><span class="recover-tap">點這裡復位</span></button>
       <div id="corner-banner" class="corner-banner"><span id="corner-arrow" class="corner-arrow"></span><span id="corner-text"></span></div>
       <div id="pit-call-alert" class="pit-call-alert"><span id="pit-call-tag" class="pit-call-tag">進站</span><span id="pit-call-main"></span><span id="pit-call-dist"></span></div>
       <div id="pit-overlay" class="pit-overlay">
@@ -200,6 +201,7 @@
     </div>
     <div class="hud-quickbar">
       <button id="btn-cam-cycle" class="hud-btn" title="切換視角 (C)"><svg viewBox="0 0 24 24"><path d="M4 7h11v10H4zM15 11l5-3v8l-5-3z"/></svg><span id="cam-label">斜後追尾</span></button>
+      <button id="btn-recover" class="hud-btn" title="復位 (R)"><svg viewBox="0 0 24 24"><path d="M12 5a7 7 0 1 1-6.7 9h2.2A5 5 0 1 0 12 7v3L7 6l5-4z"/></svg><span>復位</span></button>
       <button id="btn-pause" class="hud-btn" title="暫停 (P)"><svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg><span>暫停</span></button>
     </div>
 
@@ -319,7 +321,9 @@
             <tr><th>手煞車</th><td><kbd>Q</kbd></td><td><kbd>,</kbd></td><td>X</td></tr>
             <tr><th>DRS 尾翼</th><td><kbd>空白鍵</kbd></td><td><kbd>/</kbd></td><td>A</td></tr>
             <tr><th>ERS 電能</th><td><kbd>E</kbd></td><td><kbd>.</kbd></td><td>B</td></tr>
-            <tr><th>視角、暫停、重來</th><td><kbd>C</kbd> <kbd>P</kbd> <kbd>R</kbd></td><td></td><td></td></tr>
+            <tr><th>復位（車頭反了、卡住）</th><td><kbd>R</kbd></td><td><kbd>M</kbd></td><td>Y</td></tr>
+            <tr><th>視角、暫停</th><td><kbd>C</kbd> <kbd>P</kbd></td><td></td><td></td></tr>
+            <tr><th>整場重來</th><td><kbd>Shift</kbd> <kbd>R</kbd></td><td></td><td></td></tr>
           </tbody>
         </table>
         <p>手機、平板會自動出現螢幕按鈕：左手滑動轉向，右手踩油門與煞車。</p>
@@ -328,6 +332,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/engine.js?v=pit2"></script>
+  <script type="module" src="./js/engine.js?v=pit3"></script>
 </body>
 </html>

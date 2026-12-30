@@ -242,6 +242,66 @@
    "restitution": 0.2,
    "qcode": "Q1420",
    "license": null
+  },
+  "car_kaze_1600": {
+   "name_zh": "KAZE 1600 疾風",
+   "game_id": "kaze1600",
+   "category": "vehicle",
+   "url": "./models/car_kaze_1600.glb",
+   "sha256": "c248a2696d98785b7579aed23d8a61a13b8eb322491b5c2aaa29e31f87f50296",
+   "up_axis": "Y",
+   "half_extents_m": [
+    0.92,
+    0.66,
+    2.19
+   ],
+   "center_m": [
+    0.0,
+    0.66,
+    0.01
+   ],
+   "mass_kg": 890.0,
+   "mass_source": "designed",
+   "box_inertia_kgm2": [
+    1552.071,
+    1673.942,
+    380.327
+   ],
+   "static_friction": 0.4,
+   "dynamic_friction": 0.3,
+   "restitution": 0.15,
+   "qcode": "Q1420",
+   "license": "original"
+  },
+  "car_akatsuki_gtt": {
+   "name_zh": "AKATSUKI GT-T 曉",
+   "game_id": "akatsuki",
+   "category": "vehicle",
+   "url": "./models/car_akatsuki_gtt.glb",
+   "sha256": "a18ed814b08dc9e63925db8928ae8a436b68a2d55ad2c076c7fb4013987ec89d",
+   "up_axis": "Y",
+   "half_extents_m": [
+    0.97,
+    0.635,
+    2.375
+   ],
+   "center_m": [
+    0.0,
+    0.635,
+    -0.005
+   ],
+   "mass_kg": 1290.0,
+   "mass_source": "designed",
+   "box_inertia_kgm2": [
+    2598.856,
+    2830.056,
+    577.974
+   ],
+   "static_friction": 0.4,
+   "dynamic_friction": 0.3,
+   "restitution": 0.15,
+   "qcode": "Q1420",
+   "license": "original"
   }
  }
 }

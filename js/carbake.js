@@ -2,7 +2,7 @@
 // 每個原零件在合併網格裡的頂點與索引範圍都留著，凹陷、脫落照樣做得到。
 import * as THREE from '../vendor/three.module.js';
 
-const DYNAMIC = /_Spin|_Steer|EMPTY_DRS_Hinge|EMPTY_Door/;
+const DYNAMIC = /_Spin$|_Steer$|^EMPTY_DRS_Hinge|^EMPTY_Door/; // 名稱要完整相符：SpineGlow（背脊燈條）不是輪子
 const DETACH = /FW_|FWing|FrontSplitter|HammerNose|NoseFence|Mirror(?!less)|AeroWinglets/i;
 const NO_DENT = /Wheel|Tire|Brake|Caliper|Seat|Steering|Helmet|Visor|Interior|Engine|Coil|Cockpit|Suspension/i;
 

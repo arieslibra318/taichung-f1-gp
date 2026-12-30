@@ -1,7 +1,7 @@
 // TAICHUNG GP — 碰撞模組
 // 單位一律 m、kg、s。車身是 2D 剛體（前進、側滑、自轉），再疊一組懸吊彈簧做俯仰、側傾、彈跳。
 import * as THREE from '../vendor/three.module.js';
-import { SmokeFX } from './smoke.js?v=pit2';
+import { SmokeFX } from './smoke.js?v=pit3';
 
 // 材質值採 SimReady 的欄位（staticFriction / dynamicFriction / restitution），數值為模擬起始值，非量測
 export const SURFACES = {
@@ -23,7 +23,7 @@ const wrapPi = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.P
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export function initBody(r) {
-  r.mass = MASS[r.spec.id] || 800;
+  r.mass = r.spec.mass || MASS[r.spec.id] || 800;
   r.inertia = r.mass * ((2 * HALF_L) ** 2 + (2 * HALF_W) ** 2) / 12 * 1.15;
   resetBody(r);
 }
@@ -276,7 +276,7 @@ export class ImpactFX {
         s.v.y -= this.gravity * dt; s.v.multiplyScalar(Math.exp(-dt * 0.5)); s.p.addScaledVector(s.v, dt); s.r.x += s.w.x * dt; s.r.y += s.w.y * dt; s.r.z += s.w.z * dt;
         if (s.p.y < s.g + 0.035) { s.p.y = s.g + 0.035; s.v.y = Math.abs(s.v.y) > 0.9 ? Math.abs(s.v.y) * 0.34 : 0; s.v.x *= 0.72; s.v.z *= 0.72; s.w.multiplyScalar(0.55); if (s.v.lengthSq() < 0.3) { s.v.set(0, 0, 0); s.r.x *= 0.1; s.r.z *= 0.1; } }
       }
-      const k = s.s * Math.min(1, s.t); this.D.position.copy(s.p); this.D.rotation.copy(s.r); this.D.scale.set(k, k, k); this.D.updateMatrix(); this.shards.setMatrixAt(i, this.D.matrix);
+      const k = s.s * Math.min(1, s.t) * (this.eye ? Math.max(0, Math.min(1, (this.eye.distanceTo(s.p) - 1.4) / 3.2)) : 1); // 貼近鏡頭的碎片縮掉，不會變成大黑三角 this.D.position.copy(s.p); this.D.rotation.copy(s.r); this.D.scale.set(k, k, k); this.D.updateMatrix(); this.shards.setMatrixAt(i, this.D.matrix);
     }
     if (any) this.shards.instanceMatrix.needsUpdate = true;
     this.smoke.update(dt);
