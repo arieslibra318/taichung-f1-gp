@@ -2,7 +2,7 @@
 // 天空與雲、山脈地形、植被、海面、柏油路、建築立面、街屋招牌、消波塊。全部程序生成，不需要額外下載貼圖。
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
-import { MIRROR } from './mirror.js?v=pit4';
+import { MIRROR } from './mirror.js?v=pit5';
 
 // ==================== 時段設定（日 / 黃昏 / 夜）====================
 export const WORLD_ATMOS = {
@@ -443,8 +443,8 @@ export function dressMountain(m, group, { style = 'forest', seed = 1 } = {}) {
   }
   const w = V(0, 0, 0);
   T.forEach((L, q) => { if (!L.length) return;
-    const im = new THREE.InstancedMesh(hillGeo(q), leafMaterial(hillTex(), 'hill', 512), L.length);
-    L.forEach(([x, y, z, s, asp], i) => { D.position.copy(w.set(x, y, z).applyMatrix4(m.matrix)); D.position.y -= s * (q === 2 ? 0.12 : (q === 3 ? 0.06 : 0.27)); D.rotation.set(0, r() * 6.28, 0); D.scale.set(s * (q === 2 ? 0.62 : 1), s * asp, s * (q === 2 ? 0.62 : 1)); D.updateMatrix(); im.setMatrixAt(i, D.matrix); const k = r(); im.setColorAt(i, C.setRGB(0.30 + k * 0.30, 0.38 + r() * 0.20, 0.26 + k * 0.14)); });
+    const im = new THREE.InstancedMesh(hillGeo(q), leafMaterial(hillTex(), 'hill', 512, true), L.length);
+    L.forEach(([x, y, z, s, asp], i) => { D.position.copy(w.set(x, y, z).applyMatrix4(m.matrix)); D.position.y -= s * (q === 2 ? 0.12 : (q === 3 ? 0.06 : 0.27)); D.rotation.set(0, r() * 6.28, 0); D.scale.set(s * (q === 2 ? 0.62 : 1), s * asp, s * (q === 2 ? 0.62 : 1)); D.updateMatrix(); im.setMatrixAt(i, D.matrix); const k = r(); im.setColorAt(i, C.setRGB(0.30 + k * 0.26, 0.42 + r() * 0.20, 0.20 + k * 0.12)); });
     im.computeBoundingSphere(); im.userData.sharedGeo = true; im.userData.noMirror = true; group.add(im); });
   K.forEach((L, v) => { if (!L.length) return;
     const mat = once(`boulder-${style}`, () => { ensure(); const x = new THREE.MeshStandardMaterial({ map: concreteTex(), color: new THREE.Color(marble ? 0xb9bab6 : 0x9a8f78).multiplyScalar(2.3), vertexColors: true, roughness: 1, envMapIntensity: 0.6 }); x.userData.shared = true; return inject(x, `boulder-${style}`, { uvScale: 1 / 3, map: 'diffuseColor.rgb *= 0.55 + 0.9*texture2D(uNoise, vWP.xz*0.07 + vWP.y*0.05).g;' }); });
@@ -601,10 +601,11 @@ const WIND = (k) => `#ifdef USE_INSTANCING
   { vec3 ip_ = vec3(instanceMatrix[3]); float sw_ = max(0.0, position.y-1.0)*${k};
     transformed.x += sin(uTime*1.25 + ip_.x*0.21 + position.y*0.5)*sw_; transformed.z += cos(uTime*1.05 + ip_.z*0.19 + position.x*0.7)*sw_*0.7; }
 #endif`;
-function leafMaterial(tex, key, texels) {
+function leafMaterial(tex, key, texels, matte = false) {
   return once(`lm-${key}`, () => {
     ensure();
-    const m = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.40, side: THREE.DoubleSide, vertexColors: true, roughness: 0.78, metalness: 0, envMapIntensity: 0.55 });
+    const m = matte ? new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.40, side: THREE.DoubleSide, vertexColors: true }) // 遠景樹叢不反光，迎光時才不會泛白
+      : new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.40, side: THREE.DoubleSide, vertexColors: true, roughness: 0.78, metalness: 0, envMapIntensity: 0.55 });
     m.userData.shared = true;
     return inject(m, `leaf-${key}`, {
       begin: WIND('0.012'), canopyNormal: true,

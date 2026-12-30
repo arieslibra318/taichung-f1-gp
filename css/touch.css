@@ -87,3 +87,9 @@
 .touch-keys li { display: grid; grid-template-columns: 46px 1fr; gap: 12px; align-items: center; } .touch-keys .ico { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--ln); } .touch-keys .ico svg { position: static; margin: 0; width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; } .touch-keys .ico svg.chev, .touch-keys .ico[data-ico^="btn"] svg { fill: currentColor; stroke: none; }
 .touch-keys b { display: block; } .touch-keys p { margin: 0; line-height: 1.5; }
 .touch-on #hud:not(.split-active) .lamps i:not(.on) { display: none; } /* 手機只在輔助介入時才顯示 */
+
+/* 比賽固定橫向：直著拿時的提示 */
+.rotate-hint { position: fixed; inset: 0; z-index: 70; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; background: rgba(16, 20, 22, 0.97); } .rotate-hint.show { display: flex; }
+.rotate-hint svg { width: 132px; height: 132px; fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; } .rotate-hint path { stroke: var(--yellow); } .rotate-hint .ph { transform-origin: 60px 60px; animation: turn-phone 2.4s ease-in-out infinite; }
+@keyframes turn-phone { 0%, 25% { transform: rotate(0); } 60%, 100% { transform: rotate(90deg); } }
+.rotate-hint h2 { margin: 6px 0 0; font-size: 28px; } .rotate-hint p { margin: 0; font-size: 17px; line-height: 1.5; } .rotate-hint .sm { font-size: 15px; color: var(--muted); } .rotate-hint button { margin-top: 22px; min-height: 44px; padding: 0 18px; color: #fff; text-decoration: underline; text-underline-offset: 4px; font-size: 15px; }

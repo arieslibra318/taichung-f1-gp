@@ -1,11 +1,11 @@
 // TAICHUNG GP — High-Fidelity Real Taichung 7th Redevelopment Zone Circuit
 // Real Compass: North = -Z (臺灣大道三段), South = +Z (市政路), West = -X (朝富路/秋紅谷), East = +X (文心路/中捷綠線)
 import * as THREE from '../vendor/three.module.js';
-import { EXTRA_CIRCUITS } from './circuits_taiwan.js?v=pit4';
+import { EXTRA_CIRCUITS } from './circuits_taiwan.js?v=pit5';
 import {
   createSky, setSkyAtmos, WORLD_ATMOS, U, rng, roadMaterial, groundMaterial, barrierMaterial, tyreStackGeometry, facadeMaterial,
   plant, plantGrass, facadeBox, addShophouses, addFlags, addFarRanges, instanced, concreteTex,
-} from './realism.js?v=pit4';
+} from './realism.js?v=pit5';
 
 export class TaichungCircuit {
   constructor(scene, gltfLoader, circuitId = 'taichung') {

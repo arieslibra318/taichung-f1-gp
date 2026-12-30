@@ -2,16 +2,16 @@
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=pit4';
-import { TaichungCircuit } from './track.js?v=pit4';
-import { ModelBank, RaceVFX, Racer } from './car.js?v=pit4';
-import { Cockpit } from './carlook.js?v=pit4';
-import { GameUI, setText } from './ui.js?v=pit4';
-import { RaceAudio } from './audio.js?v=pit4';
-import { WORLD_ATMOS, skyEnvironment, U } from './realism.js?v=pit4';
-import { RoadMirror, MIRROR } from './mirror.js?v=pit4';
-import { PostFX } from './postfx.js?v=pit4';
-import { collideCars, loadMasses, resetBody } from './impact.js?v=pit4';
+import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=pit5';
+import { TaichungCircuit } from './track.js?v=pit5';
+import { ModelBank, RaceVFX, Racer } from './car.js?v=pit5';
+import { Cockpit } from './carlook.js?v=pit5';
+import { GameUI, setText } from './ui.js?v=pit5';
+import { RaceAudio } from './audio.js?v=pit5';
+import { WORLD_ATMOS, skyEnvironment, U } from './realism.js?v=pit5';
+import { RoadMirror, MIRROR } from './mirror.js?v=pit5';
+import { PostFX } from './postfx.js?v=pit5';
+import { collideCars, loadMasses, resetBody } from './impact.js?v=pit5';
 
 const PB_KEY = 'taichung_gp_pb_v1';
 const RELAY_PB_KEY = 'taichung_gp_relay_pb_v2';
@@ -579,6 +579,8 @@ class TaichungGPGame {
       }
     });
     window.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.screen === 'racing') this.togglePause(); }); // 切到別的 App 時自動暫停
+    document.getElementById('btn-portrait-ok').onclick = () => { this._allowPortrait = true; };
   }
 
   // 封面：選中的車在目前賽道上跑，鏡頭在幾個機位間切換
@@ -942,6 +944,17 @@ class TaichungGPGame {
     const hd = document.getElementById('hud-dash');
     if (hd) hd.classList.remove('pit-urgent');
     this.showScreen('garage');
+  }
+
+  // 手機比賽固定橫向：直著拿時整場停住並提示，轉橫後自動繼續（iPhone 的瀏覽器不允許網頁鎖方向）
+  _holdForLandscape(dt) {
+    const w = window.innerWidth, h = window.innerHeight, race = this.screen === 'countdown' || this.screen === 'racing';
+    const want = race && h > w && Math.min(w, h) < 600 && !this._allowPortrait && document.documentElement.classList.contains('touch-on') && this.selectedMode !== 'split';
+    if (want) this._rotT = 0.7; else if (this._rotT > 0) this._rotT -= Math.min(0.1, dt);
+    const on = want || (race && this._rotT > 0);
+    if (on !== !!this._rotOn) { this._rotOn = on; document.getElementById('rotate-hint').classList.toggle('show', want); this.audio.setPaused(on); if (on) { const s = this.simCtrl; s.throttle = s.brake = 0; s.hand = false; } }
+    if (!want) document.getElementById('rotate-hint').classList.remove('show');
+    return on;
   }
 
   togglePause() {
@@ -1991,6 +2004,7 @@ class TaichungGPGame {
     requestAnimationFrame(() => this._loop());
     const rawDt = this.clock.getDelta();
     let dt = Math.min(0.05, rawDt);
+    if (this._holdForLandscape(rawDt)) return;
     const raceView = this.screen !== 'garage';
     if (raceView !== this._worldRace) this._setWorldLighting(raceView);
     if (this.screen === 'racing') this._watchPerf(rawDt);

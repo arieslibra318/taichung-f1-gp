@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#1d2326" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./images/icon-192.png" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>TAICHUNG GP 台中大獎賽：台灣 8 條實景賽道</title>
@@ -11,8 +13,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/style.css?v=pit4" />
-  <link rel="stylesheet" href="./css/touch.css?v=pit4" />
+  <link rel="stylesheet" href="./css/style.css?v=pit5" />
+  <link rel="stylesheet" href="./css/touch.css?v=pit5" />
   <script type="importmap">
     {
       "imports": {
@@ -316,6 +318,14 @@
     </div>
   </div>
 
+  <div id="rotate-hint" class="rotate-hint" role="alert">
+    <svg viewBox="0 0 120 120" aria-hidden="true"><rect class="ph" x="42" y="22" width="36" height="76" rx="7"/><path d="M92 34a40 40 0 0 1 6 40M98 74l-9-7M98 74l7-9"/></svg>
+    <h2>請把手機轉橫</h2>
+    <p>比賽先停住了，轉過去就自動繼續。</p>
+    <p class="sm">轉了沒反應？先關掉手機的「直向鎖定」。</p>
+    <button id="btn-portrait-ok">我想直著玩</button>
+  </div>
+
   <div id="modal-help" class="modal-backdrop">
     <div class="modal">
       <div class="modal-head"><h2>操作說明</h2><button id="btn-close-help" class="tool">關閉</button></div>
@@ -348,6 +358,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/engine.js?v=pit4"></script>
+  <script type="module" src="./js/engine.js?v=pit5"></script>
 </body>
 </html>
