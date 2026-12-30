@@ -3,7 +3,7 @@
 // Hualien-Taitung: 太魯閣峽谷 × 清水斷崖 (taroko_cliff) & 池上伯朗 × 三仙台跨海道 (taitung_coast)
 // Southern: 高雄亞灣 × 過港隧道海港賽 (kaohsiung_bay)
 import * as THREE from '../vendor/three.module.js';
-import { mistMaterial, mountainMesh, groundMaterial, waterMaterial, addTetrapods } from './realism.js?v=pit1';
+import { mistMaterial, mountainMesh, groundMaterial, waterMaterial, addTetrapods } from './realism.js?v=pit2';
 
 function makeMarbleTexture() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 256;

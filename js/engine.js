@@ -2,16 +2,16 @@
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=pit1';
-import { TaichungCircuit } from './track.js?v=pit1';
-import { ModelBank, RaceVFX, Racer } from './car.js?v=pit1';
-import { Cockpit } from './carlook.js?v=pit1';
-import { GameUI, setText } from './ui.js?v=pit1';
-import { RaceAudio } from './audio.js?v=pit1';
-import { WORLD_ATMOS, skyEnvironment, U } from './realism.js?v=pit1';
-import { RoadMirror, MIRROR } from './mirror.js?v=pit1';
-import { PostFX } from './postfx.js?v=pit1';
-import { collideCars, loadMasses } from './impact.js?v=pit1';
+import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=pit2';
+import { TaichungCircuit } from './track.js?v=pit2';
+import { ModelBank, RaceVFX, Racer } from './car.js?v=pit2';
+import { Cockpit } from './carlook.js?v=pit2';
+import { GameUI, setText } from './ui.js?v=pit2';
+import { RaceAudio } from './audio.js?v=pit2';
+import { WORLD_ATMOS, skyEnvironment, U } from './realism.js?v=pit2';
+import { RoadMirror, MIRROR } from './mirror.js?v=pit2';
+import { PostFX } from './postfx.js?v=pit2';
+import { collideCars, loadMasses } from './impact.js?v=pit2';
 
 const PB_KEY = 'taichung_gp_pb_v1';
 const RELAY_PB_KEY = 'taichung_gp_relay_pb_v2';
@@ -1523,6 +1523,7 @@ class TaichungGPGame {
       const a = racer.yaw - (racer === this.p1 ? this._camDrift : drift), bx = Math.sin(a), bz = Math.cos(a), dist = 4.55 + speedRatio * 0.35 + gBack * 0.20;
       targetPos.set(racer.pos.x + bx * dist, racer.pos.y + 1.78 + shY * 0.6 - slopeSin * 4.6 + brakeDip * 0.03, racer.pos.z + bz * dist).addScaledVector(right, -gLat * 0.7 - racer.steerAngle * 0.35 + shX * 0.6);
       lookTarget.set(racer.pos.x - bx * 9, racer.pos.y + 0.78 + slopeSin * 9 + brakeDip * 0.10, racer.pos.z - bz * 9).addScaledVector(right, gLat * 0.7);
+      if (racer === this.p1 && !forceMode && this.selectedMode !== 'split' && document.documentElement.classList.contains('touch-on')) { lookTarget.y -= 2.3; targetPos.y += 0.22; } // 觸控時車子抬高，不被時速表和踏板擋住
       const c = racer === this.p1 && !forceMode ? (this._chase = this._chase || { o: new THREE.Vector3(), ok: false }) : null, off = targetPos.clone().sub(racer.pos);
       if (c) { if (!c.ok || c.o.distanceTo(off) > 9) { c.o.copy(off); c.ok = true; } else c.o.lerp(off, Math.min(1, dt * 9)); cam.position.copy(racer.pos).add(c.o); } else cam.position.lerp(targetPos, Math.min(1, dt * 16));
     } else if (mode === 'rear') {

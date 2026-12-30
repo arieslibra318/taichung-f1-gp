@@ -2,7 +2,7 @@
 // 天空與雲、山脈地形、植被、海面、柏油路、建築立面、街屋招牌、消波塊。全部程序生成，不需要額外下載貼圖。
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
-import { MIRROR } from './mirror.js?v=pit1';
+import { MIRROR } from './mirror.js?v=pit2';
 
 // ==================== 時段設定（日 / 黃昏 / 夜）====================
 export const WORLD_ATMOS = {
@@ -289,7 +289,7 @@ export function roadMaterial() {
     final: `if (uMirOn > 0.5) { vec4 q_ = uMirM*vec4(vWP,1.0); vec2 mu_ = q_.xy/q_.w; vec2 dn_ = (normal-gn_).xy;
         float nv_ = clamp(dot(gn_, normalize(vViewPosition)), 0.0, 1.0), fr_ = 0.03 + 0.97*pow(1.0-nv_, 4.0);
         float rr_ = mix(4.6, 0.6, pud_); mu_ += dn_*mix(0.035, 0.006, pud_) + vec2(0.0, (mf_-0.5)*0.012*(1.0-pud_));
-        vec3 rf_ = textureLod(uMir, mu_, rr_).rgb*0.5 + textureLod(uMir, mu_ - vec2(0.0, 0.022*(1.0-pud_)), rr_+0.8).rgb*0.5; rf_ = min(rf_, vec3(9.0));
+        vec3 rf_ = textureLod(uMir, mu_, rr_).rgb*0.5 + textureLod(uMir, mu_ - vec2(0.0, 0.022*(1.0-pud_)), rr_+0.8).rgb*0.5; rf_ = rf_/(1.0+max(rf_.r,max(rf_.g,rf_.b))*0.28);
         float k_ = fr_*mix(0.55*wet_, 0.96, pud_)*smoothstep(0.0,0.03,mu_.x)*smoothstep(1.0,0.97,mu_.x)*step(0.0,q_.w);
         outgoingLight = outgoingLight*(1.0-k_) + rf_*k_; }`,
   });
@@ -670,12 +670,38 @@ export function plantGrass(group, spots) {
 }
 
 // ==================== 建築 ====================
+// 一樓店面：每格 5.2 m 寬，含店招、櫥窗與店內；16 種（12 開店、2 鐵捲門、2 大樓門廳）
+function shopAtlas() {
+  return once('shops', () => {
+    const c = document.createElement('canvas'); c.width = 2048; c.height = 1536; const g = c.getContext('2d'), r = rng(77), F = '"Noto Sans TC","Microsoft JhengHei",sans-serif';
+    const A = [['阿明牛肉麵', '#b3201b', '#fff3d6', 'w'], ['平安藥局', '#0e7a46', '#ffffff', 's'], ['晨光早餐店', '#f0b323', '#7a1712', 'w'], ['小巷咖啡', '#2f2622', '#f1dcc0', 'c'], ['午後珍珠奶茶', '#e9e2d3', '#6a3b1c', 'c'], ['古早味便當', '#f3f1ea', '#c1271d', 'w'], ['文心書局', '#1d4f91', '#ffffff', 's'], ['順發機車行', '#e4e6e8', '#1c3f94', 'g'],
+      ['亮亮眼鏡', '#f6f6f3', '#0b57a4', 's'], ['老街火鍋', '#8f1414', '#ffd86b', 'w'], ['豐原水果行', '#2f7d32', '#f8efc6', 'f'], ['永興五金', '#1a5fb0', '#ffe14d', 's'], ['吉屋出租', '#c9c6bd', '#a02820', 'x'], ['金龍熱炒', '#c62a16', '#fff2c8', 'x'], ['', '#3a4046', '#e8e6df', 'l'], ['', '#4a443c', '#e8e6df', 'l']];
+    A.forEach(([t, bg, fg, k], i) => {
+      g.save(); g.translate((i % 4) * 512, Math.floor(i / 4) * 384); g.beginPath(); g.rect(0, 0, 512, 384); g.clip();
+      const box = (x, y, w, h, f) => { g.fillStyle = f; g.fillRect(x, y, w, h); }, warm = i % 3 !== 1, W = warm ? '#ffe2b0' : '#e9f3fb', T = 92;
+      box(0, 0, 512, 384, '#4c4a46'); box(6, 0, 500, T, bg);
+      if (t) { g.fillStyle = fg; g.font = `900 ${Math.min(66, 440 / t.length)}px ${F}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 256, 49); g.strokeStyle = fg; g.globalAlpha = 0.5; g.lineWidth = 3; g.strokeRect(13, 7, 486, 78); g.globalAlpha = 1; } else { box(6, 0, 500, 6, '#8b9299'); box(6, 82, 500, 6, '#20242a'); }
+      if (k === 'x') { for (let y = T + 6; y < 384; y += 9) { box(14, y, 484, 5, '#8f9290'); box(14, y + 5, 484, 4, '#686b6a'); } box(190, 330, 130, 8, '#4b4d4d'); if (i === 12) { box(200, 190, 112, 70, '#f4efe0'); g.fillStyle = '#b0241c'; g.font = `900 46px ${F}`; g.textAlign = 'center'; g.fillText('租', 256, 226); } g.restore(); return; }
+      const gr = g.createLinearGradient(0, T, 0, 384); gr.addColorStop(0, W); gr.addColorStop(0.35, warm ? '#d9a869' : '#b9cbd6'); gr.addColorStop(1, warm ? '#6b4527' : '#55646e'); g.fillStyle = gr; g.fillRect(14, T + 8, 484, 292);
+      for (let n = 0; n < 3; n++) { const lx = 90 + n * 166, lg = g.createRadialGradient(lx, T + 22, 2, lx, T + 22, 90); lg.addColorStop(0, 'rgba(255,255,255,.95)'); lg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = lg; g.fillRect(lx - 90, T + 8, 180, 110); box(lx - 26, T + 12, 52, 7, '#fff'); }
+      const cols = ['#b43a2e', '#e2b13c', '#3f7f5a', '#2f5f97', '#e9e4d6', '#8a5a3a', '#c9763d'], pick = () => cols[Math.floor(r() * cols.length)];
+      if (k === 's' || k === 'f') for (let y = 0; y < 3; y++) { const Y = 172 + y * 62; box(26, Y + 40, 300, 5, '#5b4a3a'); for (let x = 30; x < 318;) { const w = 9 + r() * 16, h = k === 'f' ? 16 : 18 + r() * 20; if (k === 'f') { g.fillStyle = pick(); g.beginPath(); g.arc(x + 8, Y + 32, 8, 0, 7); g.fill(); x += 17; } else { box(x, Y + 40 - h, w, h, pick()); x += w + 3; } } }
+      if (k === 'w' || k === 'c') { box(30, 128, 220, 46, '#3a2a20'); for (let n = 0; n < 6; n++) { g.fillStyle = '#f3e6c8'; g.fillRect(40 + n * 34, 136, 22, 3); g.fillRect(40 + n * 34, 146, 18, 3); g.fillRect(40 + n * 34, 156, 22, 3); } box(26, 262, 200, 100, k === 'c' ? '#4a3323' : '#9a9c9a'); box(26, 256, 200, 9, '#d8d2c4'); for (let n = 0; n < 3; n++) { box(250 + n * 34, 300, 26, 5, '#d5c7a4'); box(261 + n * 34, 305, 4, 50, '#3a2f26'); } }
+      if (k === 'g') for (let n = 0; n < 3; n++) { const x = 60 + n * 95; g.strokeStyle = '#17191b'; g.lineWidth = 8; for (const o of [0, 58]) { g.beginPath(); g.arc(x + o, 342, 17, 0, 7); g.stroke(); } g.fillStyle = pick(); g.beginPath(); g.moveTo(x - 6, 326); g.lineTo(x + 20, 304); g.lineTo(x + 62, 300); g.lineTo(x + 56, 330); g.closePath(); g.fill(); }
+      if (k === 'l') { box(60, 250, 180, 100, '#6b5a48'); box(56, 244, 188, 8, '#e8dfcf'); box(300, 160, 60, 190, '#9aa3a8'); box(329, 160, 2, 190, '#3b4146'); }
+      for (let n = 0; n < (k === 'l' ? 1 : 2 + Math.floor(r() * 2)); n++) { const x = 60 + r() * 380, h = 118 + r() * 18, y = 384 - 14; g.fillStyle = ['#2a2623', '#3b3f4a', '#4a2f2a'][n % 3]; g.beginPath(); g.arc(x, y - h, 10, 0, 7); g.fill(); g.beginPath(); g.moveTo(x - 17, y - h + 16); g.quadraticCurveTo(x, y - h + 6, x + 17, y - h + 16); g.lineTo(x + 13, y - 56); g.lineTo(x + 10, y); g.lineTo(x - 10, y); g.lineTo(x - 13, y - 56); g.closePath(); g.fill(); }
+      for (const x of [14, 176, 338, 492]) box(x, T, 7, 292, '#2a2c2e'); box(8, T, 496, 9, '#2a2c2e'); box(8, 372, 496, 12, '#3b3a37'); box(326, 236, 4, 60, '#cfd2d3');
+      g.restore();
+    });
+    const t = toTex(c, { srgb: true, repeat: false, aniso: 8 }); return t;
+  });
+}
 export function facadeMaterial() { // 以公尺計算樓層與窗格，高樓不會再被拉伸
   return once('facade', () => {
     ensure();
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0, envMapIntensity: 1.1 });
     m.userData.shared = true;
-    return inject(m, 'facade', {
+    return inject(m, 'facade', { uniforms: { uShop: { value: shopAtlas() } },
       vDecl: 'varying vec3 vBL, vBN; flat varying vec3 vBS; flat varying vec2 vSeed;',
       vMain: `vBL = position + 0.5; vBN = normal;
         #ifdef USE_INSTANCING
@@ -683,7 +709,7 @@ export function facadeMaterial() { // 以公尺計算樓層與窗格，高樓不
         #else
         vBS = vec3(1.0); vSeed = vec2(0.3);
         #endif`,
-      fDecl: 'varying vec3 vBL, vBN; flat varying vec3 vBS; flat varying vec2 vSeed;',
+      fDecl: 'uniform sampler2D uShop; varying vec3 vBL, vBN; flat varying vec3 vBS; flat varying vec2 vSeed;',
       map: `vec3 an_ = abs(vBN); float side_ = 1.0-step(0.5,an_.y);
         float uu_ = an_.x>0.5 ? vBL.z*vBS.z : vBL.x*vBS.x, vv_ = vBL.y*vBS.y, W_ = an_.x>0.5 ? vBS.z : vBS.x;
         float s1_ = h21(vSeed*91.7), s2_ = h21(vSeed*37.1+2.0), s3_ = h21(vSeed*17.9+5.0), tall_ = step(46.0, vBS.y);
@@ -701,19 +727,19 @@ export function facadeMaterial() { // 以公尺計算樓層與窗格，高樓不
         float dirt_ = texture2D(uNoise, vec2(uu_*0.021+s1_, vv_*0.006+s2_)).r;
         wall_ *= 0.66 + 0.62*dirt_; wall_ *= mix(0.72,1.0,smoothstep(0.0,9.0,vv_));
         float rnd_ = h21(id_+vSeed*311.0), lit_ = mix(step(1.0-uLit, rnd_), uLit, far_)*win_;
-        float shop_ = side_*(1.0-step(4.3,vv_)); float shopw_ = shop_*smoothstep(0.03,0.06,fract(uu_/5.2))*step(0.5,vv_)*(1.0-step(3.3,vv_));
-        win_ = mix(win_, shopw_, shop_); lit_ = mix(lit_, shopw_*step(0.28,h21(vec2(floor(uu_/5.2),s1_)))*smoothstep(0.1,0.6,uNight), shop_);
-        float bay_ = floor(uu_/5.2), sb_ = side_*step(3.34,vv_)*(1.0-step(4.24,vv_))*step(0.03,fract(uu_/5.2))*(1.0-curt_), sc_ = h21(vec2(bay_*1.31+s1_*9.0, s2_*7.0)); // 店招橫幅
-        vec3 band_ = sc_<0.20?vec3(0.80,0.10,0.07):sc_<0.38?vec3(0.92,0.62,0.05):sc_<0.54?vec3(0.02,0.34,0.20):sc_<0.70?vec3(0.05,0.20,0.52):sc_<0.86?vec3(0.86,0.85,0.80):vec3(0.72,0.22,0.36);
-        float tx_ = step(0.16,fract(uu_/5.2))*(1.0-step(0.84,fract(uu_/5.2)))*step(3.55,vv_)*(1.0-step(4.02,vv_))*step(0.38,h21(floor(vec2(uu_*2.1,vv_*6.0))+sc_*40.0));
-        band_ = mix(band_, sc_>0.70&&sc_<0.86?vec3(0.62,0.05,0.05):vec3(0.95,0.94,0.90), tx_*0.92);
+        float shop_ = side_*step(0.5,vv_)*(1.0-step(4.24,vv_)), flip_ = (vBN.x>0.5||vBN.z<-0.5) ? 1.0 : 0.0;   // 一樓店面（文字一律由街上讀得順）
+        float bw_ = W_/max(1.0,floor(W_/5.2+0.5)), ub_ = mix(uu_, W_-uu_, flip_)/bw_, bay_ = floor(ub_), vb_ = (vv_-0.5)/3.74;
+        float ax_ = step(0.5,an_.x)+flip_*2.0, h_ = h21(vec2(bay_+0.5+floor(s1_*64.0), floor(s2_*64.0)+ax_*7.0)), ix_ = curt_>0.5 ? 14.0+step(0.5,s2_) : floor(mod(bay_*5.0+floor(s1_*97.0)+ax_*3.0+step(0.6,h_), 14.0)+0.5);
+        vec3 sf_ = shop_>0.5 ? textureGrad(uShop, vec2((mod(ix_,4.0)+clamp(fract(ub_),0.004,0.996))*0.25, 1.0-(floor(ix_/4.0)+1.0-clamp(vb_,0.004,0.996))*0.25), vec2(dFdx(uu_)/bw_, dFdx(vb_))*0.25, vec2(dFdy(uu_)/bw_, dFdy(vb_))*0.25).rgb : vec3(0.0);
+        float sb_ = shop_*step(0.760,vb_), shopw_ = shop_*(1.0-sb_)*(1.0-step(11.5,ix_)*step(ix_,13.5)), open_ = shopw_*step(0.14,h_);
+        win_ = mix(win_, shopw_, shop_); lit_ = mix(lit_, open_*smoothstep(0.1,0.6,uNight), shop_);
         float ac_ = led_*step(0.62,h21(id_+vSeed*53.0))*step(0.54,f_.x)*(1.0-step(0.54+0.86/ww_,f_.x))*step(0.115,f_.y)*(1.0-step(0.115+0.62/fh_,f_.y)); // 冷氣室外機
         vec3 glass_ = mix(mix(vec3(0.11,0.15,0.18),vec3(0.045,0.06,0.075),uNight), mix(vec3(0.20,0.30,0.38),vec3(0.26,0.31,0.30),s2_), curt_)*(0.75+0.5*rnd_*(1.0-far_));
-        diffuseColor.rgb = mix(wall_, glass_, win_); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62,0.62,0.59)*(0.55+0.45*step(0.5,fract(vv_*11.0)))*(0.7+0.3*dirt_), ac_); diffuseColor.rgb = mix(diffuseColor.rgb, band_*(0.75+0.4*dirt_), sb_); diffuseColor.rgb = mix(vec3(0.27,0.27,0.26)*(0.7+0.6*dirt_), diffuseColor.rgb, side_);`,
+        diffuseColor.rgb = mix(wall_, glass_, win_); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62,0.62,0.59)*(0.55+0.45*step(0.5,fract(vv_*11.0)))*(0.7+0.3*dirt_), ac_); diffuseColor.rgb = mix(diffuseColor.rgb, sf_*mix(0.75+0.4*dirt_, 0.30, shopw_), shop_); diffuseColor.rgb = mix(vec3(0.27,0.27,0.26)*(0.7+0.6*dirt_), diffuseColor.rgb, side_);`,
       rough: 'roughnessFactor = mix(0.86, 0.07+0.10*rnd_, win_); metalnessFactor = win_*mix(0.25,0.82,curt_);',
-      emissive: `{ float tn_ = h21(id_*1.7+vSeed*77.0); float sh_ = h21(vec2(floor(uu_/5.2)+3.0, s2_)); vec3 lc_ = mix(tn_<0.72?vec3(1.0,0.64,0.32):vec3(0.80,0.90,1.0), sh_<0.6?vec3(1.0,0.80,0.55):vec3(0.86,0.95,1.0), shop_);
-        float in_ = mix(0.55+0.65*smoothstep(0.15,0.95,f_.y), 0.35+0.9*smoothstep(0.6,3.2,vv_)*(0.55+0.45*step(0.35,h21(floor(vec2(uu_*1.7,vv_*1.4))))), shop_);
-        totalEmissiveRadiance += band_*sb_*step(0.25,sc_)*0.55*uNight; totalEmissiveRadiance += lc_*lit_*in_*(0.16+0.62*tn_*tn_)*mix(0.22,1.0,uNight)*mix(1.0,1.5,shop_); }`,
+      emissive: `{ float tn_ = h21(id_*1.7+vSeed*77.0); vec3 lc_ = tn_<0.72?vec3(1.0,0.64,0.32):vec3(0.80,0.90,1.0); float in_ = 0.55+0.65*smoothstep(0.15,0.95,f_.y);
+        totalEmissiveRadiance += (1.0-shop_)*lc_*lit_*in_*(0.16+0.62*tn_*tn_)*mix(0.22,1.0,uNight);
+        totalEmissiveRadiance += sf_*uNight*(sb_*step(0.14,h_)*(1.0-curt_)*0.62 + lit_*0.95) + sf_*open_*(1.0-uNight)*0.10; }`,
     });
   });
 }
@@ -847,7 +873,7 @@ export function addFlags(circuit) {
   const geo = once('flagGeo', () => { const g = new THREE.PlaneGeometry(1.05, 4.0, 5, 8); g.translate(0.55, 3.3, 0); return g; }).clone(), id = new Float32Array(L.map((x) => x[1])); geo.setAttribute('aF', new THREE.InstancedBufferAttribute(id, 1));
   const mat = once('flagMat', () => {
     const m = new THREE.MeshStandardMaterial({ map: flagTex(), side: THREE.DoubleSide, roughness: 0.75, envMapIntensity: 0.6 }); m.userData.shared = true;
-    return inject(m, 'flag', { vDecl: 'attribute float aF;', begin: `float fx_ = uv.x, fy_ = uv.y; vMapUv = vec2((uv.x+aF)*0.25, uv.y); transformed.x *= 1.0 - 0.38*smoothstep(0.80,1.0,fy_)*fx_; float ph_ = uTime*7.5 + instanceMatrix[3].x*0.7 + instanceMatrix[3].z; transformed.z += (sin(ph_ - fx_*3.2 + fy_*2.2)*0.16 + sin(ph_*1.7 + fy_*5.0)*0.05)*fx_; transformed.x -= 0.10*fx_*(0.5+0.5*sin(ph_*0.5));`, map: 'diffuseColor.rgb *= 0.92;', emissive: 'totalEmissiveRadiance += diffuseColor.rgb*0.16*uNight;' });
+    return inject(m, 'flag', { vDecl: 'attribute float aF;', begin: `float fx_ = uv.x, fy_ = uv.y; vMapUv = vec2((uv.x+aF)*0.25, uv.y); transformed.x *= 1.0 - 0.38*smoothstep(0.80,1.0,fy_)*fx_; float ph_ = uTime*7.5 + instanceMatrix[3].x*0.7 + instanceMatrix[3].z; transformed.z += (sin(ph_ - fx_*3.2 + fy_*2.2)*0.16 + sin(ph_*1.7 + fy_*5.0)*0.05)*fx_; transformed.x -= 0.10*fx_*(0.5+0.5*sin(ph_*0.5));`, map: 'if(!gl_FrontFacing){ float c4_ = vMapUv.x*4.0, k_ = floor(c4_); vec2 q_ = vec2((k_+1.0-(c4_-k_))*0.25, vMapUv.y); diffuseColor.rgb = textureGrad(map, q_, dFdx(vMapUv)*vec2(-1.0,1.0), dFdy(vMapUv)*vec2(-1.0,1.0)).rgb; } diffuseColor.rgb *= 0.92;', emissive: 'totalEmissiveRadiance += diffuseColor.rgb*0.16*uNight;' });
   });
   instanced(circuit.group, geo, mat, L.map((x) => x[0]), { cast: true });
   const pole = once('flagPole', () => { const g = new THREE.CylinderGeometry(0.022, 0.035, 5.5, 6); g.translate(0, 2.75, 0); return g; }), pm = instanced(circuit.group, pole, plainMat('poleM', { color: 0xc4cacc, roughness: 0.35, metalness: 0.7 }), L.map((x) => x[0]), {}); if (pm) pm.userData.sharedGeo = true;

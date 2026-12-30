@@ -1,6 +1,6 @@
 // TAICHUNG GP — 車輛外觀細節：車漆髒污與刮痕、輪胎胎壁字、輪圈動態模糊、可動駕駛艙
 import * as THREE from '../vendor/three.module.js';
-import { U } from './realism.js?v=pit1';
+import { U } from './realism.js?v=pit2';
 
 // ==================== 車漆 ====================
 // 邊緣加深（清漆厚度感）；下半部會累積胎屑與灰塵；耐久越低刮痕越多。wear.value = (髒污, 刮痕, 亂數)
@@ -31,7 +31,7 @@ export function paintify(mat, wear, key = 'paint') {
 // ==================== 輪胎 ====================
 // 胎面偏灰有顆粒，胎壁較黑帶同心細紋
 export function tyreMaterial(name, normalMap) {
-  const m = new THREE.MeshStandardMaterial({ name, color: 0x24252a, normalMap, normalScale: new THREE.Vector2(0.30, 0.30), roughness: 0.86, metalness: 0, envMapIntensity: 0.55 });
+  const m = new THREE.MeshStandardMaterial({ name, color: 0x191a1e, normalMap, normalScale: new THREE.Vector2(0.30, 0.30), roughness: 0.86, metalness: 0, envMapIntensity: 0.55 });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uNoise = U.uNoise;
     sh.vertexShader = 'varying vec3 vCP; varying vec3 vCN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCP = position; vCN = normal;');
