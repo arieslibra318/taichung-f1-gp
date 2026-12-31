@@ -1,0 +1,99 @@
+/* TAICHUNG GP 手機與平板操作：半透明線條、不擋畫面。1 個設計像素 = --k */
+:root { --k: clamp(0.80px, calc(100vh / 390), 1.36px); --ln: rgba(255, 255, 255, 0.50); --fill: rgba(16, 20, 22, 0.16); --ox: 0px; --oy: 0px; }
+@supports (height: 1dvh) { :root { --k: clamp(0.80px, calc(100dvh / 390), 1.36px); } }
+.touch, .dash-plate, .dash-wear, .dash-ers { display: none; }
+.touch-on #hud:not(.split-active) .touch { display: block; }
+.touch-on #hud:not(.split-active) :is(.tc, .steer-pad) { position: fixed; pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+
+/* 轉向：膠囊形，按越外側轉越多 */
+.steer-pad { left: calc(20 * var(--k) + var(--sl)); bottom: calc(18 * var(--k) + var(--oy) + var(--sb)); width: calc(200 * var(--k)); height: calc(94 * var(--k)); border-radius: 999px; border: 1.5px solid var(--ln); background: radial-gradient(closest-side at 50% 50%, rgba(16, 20, 22, 0), rgba(16, 20, 22, 0.24)); }
+.steer-pad::before { content: ''; position: absolute; inset: calc(5 * var(--k)); border-radius: inherit; border: 1px dashed rgba(255, 255, 255, 0.26); }
+.steer-pad::after { content: ''; position: absolute; left: 50%; top: 34%; bottom: 34%; width: 1.5px; background: rgba(255, 255, 255, 0.26); }
+.chev { position: absolute; top: 50%; width: calc(46 * var(--k)); height: calc(40 * var(--k)); margin-top: calc(-20 * var(--k)); fill: #fff; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45)); }
+.chev path { opacity: calc(0.62 + 0.38 * var(--on, 0)); } .chev path:last-child { opacity: calc(0.26 + 0.74 * var(--on, 0)); }
+.chev.l { left: calc(24 * var(--k)); --on: var(--l, 0); } .chev.r { right: calc(24 * var(--k)); transform: scaleX(-1); --on: var(--r, 0); }
+.steer-pad.pressed { border-color: #fff; background: radial-gradient(closest-side at calc(50% + var(--x, 0) * 34%) 50%, rgba(246, 197, 0, 0.34), rgba(16, 20, 22, 0.20)); }
+
+/* 踏板與功能鍵：看起來小，感應範圍比外框大一圈 */
+.tc::after { content: ''; position: absolute; inset: calc(-7 * var(--k)); border-radius: 50%; }
+.tc { display: grid; place-items: center; color: #fff; padding: 0; border-radius: 50%; border: 1.5px solid var(--ln); background: var(--fill); }
+.tc svg { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45)); opacity: 0.94; }
+.tc.pressed { background: rgba(255, 255, 255, 0.30); border-color: #fff; }
+.tc-gas { right: calc(20 * var(--k) + var(--ox) + var(--sr)); bottom: calc(18 * var(--k) + var(--oy) + var(--sb)); width: calc(104 * var(--k)); height: calc(104 * var(--k)); }
+.tc-gas::before { content: ''; position: absolute; inset: calc(5 * var(--k)); border-radius: 50%; border: 1px dashed rgba(255, 255, 255, 0.26); }
+.tc-gas svg { width: 62%; height: 62%; stroke-width: 2.6; } .tc-gas svg path:first-child { fill: rgba(255, 255, 255, 0.16); }
+.tc-gas.pressed { background: rgba(0, 168, 112, 0.42); }
+.tc-brake { right: calc(133 * var(--k) + var(--ox) + var(--sr)); bottom: calc(18 * var(--k) + var(--oy) + var(--sb)); width: calc(68 * var(--k)); height: calc(60 * var(--k)); border: 0; background: none; border-radius: 12px; }
+.tc-brake svg { grid-area: 1 / 1; } .tc-brake .ped { width: 58%; height: 46%; margin-bottom: 20%; } .tc-brake em { grid-area: 1 / 1; font-style: normal; font-size: calc(11 * var(--k)); font-weight: 800; margin-top: 56%; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); } .tc-brake .hex { width: 100%; height: 100%; fill: var(--fill); stroke: var(--ln); stroke-width: 1.8; }
+.tc-brake.pressed { background: none; } .tc-brake.pressed .hex { fill: rgba(212, 42, 47, 0.62); stroke: #fff; }
+.tc-sm { width: calc(46 * var(--k)); height: calc(46 * var(--k)); align-content: center; gap: 0; }
+.tc-sm svg { width: calc(21 * var(--k)); height: calc(21 * var(--k)); stroke-width: 4.2; } .tc-sm em { font-style: normal; font-size: calc(10.5 * var(--k)); font-weight: 800; line-height: 1.05; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
+.tc-hand { right: calc(132 * var(--k) + var(--ox) + var(--sr)); bottom: calc(88 * var(--k) + var(--oy) + var(--sb)); }
+.tc-ers { right: calc(97 * var(--k) + var(--ox) + var(--sr)); bottom: calc(127 * var(--k) + var(--oy) + var(--sb)); }
+.tc-drs { right: calc(41 * var(--k) + var(--ox) + var(--sr)); bottom: calc(137 * var(--k) + var(--oy) + var(--sb)); }
+.tc-ers::before { content: ''; position: absolute; inset: -1.5px; border-radius: 50%; background: conic-gradient(#4aa3ff calc(var(--q, 1) * 1turn), rgba(255, 255, 255, 0.14) 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); }
+.tc-ers.on { background: rgba(42, 111, 196, 0.55); } .tc-drs:not(.avail):not(.open) { opacity: 0.55; } .tc-drs.avail { background: rgba(0, 105, 74, 0.72); border-color: #fff; } .tc-drs.open { background: rgba(0, 168, 112, 0.70); border-color: #fff; }
+
+/* 底部儀表：梯形細長條 */
+.touch-on #hud:not(.split-active) .hud-dash { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(7 * var(--k) + var(--sb)); width: calc(236 * var(--k)); height: calc(48 * var(--k)); background: none; border-radius: 0; overflow: visible; box-shadow: none; }
+.touch-on #hud:not(.split-active) :is(.dash-plate, .dash-ers) { display: block; } .touch-on #hud:not(.split-active) .dash-wear { display: grid; }
+.touch-on #hud:not(.split-active) :is(.inputs, .dash-flags, .car-state) { display: none; }
+.dash-plate { position: absolute; inset: 0; width: 100%; height: 100%; fill: rgba(16, 20, 22, 0.44); stroke: var(--ln); stroke-width: 1.5; } .pit-urgent .dash-plate { stroke: #ff5a52; stroke-width: 2.4; }
+.dash-plate path { vector-effect: non-scaling-stroke; }
+.touch-on #hud:not(.split-active) .dash-main { position: relative; width: 100%; padding: calc(5 * var(--k)) calc(25 * var(--k)) 0; }
+.touch-on #hud:not(.split-active) .rev { height: calc(3 * var(--k)); gap: 2px; }
+.touch-on #hud:not(.split-active) .dash-nums { display: grid; grid-template-columns: 1fr auto auto 1fr; gap: calc(7 * var(--k)); margin-top: calc(2 * var(--k)); align-items: center; }
+.touch-on #hud:not(.split-active) .gear { font-size: calc(19 * var(--k)); min-width: calc(14 * var(--k)); padding-top: calc(4 * var(--k)); opacity: 0.86; }
+.touch-on #hud:not(.split-active) .speed { padding-top: calc(3 * var(--k)); text-align: center; min-width: calc(52 * var(--k)); } .touch-on #hud:not(.split-active) .speed b { font-size: calc(28 * var(--k)); line-height: 0.9; } .touch-on #hud:not(.split-active) .speed span { display: none; }
+.dash-wear { gap: 0; font-size: calc(10.5 * var(--k)); font-weight: 700; line-height: 1.18; white-space: nowrap; color: rgba(244, 245, 239, 0.84); } .dash-wear b { font-weight: 900; color: #fff; } .dash-wear b.bad { color: #ff7a72; }
+.touch-on #hud:not(.split-active) .lamps { display: flex; justify-content: flex-end; gap: 3px; } .touch-on #hud:not(.split-active) .lamps i { width: auto; padding: 1px calc(2.5 * var(--k)) 0; font-size: calc(9.5 * var(--k)); line-height: calc(13 * var(--k)); }
+.dash-ers { height: calc(3.5 * var(--k)); margin: calc(2 * var(--k)) calc(2 * var(--k)) 0; border-radius: 3px; background: rgba(255, 255, 255, 0.16); overflow: hidden; } .dash-ers i { display: block; height: 100%; background: linear-gradient(90deg, #8fd0ff, #4aa3ff); transform-origin: 0 50%; }
+
+/* 右上：圓形跟車地圖與圖示鍵 */
+.touch-on #hud:not(.split-active) .hud-minimap { left: auto; bottom: auto; right: calc(52px + var(--sr)); top: calc(8px + var(--st)); padding: 0; width: calc(92 * var(--k)); height: calc(92 * var(--k)); border-radius: 50%; overflow: hidden; background: rgba(16, 20, 22, 0.42); box-shadow: 0 0 0 1.5px var(--ln); }
+.touch-on #hud:not(.split-active) #minimap-canvas { width: 100%; height: 100%; display: block; }
+.touch-on #hud:not(.split-active) .hud-quickbar { top: calc(6px + var(--st)); right: calc(8px + var(--sr)); flex-direction: column-reverse; gap: 0; }
+.touch-on .hud-btn { min-height: 44px; min-width: 44px; justify-content: center; } .touch-on #hud:not(.split-active) .hud-btn { background: none; padding: 0; width: 44px; } .touch-on #hud:not(.split-active) .hud-btn span { display: none; } .touch-on #hud:not(.split-active) .hud-btn svg { width: 25px; height: 25px; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6)); }
+
+/* 左上：名次、時間、前後車 */
+.touch-on #hud:not(.split-active) .hud-top-right { right: auto; left: calc(16px + var(--sl)); top: calc(6px + var(--st)); padding: 0; gap: calc(12 * var(--k)); background: none; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75); }
+.touch-on #hud:not(.split-active) .pos-box { padding-top: calc(4 * var(--k)); } .touch-on #hud:not(.split-active) .pos-box b { font-size: calc(38 * var(--k)); } .touch-on #hud:not(.split-active) .pos-box span { font-size: calc(14 * var(--k)); color: #fff; }
+.touch-on #hud:not(.split-active) .time-box { width: auto; } .touch-on #hud:not(.split-active) .clock { text-align: left; font-size: calc(18 * var(--k)); } .touch-on #hud:not(.split-active) .delta-row { height: calc(21 * var(--k)); margin: 0; } .touch-on #hud:not(.split-active) #delta-canvas { display: none; } .touch-on #hud:not(.split-active) .hud-delta { position: static; text-align: left; font-size: calc(18 * var(--k)); } .touch-on #hud:not(.split-active) .sectors { display: none; }
+.touch-on #hud:not(.split-active) .hud-tower { left: calc(14px + var(--sl)); top: calc(48 * var(--k) + 6px + var(--st)); width: calc(128 * var(--k)); background: none; border-radius: 0; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
+.touch-on #hud:not(.split-active) .tower-head { background: none; padding: 0 calc(4 * var(--k)) 2px; font-size: calc(14 * var(--k)); } .touch-on #hud:not(.split-active) #tower-title { display: none; } .touch-on #hud:not(.split-active) .tower-rows { padding: 0; display: grid; gap: 2px; }
+.touch-on #hud:not(.split-active) .tower-row { background: linear-gradient(90deg, rgba(16, 20, 22, 0.50), rgba(16, 20, 22, 0)); padding: 0 5px; font-size: calc(12 * var(--k)); grid-template-columns: calc(12 * var(--k)) 3px calc(31 * var(--k)) 1fr; gap: 6px; } .touch-on #hud:not(.split-active) .tower-row .tower-gap { color: #fff; font-size: calc(11.5 * var(--k)); } .touch-on #hud:not(.split-active) .tower-row.player { background: linear-gradient(90deg, rgba(246, 197, 0, 0.80), rgba(246, 197, 0, 0)); color: #fff; }
+.touch-on #hud:not(.split-active) .hud-top-center { top: calc(8px + var(--st)); width: calc(100vw - 330 * var(--k) - 132px); min-width: 0; }
+.touch-on #hud:not(.split-active) :is(.pit-call-alert, .corner-banner) { font-size: calc(12.5 * var(--k)); padding: 3px 10px 3px 4px; gap: 8px; } .touch-on #hud:not(.split-active) .pit-call-alert { background: rgba(42, 111, 196, 0.72); } .touch-on #hud:not(.split-active) .pit-call-alert.critical { background: rgba(212, 42, 47, 0.78); } .touch-on #hud:not(.split-active) .corner-banner { background: rgba(16, 20, 22, 0.52); }
+
+/* 車庫也用同一套半透明線條 */
+.touch-on .car-info { background: rgba(16, 20, 22, 0.56); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.30); }
+.touch-on .car-card:not(.selected) { background: rgba(16, 20, 22, 0.52); }
+
+/* 比例較方的手機（舊款、橫式）縮窄中央 */
+@media (orientation: landscape) and (max-aspect-ratio: 2/1) { .steer-pad { width: calc(176 * var(--k)); left: calc(12 * var(--k) + var(--sl)); } .chev.l { left: calc(18 * var(--k)); } .chev.r { right: calc(18 * var(--k)); } .touch { --ox: calc(-8 * var(--k)); } }
+@media (orientation: landscape) and (max-aspect-ratio: 2/1) and (max-width: 700px) { .touch-on #hud:not(.split-active) .hud-dash { width: calc(206 * var(--k)); } .touch-on #hud:not(.split-active) .lamps { display: none; } .touch-on #hud:not(.split-active) .dash-nums { grid-template-columns: 1fr auto auto; } }
+
+/* 直式 */
+@media (orientation: portrait) {
+  :root { --k: clamp(0.82px, calc(100vw / 390), 1.5px); }
+  .touch { --oy: calc(16 * var(--k)); --ox: calc(-6 * var(--k)); }
+  .steer-pad { left: calc(12 * var(--k) + var(--sl)); width: calc(162 * var(--k)); height: calc(92 * var(--k)); } .chev { width: calc(42 * var(--k)); } .chev.l { left: calc(16 * var(--k)); } .chev.r { right: calc(16 * var(--k)); }
+  .touch-on #hud:not(.split-active) .hud-dash { bottom: calc(208 * var(--k) + var(--sb)); }
+  .touch-on #hud:not(.split-active) .hud-top-center { top: calc(152 * var(--k) + var(--st)); width: calc(100vw - 28px); }
+}
+
+/* 操作說明：手機先看按鍵圖示 */
+.touch-keys { display: none; } .touch-on .touch-keys { display: grid; gap: 10px; margin: 0 0 18px; padding: 0; list-style: none; } .touch-on .keys, .touch-on .kb-only { display: none; }
+.touch-keys li { display: grid; grid-template-columns: 46px 1fr; gap: 12px; align-items: center; } .touch-keys .ico { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--ln); } .touch-keys .ico svg { position: static; margin: 0; width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; } .touch-keys .ico svg.chev, .touch-keys .ico[data-ico^="btn"] svg { fill: currentColor; stroke: none; }
+.touch-keys b { display: block; } .touch-keys p { margin: 0; line-height: 1.5; }
+.touch-on #hud:not(.split-active) .lamps i:not(.on) { display: none; } /* 手機只在輔助介入時才顯示 */
+
+/* 比賽固定橫向：直著拿時的提示 */
+.rotate-hint { position: fixed; inset: 0; z-index: 70; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; background: rgba(16, 20, 22, 0.97); } .rotate-hint.show { display: flex; }
+.rotate-hint svg { width: 132px; height: 132px; fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; } .rotate-hint path { stroke: var(--yellow); } .rotate-hint .ph { transform-origin: 60px 60px; animation: turn-phone 2.4s ease-in-out infinite; }
+@keyframes turn-phone { 0%, 25% { transform: rotate(0); } 60%, 100% { transform: rotate(90deg); } }
+.rotate-hint h2 { margin: 6px 0 0; font-size: 28px; } .rotate-hint p { margin: 0; font-size: 17px; line-height: 1.5; } .rotate-hint .sm { font-size: 15px; color: var(--muted); } .rotate-hint button { margin-top: 22px; min-height: 44px; padding: 0 18px; color: #fff; text-decoration: underline; text-underline-offset: 4px; font-size: 15px; }
+
+.ios-tip { display: none; } .is-iphone .ios-tip { display: block; }
+/* iPhone 的 Safari 橫式會被網址列與分頁列吃掉三分之一高度：圖示鍵收緊，不和 DRS 重疊 */
+@media (orientation: landscape) and (max-height: 330px) { .touch-on #hud:not(.split-active) .hud-btn { min-height: 35px; } .touch-on #hud:not(.split-active) .hud-quickbar { top: calc(4px + var(--st)); } }
