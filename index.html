@@ -13,8 +13,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/style.css?v=pit10" />
-  <link rel="stylesheet" href="./css/touch.css?v=pit10" />
+  <link rel="stylesheet" href="./css/style.css?v=pit15" />
+  <link rel="stylesheet" href="./css/touch.css?v=pit15" />
+  <link rel="stylesheet" href="./css/story.css?v=pit15" />
   <script type="importmap">
     {
       "imports": {
@@ -37,11 +38,20 @@
         <p>台灣 8 條實景賽道，10 款跨世代賽車，環島 8 站接力</p>
       </div>
       <div class="gantry-exits">
-        <button id="btn-enter-garage" class="sign sign-exit primary"><b>進車庫</b><i class="arrow" aria-hidden="true"></i></button>
-        <button id="btn-open-promo" class="sign sign-exit"><b>看宣傳片</b><small>30 秒</small></button>
+        <button id="btn-story" class="s-story"><img src="./images/story/ch1_p1.webp?v=s1" alt=""><span class="s-story-t"><small>故事模式</small><b>爺爺的疾風</b><em id="s-story-next">第 1 站　台北 101</em></span><span class="s-story-go" id="s-story-go">開始</span></button>
+        <div class="s-row">
+          <button id="btn-enter-garage" class="sign sign-exit"><b>自由玩</b></button>
+          <button id="btn-open-promo" class="sign sign-exit"><b>宣傳片</b></button>
+        </div>
       </div>
     </div>
   </section>
+
+  <!-- ==================== 故事模式（內容由 js/story.js 產生） ==================== -->
+  <section id="story" aria-label="故事模式"></section>
+  <div id="talk" class="talk" role="dialog" aria-label="對話"><img id="talk-l" class="talk-p l" alt=""><img id="talk-r" class="talk-p r" alt=""><div id="talk-box" class="talk-box"><b id="talk-name"></b><p id="talk-text"></p></div><button id="talk-next" class="talk-next" aria-label="下一句"></button><button id="talk-skip" class="talk-skip">跳過對話</button></div>
+  <div id="st-res" class="st-res"><div id="st-res-in" class="res-in"></div></div>
+  <div id="st-load" class="st-load">賽道準備中</div>
 
   <!-- ==================== 2. 車庫：選車、選賽道、比賽設定 ==================== -->
   <section id="garage" data-step="car">
@@ -53,6 +63,7 @@
         <button class="step" data-step="race"><i>3</i><span>比賽設定</span></button>
       </nav>
       <div class="g-tools">
+        <button id="btn-garage-story" class="tool tool-story">故事模式</button>
         <button id="btn-garage-promo" class="tool">宣傳片</button>
         <button id="btn-help" class="tool">操作說明</button>
       </div>
@@ -180,6 +191,7 @@
     <div class="hud-tower">
       <div class="tower-head"><span id="tower-title">TAICHUNG GP</span><span id="hud-lap">1 / 3 圈</span></div>
       <div id="tower-rows" class="tower-rows"></div>
+      <div id="st-live" class="st-live"></div>
     </div>
 
     <!-- 中上：彎道提示、進站、無線電 -->
@@ -328,6 +340,17 @@
     <button id="btn-portrait-ok">我想直著玩</button>
   </div>
 
+  <div id="fs-tip" class="fs-tip" role="alert">
+    <svg viewBox="0 0 80 96" aria-hidden="true"><path class="ar" d="M40 44V8M26 21 40 7l14 14"/><g class="fg"><path d="M33 88 22 70c-3-5 3-9 7-5l5 6V44c0-7 10-7 10 0v17l12 3c5 1 7 4 6 9l-3 15z"/></g></svg>
+    <div>
+      <h2>往上滑，收起網址列</h2>
+      <p class="a">畫面會變大，比賽就自動開始。</p>
+      <p class="b">這個瀏覽器收不起來，可以先這樣玩。</p>
+      <p class="sm">每次都要全螢幕：點「分享」，選「加入主畫面」，再從桌面打開。</p>
+      <button id="btn-fs-skip">先這樣玩</button>
+    </div>
+  </div>
+
   <div id="modal-help" class="modal-backdrop">
     <div class="modal">
       <div class="modal-head"><h2>操作說明</h2><button id="btn-close-help" class="tool">關閉</button></div>
@@ -361,6 +384,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/engine.js?v=pit10"></script>
+  <script type="module" src="./js/engine.js?v=pit15"></script>
 </body>
 </html>

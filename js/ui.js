@@ -1,6 +1,6 @@
 // TAICHUNG GP — 介面：車庫三步驟、比賽畫面、觸控、設定
-import { VEHICLES, TIRES, CAM_MODES, DIFFICULTIES, CIRCUITS, RELAY_ORDER } from './config.js?v=pit10';
-import { ASSISTS } from './car.js?v=pit10';
+import { VEHICLES, TIRES, CAM_MODES, DIFFICULTIES, CIRCUITS, RELAY_ORDER } from './config.js?v=pit15';
+import { ASSISTS } from './car.js?v=pit15';
 
 const $ = (id) => document.getElementById(id);
 const memo = new Map();
@@ -62,7 +62,7 @@ export class GameUI {
     setText('car-name', spec.name); setText('car-sub', spec.subtitle); setText('car-desc', spec.desc);
     for (const [k, id] of [['speed', 'speed'], ['accel', 'accel'], ['handling', 'hand'], ['aero', 'aero']]) { $(`stat-${id}`).style.width = `${spec.stats[k]}%`; setText(`stat-${id}-v`, spec.stats[k]); }
     const w = $('livery-swatches'); w.innerHTML = '';
-    spec.liveries.forEach((l, i) => { const b = document.createElement('button'); b.className = `swatch ${i === liveryIdx ? 'active' : ''}`; b.title = l.name; b.setAttribute('aria-label', l.name); b.style.background = l.glow ? `linear-gradient(135deg, ${l.color} 55%, ${l.glow} 55%)` : l.color; b.onclick = () => this.G._showGarageVehicle(spec.id, i, this.G.selectedTireId); w.appendChild(b); });
+    spec.liveries.forEach((l, i) => { if (l.story && !(this.G.story && this.G.story.paintOpen(l.story))) return; const b = document.createElement('button'); b.className = `swatch ${i === liveryIdx ? 'active' : ''}`; b.title = l.name; b.setAttribute('aria-label', l.name); b.style.background = l.glow ? `linear-gradient(135deg, ${l.color} 55%, ${l.glow} 55%)` : l.color; b.onclick = () => this.G._showGarageVehicle(spec.id, i, this.G.selectedTireId); w.appendChild(b); });
     setText('livery-name', (spec.liveries[liveryIdx] || spec.liveries[0]).name);
     $('btn-toggle-doors').classList.toggle('hidden', !spec.hasDoors); $('btn-toggle-doors').classList.remove('active'); $('btn-toggle-drs').classList.remove('active'); this.summary();
   }
@@ -124,8 +124,8 @@ export class GameUI {
     const G = this.G, live = () => document.documentElement.classList.contains('touch-on') && (G.screen === 'racing' || G.screen === 'countdown' || G.screen === 'spectate');
     const FORM = 'select, input, label, textarea', opt = { passive: false, capture: true };
     let last = 0; const at = new Map();
-    document.addEventListener('touchstart', (e) => { for (const t of e.changedTouches) at.set(t.identifier, [t.clientX, t.clientY]); if (e.cancelable && live() && !e.target.closest(`${FORM}, .modal`)) e.preventDefault(); }, opt);
-    document.addEventListener('touchmove', (e) => { if (e.cancelable && (e.touches.length > 1 || (live() && !e.target.closest('.modal')))) e.preventDefault(); }, opt);
+    document.addEventListener('touchstart', (e) => { for (const t of e.changedTouches) at.set(t.identifier, [t.clientX, t.clientY]); if (e.cancelable && live() && !e.target.closest(`${FORM}, .modal, .fs-tip`)) e.preventDefault(); }, opt);
+    document.addEventListener('touchmove', (e) => { if (e.cancelable && (e.touches.length > 1 || (live() && !e.target.closest('.modal, .fs-tip')))) e.preventDefault(); }, opt);
     document.addEventListener('touchend', (e) => {
       const quick = e.timeStamp - last < 400; last = e.timeStamp; if (at.size > 12) at.clear(); if (!e.cancelable || e.target.closest(FORM)) return;
       // 比賽中 touchstart 已擋掉預設動作，圖示鍵改由這裡觸發，踩著油門時也按得到
@@ -141,6 +141,14 @@ export class GameUI {
       if (!busy) { busy = 1; meta.content = `${base}, minimum-scale=1`; setTimeout(() => { meta.content = base; setTimeout(() => { busy = 0; }, 600); }, 80); }
     };
     vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
+  }
+
+  // iPhone 的瀏覽器不讓網頁自己進全螢幕，只有「頁面往下捲」時才會把網址列收起來。
+  // 所以橫向時頁面留一段可以捲的空白（畫面本身都是固定的，不會跟著動），開賽前請玩家往上滑一下
+  barsUp() { const c = document.documentElement.classList; return c.contains('is-iphone') && c.contains('touch-on') && innerWidth > innerHeight && innerHeight < Math.min(screen.width, screen.height) * 0.90; }
+  fsTip(on, dt = 0) {
+    const el = $('fs-tip'); if (on !== !!this._fsOn) { this._fsOn = on; this._fsT = 0; el.classList.toggle('show', on); el.classList.remove('stuck'); }
+    if (!on) return; if (window.scrollY > 40) this._fsT += Math.min(0.1, dt); if (this._fsT > 1.6) el.classList.add('stuck'); // 滑過了還是沒收起來
   }
 
   goFullscreen() { // 手機上開賽時進全螢幕並鎖橫向；不支援就照常玩
@@ -172,8 +180,8 @@ export class GameUI {
     this._trend(delta, dt);
     for (let i = 0; i < 3; i++) { const s = p.sectorTimes[i]; setCls(`sec-${i + 1}`, `sec ${s ? (s.isBest ? 'purple' : 'green') : ''}`); setText(`sec-${i + 1}`, s ? s.time.toFixed(1) : `S${i + 1}`); }
     // 儀表
-    setText('dash-speed', Math.max(0, Math.round(p.speed * 3.6))); setText('dash-gear', p.gear === 0 ? 'R' : p.gear); setCls('dash-gear', p.rpmRatio > 0.93 ? 'gear shift' : 'gear');
-    const lit = Math.round(p.rpmRatio * 16); if (lit !== this._lit) { this._lit = lit; this.revs.forEach((e, i) => { e.className = i < lit ? (i > 13 ? 'on max' : (i > 10 ? 'on hi' : 'on')) : ''; }); }
+    setText('dash-speed', Math.max(0, Math.round(p.speed * 3.6))); setText('dash-gear', p.gear === 0 ? 'R' : p.gear); setCls('dash-gear', p.rpmRatio > 0.965 ? 'gear shift' : 'gear');
+    const lit = Math.round(Math.max(0, (p.rpmRatio - 0.5) / 0.5) * 16); if (lit !== this._lit) { this._lit = lit; this.revs.forEach((e, i) => { e.className = i < lit ? (i > 13 ? 'on max' : (i > 10 ? 'on hi' : 'on')) : ''; }); }
     for (const [k, v] of [['abs', p.absOn], ['tcs', p.tcsOn], ['esc', ASSISTS.esc && p.slide > 0.35 ? 1 : 0]]) $(`lamp-${k}`).classList.toggle('on', v > 0.2);
     setCss('in-steer', 'transform', `translateX(${Math.round(-p.steerAngle * 108)}px)`); setCss('in-gas', 'transform', `scaleX(${p.throttle.toFixed(2)})`); setCss('in-brk', 'transform', `scaleX(${p.brake.toFixed(2)})`);
     setCls('flag-drs', `flag ${pitLim ? 'pit' : (p.drsOpen ? 'open' : (p.drsAvailable ? 'avail' : ''))}`); setText('flag-drs', pitLim ? '限速 140' : (p.drsOpen ? 'DRS 開' : 'DRS')); { const L = this.latch, sc = G.simCtrl; if (L.drs && (!p.drsAvailable || p.brake > 0.1)) L.drs = sc.drs = false; if (L.ers && (p.ersEnergy < 2.6 || p.brake > 0.1)) L.ers = sc.ers = false; } $('t-drs').classList.toggle('avail', !!p.drsAvailable && !p.drsOpen); $('t-drs').classList.toggle('open', !!p.drsOpen); $('t-ers').classList.toggle('on', !!p.ersActive);

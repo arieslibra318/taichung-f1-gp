@@ -95,7 +95,7 @@ export const CHAPTERS = {
   },
   3: {
     ...CAR, laps: 2, grid: 2, diff: 'classic', atmos: 'night', goal: 'duel', rival: '阿風',
-    stars: [{ t: '贏過阿風', ok: (r) => r.beat }, { t: '贏他，而且甩尾累計 15 秒', ok: (r) => r.beat && r.drift >= 15 }, { t: '贏他，而且甩尾累計 30 秒', ok: (r) => r.beat && r.drift >= 30 }],
+    stars: [{ t: '贏過阿風', ok: (r) => r.beat }, { t: '贏他，而且甩尾累計 5 秒', ok: (r) => r.beat && r.drift >= 5 }, { t: '贏他，而且甩尾累計 12 秒', ok: (r) => r.beat && r.drift >= 12 }], drift: [5, 12],
     rivals: [FENG], pages: WIDE, go: '下車',
     comic: [
       { p: 1, cap: '九彎十八拐，晚上十一點。', at: 'tl' }, { p: 2, say: '這道凹痕有意思。\n想聽我講？先跑贏我。', at: 'tl', tail: '84%' }, { p: 3, say: '他看鐵看了二十年，\n比我準。', at: 'tl', tail: '84%' },
@@ -106,13 +106,13 @@ export const CHAPTERS = {
     ],
     radio: [
       { lap: 1, u: 0.02, say: '上坡是你的機會。出彎早一點補油，他就跟不上。' },
-      { lap: 1, u: 0.198, say: (g) => `髮夾彎來了。入彎前${g.touch ? '點一下手煞' : '點一下 Q'}，車尾就會出來，再補油撐住。` },
+      { lap: 1, u: 0.198, say: (g) => `髮夾彎來了。按住轉向，點一下${g.touch ? '手煞' : ' Q '}，車尾就甩出去了。` },
       { lap: 1, u: 0.532, say: '最高點過了，再來都是下坡。煞車要比平常早。' },
       { lap: 2, u: 0.015, say: (g) => (g.gap > 0 ? `他在前面 ${g.gap} 公尺。甩尾 ${Math.floor(g.m.drift)} 秒。` : `你在前面。甩尾 ${Math.floor(g.m.drift)} 秒，還可以更多。`) },
       { lap: 2, u: 0.532, say: '下坡是他的主場，守住內側。' },
       { lap: 2, u: 0.878, say: '出隧道就是最後一個彎。' },
     ],
-    hit: '欸，那邊是山谷！', drift15: '甩得漂亮，十五秒了。', drift30: '三十秒！你爺爺看到，會罵你浪費輪胎。',
+    hit: '欸，那邊是山谷！', driftSay: ['甩得漂亮，五秒了。', '十二秒！你爺爺看到，會罵你浪費輪胎。'],
     lose: [['feng', 'h', '還差一點。我整晚都在，隨時再來。']],
     after: () => [
       ['feng', 'h', '好，我服氣。車尾給我看看。'], ['feng', 's', '……這不是撞的。'], ['xiang', 'n', '不是撞的？'],

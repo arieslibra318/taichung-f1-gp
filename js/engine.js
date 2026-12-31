@@ -2,16 +2,17 @@
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=pit10';
-import { TaichungCircuit } from './track.js?v=pit10';
-import { ModelBank, RaceVFX, Racer } from './car.js?v=pit10';
-import { Cockpit } from './carlook.js?v=pit10';
-import { GameUI, setText } from './ui.js?v=pit10';
-import { RaceAudio } from './audio.js?v=pit10';
-import { WORLD_ATMOS, skyEnvironment, U } from './realism.js?v=pit10';
-import { RoadMirror, MIRROR } from './mirror.js?v=pit10';
-import { PostFX } from './postfx.js?v=pit10';
-import { collideCars, loadMasses, resetBody } from './impact.js?v=pit10';
+import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=pit15';
+import { TaichungCircuit } from './track.js?v=pit15';
+import { ModelBank, RaceVFX, Racer } from './car.js?v=pit15';
+import { Cockpit } from './carlook.js?v=pit15';
+import { GameUI, setText } from './ui.js?v=pit15';
+import { StoryMode } from './story.js?v=pit15';
+import { RaceAudio } from './audio.js?v=pit15';
+import { WORLD_ATMOS, skyEnvironment, U } from './realism.js?v=pit15';
+import { RoadMirror, MIRROR } from './mirror.js?v=pit15';
+import { PostFX } from './postfx.js?v=pit15';
+import { collideCars, loadMasses, resetBody } from './impact.js?v=pit15';
 
 const PB_KEY = 'taichung_gp_pb_v1';
 const RELAY_PB_KEY = 'taichung_gp_relay_pb_v2';
@@ -400,6 +401,8 @@ class TaichungGPGame {
       this.audio.ensure();
       this.showScreen('garage');
     };
+    this.story = new StoryMode(this);
+    for (const id of ['btn-story', 'btn-garage-story']) document.getElementById(id).onclick = () => { this.audio.ensure(); this.story.open(); };
     document.getElementById('btn-open-promo').onclick = () => this.openPromoModal();
     document.getElementById('btn-garage-promo').onclick = () => this.openPromoModal();
     document.getElementById('btn-close-promo').onclick = () => this.closePromoModal();
@@ -588,7 +591,7 @@ class TaichungGPGame {
     });
     window.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.screen === 'racing') this.togglePause(); }); // 切到別的 App 時自動暫停
-    document.getElementById('btn-portrait-ok').onclick = () => { this._allowPortrait = true; };
+    document.getElementById('btn-portrait-ok').onclick = () => { this._allowPortrait = true; }; document.getElementById('btn-fs-skip').onclick = () => { this._fsSkip = true; };
   }
 
   // 封面：選中的車在目前賽道上跑，鏡頭在幾個機位間切換
@@ -610,6 +613,8 @@ class TaichungGPGame {
     this.screen = name;
     document.getElementById('splash').classList.toggle('hidden', name !== 'splash');
     document.getElementById('garage').classList.toggle('active', name === 'garage');
+    document.getElementById('story').classList.toggle('active', name === 'story');
+    const inStory = !!(this.story && this.story.active); document.documentElement.classList.toggle('story-on', inStory); document.getElementById('btn-to-garage').textContent = inStory ? '回路線圖' : '回車庫';
     const inRace = name === 'countdown' || name === 'racing' || name === 'paused' || name === 'finished';
     document.getElementById('hud').classList.toggle('active', inRace);
     const outside = inRace || name === 'splash';
@@ -688,7 +693,7 @@ class TaichungGPGame {
     this.scene.add(rigP1.root);
 
     this.p1 = new Racer({
-      id: 'p1', code: 'P1', name: '你 (P1)', isPlayer: true, playerIndex: 1,
+      id: 'p1', code: this.story && this.story.active ? '阿翔' : 'P1', name: this.story && this.story.active ? '阿翔（你）' : '你 (P1)', isPlayer: true, playerIndex: 1,
       spec: specP1, liveryIdx: this.selectedLiveryIdx, tireId: this.selectedTireId, rig: rigP1,
     });
     this.racers.push(this.p1);
@@ -708,16 +713,18 @@ class TaichungGPGame {
     // Spawn AI Grid for Grand Prix, 6-Stage Taiwan Relay & Split-Screen
     if (this.selectedMode === 'gp' || this.selectedMode === 'relay' || this.selectedMode === 'split') {
       const targetAI = this.selectedMode === 'split' ? 4 : Math.max(1, this.selectedGrid - 1);
-      for (let i = 0; i < targetAI && i < AI_ROSTER.length; i++) {
-        const ai = AI_ROSTER[i];
+      const roster = this.story && this.story.active ? this.story.ch.rivals : AI_ROSTER;
+      for (let i = 0; i < targetAI && i < roster.length; i++) {
+        const ai = roster[i];
         const spec = VEHICLES.find((v) => v.id === ai.vehicleId) || VEHICLES[0];
-        const rig = await this.models.instantiate(spec.id, ai.liveryIdx, i % 2 === 0 ? 'soft' : 'medium', false);
+        const rig = await this.models.instantiate(spec.id, ai.liveryIdx, i % 2 === 0 ? 'soft' : 'medium', !!ai.phantom);
         this.scene.add(rig.root);
         this.racers.push(new Racer({
           id: `ai_${i}`, code: ai.code, name: ai.name, isPlayer: false,
           spec, liveryIdx: ai.liveryIdx, tireId: i % 2 === 0 ? 'soft' : 'medium',
           aiSkill: ai.skill, aiRank: targetAI > 1 ? i / (targetAI - 1) : 0, rig,
         }));
+        Object.assign(this.racers[this.racers.length - 1], { team: ai.team, phantom: !!ai.phantom });
       }
     }
 
@@ -801,6 +808,7 @@ class TaichungGPGame {
       ? `環島接力第 ${this.relay.stageIdx + 1} 站，${ct.name}`
       : '';
     if (welcomeText) this.showTeamRadio('賽會', welcomeText);
+    if (this.story && this.story.active) { if (towerTitle) towerTitle.textContent = `第 ${this.story.n} 站`; this.story._plan(); }
   }
 
   advanceRelayStage() {
@@ -951,6 +959,7 @@ class TaichungGPGame {
     if (po) po.classList.remove('show');
     const hd = document.getElementById('hud-dash');
     if (hd) hd.classList.remove('pit-urgent');
+    if (this.story && this.story.active) { this.story.backToMap(); return; }
     this.showScreen('garage');
   }
 
@@ -958,7 +967,8 @@ class TaichungGPGame {
   _holdForLandscape(dt) {
     const w = this.vw, h = this.vh, race = this.screen === 'countdown' || this.screen === 'racing';
     const want = race && h > w && Math.min(w, h) < 600 && !this._allowPortrait && document.documentElement.classList.contains('touch-on') && this.selectedMode !== 'split';
-    if (want) this._rotT = 0.7; else if (this._rotT > 0) this._rotT -= Math.min(0.1, dt);
+    const bars = !want && this.screen === 'countdown' && !this._fsSkip && this.ui.barsUp(); this.ui.fsTip(bars, dt); // iPhone 開賽前先把網址列收起來
+    if (want || bars) this._rotT = 0.7; else if (this._rotT > 0) this._rotT -= Math.min(0.1, dt);
     const on = want || (race && this._rotT > 0);
     if (on !== !!this._rotOn) { this._rotOn = on; document.getElementById('rotate-hint').classList.toggle('show', want); this.audio.setPaused(on); if (on) { const s = this.simCtrl; s.throttle = s.brake = 0; s.hand = false; } }
     if (!want) document.getElementById('rotate-hint').classList.remove('show');
@@ -984,9 +994,10 @@ class TaichungGPGame {
   }
 
   showTeamRadio(sender, text) {
+    if (this.story && this.story.onSystemRadio(sender)) return;
     if (!this.audio.flags.radio) return;
     const el = document.getElementById('team-radio');
-    el.innerHTML = `<strong>${sender}</strong>${text}`;
+    el.classList.remove('story'); el.innerHTML = `<strong>${sender}</strong>${text}`;
     el.classList.add('show');
     clearTimeout(this._radioTimer);
     this._radioTimer = setTimeout(() => el.classList.remove('show'), 3600);
@@ -1085,7 +1096,7 @@ class TaichungGPGame {
       this._trauma = Math.min(1, this._trauma + 0.18 + k * 0.85);
       this._kickV.x += data.nx * Math.min(7, data.dv * 0.45); this._kickV.z += data.nz * Math.min(7, data.dv * 0.45); this._kickV.y += Math.min(2.6, data.dv * 0.13);
       if (k > 0.42 && this.selectedMode !== 'split') this._slowmo = Math.max(this._slowmo, 0.10 + k * 0.16); // 重撞瞬間的時間凝滯
-      this._rumble(k);
+      this._rumble(k); if (this.story) this.story.onImpact(k, data);
     } else if (type === 'pit_enter') {
       this.showTeamRadio('維修站', '停好，換胎修車');
     } else if (type === 'pit_done') {
@@ -1142,6 +1153,7 @@ class TaichungGPGame {
     if (posEl) posEl.textContent = `第 ${p1Pos} 名完賽`;
 
     this.showTeamRadio('賽會', `第 ${p1Pos} 名完賽，可以看其他車手跑完，或直接看成績單`);
+    if (this.story && this.story.active) this.story.onFinish();
   }
 
   _cycleSpectateDriver(dir = 1) {
@@ -1395,7 +1407,7 @@ class TaichungGPGame {
         r.stepPhysics(h, aiIn, this.track, this.raceTime, this.selectedLaps, this.vfx, null, null, this.racers);
         continue;
       }
-      const inp = r.isPlayer ? this._getPlayerInput(r.playerIndex) : r.computeAIInput(h, this.track, diff, leadProg, this.racers, this.selectedLaps);
+      const inp = r.isPlayer ? this._getPlayerInput(r.playerIndex) : r.computeAIInput(h, this.track, diff, leadProg, r.phantom ? [r] : this.racers, this.selectedLaps);
       r.stepPhysics(h, inp, this.track, this.raceTime, this.selectedLaps, this.vfx, this.audio, ev, this.racers);
     }
     for (let i = 0; i < this.racers.length; i++) for (let j = i + 1; j < this.racers.length; j++) {
@@ -1409,6 +1421,9 @@ class TaichungGPGame {
       a.syncMesh(); b.syncMesh();
     }
   }
+
+  vehicleSpec(id) { return VEHICLES.find((v) => v.id === id); }
+  removeRacer(r) { const i = this.racers.indexOf(r); if (i < 0 || r === this.p1) return; this.racers.splice(i, 1); this.scene.remove(r.mesh); r.body.dispose(); }
 
   // 復位：放回最近的路面、車頭朝前、帶一點速度；避開其他車，短時間內不參與車對車碰撞
   recoverCar(r) {
@@ -1868,11 +1883,12 @@ class TaichungGPGame {
       else if (this.p1.slipstream > 0.25) { arrow('尾流'); setText('corner-text', '跟在前車後面，風阻變小'); }
       else {
         const c = this.track.getUpcomingCorner(this.p1.prevU);
-        if (c) { arrow(c.dir); setText('corner-text', `${c.distM} m　${c.name}　${c.action}`); }
+        if (c) { arrow(c.dir); const tc = document.documentElement.classList.contains('touch-on'), dm = c.distM ? `${c.distM} m` : ''; setText('corner-text', tc ? `${dm ? `${dm}　` : ''}${c.action}` : `${dm ? `${dm}　` : ''}${c.name}　${c.action}`); if (cb.dataset.d !== dm) cb.dataset.d = dm; }
         else {
+          if (cb.dataset.d) cb.dataset.d = '';
           const drsZ = this.track.isInDRS(this.p1.prevU), el = this.selectedCircuitId === 'penghu_bridge' ? Math.max(0, Math.round(this.p1.pos.y)) : Math.max(0, Math.round(this.p1.pos.y * 10));
           const tail = this.track.hasElevation ? `　海拔 ${el} m` : '';
-          if (drsZ) { arrow('DRS'); setText('corner-text', `按空白鍵開尾翼${tail}`); } else { arrow(`S${this.track.getSector(this.p1.prevU) + 1}`); setText('corner-text', `${this.track.sectorNames[this.track.getSector(this.p1.prevU)].replace(/^S\d\s*/, '')}${tail}`); }
+          if (drsZ) { arrow('DRS'); setText('corner-text', document.documentElement.classList.contains('touch-on') ? '按 DRS 開尾翼' : `按空白鍵開尾翼${tail}`); } else { arrow(`S${this.track.getSector(this.p1.prevU) + 1}`); setText('corner-text', `${this.track.sectorNames[this.track.getSector(this.p1.prevU)].replace(/^S\d\s*/, '')}${tail}`); }
         }
       }
     }
@@ -1991,10 +2007,17 @@ class TaichungGPGame {
 
     // Draw racers
     for (const r of this.racers) {
-      ctx.fillStyle = r.isPlayer ? '#f6c500' : r.livery.badge;
+      if (r.isPlayer) continue;
+      ctx.fillStyle = r.livery.badge;
       ctx.beginPath();
-      ctx.arc(mapX(r.pos.x), mapY(r.pos.z), r.isPlayer ? 5.2 : 3.4, 0, Math.PI * 2);
+      ctx.arc(mapX(r.pos.x), mapY(r.pos.z), 3.4, 0, Math.PI * 2);
       ctx.fill();
+    }
+    for (const r of this.racers) { // 玩家用箭頭，指向車頭方向
+      if (!r.isPlayer) continue;
+      ctx.save(); ctx.translate(mapX(r.pos.x), mapY(r.pos.z)); ctx.rotate(-r.yaw);
+      ctx.beginPath(); ctx.moveTo(0, -8.5); ctx.lineTo(6, 6.5); ctx.lineTo(0, 3); ctx.lineTo(-6, 6.5); ctx.closePath();
+      ctx.lineWidth = 2.4; ctx.strokeStyle = '#14181a'; ctx.stroke(); ctx.fillStyle = '#f6c500'; ctx.fill(); ctx.restore();
     }
   }
 
@@ -2021,7 +2044,9 @@ class TaichungGPGame {
     requestAnimationFrame(() => this._loop());
     const rawDt = this.clock.getDelta();
     let dt = Math.min(0.05, rawDt);
+    if (this.screen === 'story') return;
     if (this._holdForLandscape(rawDt)) return;
+    if (this.story && this.story.active) this.story.tick(Math.min(0.1, rawDt));
     const raceView = this.screen !== 'garage';
     if (raceView !== this._worldRace) this._setWorldLighting(raceView);
     if (this.screen === 'racing') this._watchPerf(rawDt);
@@ -2062,7 +2087,7 @@ class TaichungGPGame {
 
     // Stage 1: Silent 3-2-1 Pre-Countdown (0..2.4s, completely quiet!)
     // Stage 2: F1 5-Red-Lights Sequence (2.4..6.55s, gentle engine fade-in + soft start lights -> LIGHTS OUT!)
-    if (this.screen === 'countdown') {
+    if (this.screen === 'countdown' && !(this.story && this.story.hold)) { // 故事對話時先不倒數
       this.countdownTimer += dt;
       const preDur = 2.4;
       const inP1 = this._getPlayerInput(1);
@@ -2131,7 +2156,7 @@ class TaichungGPGame {
     if (this.screen === 'racing') {
       if (this._slowmo > 0) { this._slowmo -= rawDt; dt *= 0.22 + 0.78 * Math.max(0, 1 - this._slowmo / 0.12); }
       this.raceTime += dt;
-      const diff = DIFFICULTIES[this.selectedDiff] || DIFFICULTIES.normal;
+      let diff = DIFFICULTIES[this.selectedDiff] || DIFFICULTIES.normal; if (this.story && this.story.active) diff = this.story.tune(diff);
       let leadProg = -9999;
       for (const r of this.racers) if (r.totalProgress > leadProg) leadProg = r.totalProgress;
 
@@ -2208,7 +2233,7 @@ class TaichungGPGame {
     } else if (this.screen === 'spectate') {
       // Post-Race Live Spectator Mode: ALL cars continue racing/coasting & scenery stays alive!
       this.raceTime += dt;
-      const diff = DIFFICULTIES[this.selectedDiff] || DIFFICULTIES.normal;
+      let diff = DIFFICULTIES[this.selectedDiff] || DIFFICULTIES.normal; if (this.story && this.story.active) diff = this.story.tune(diff);
       let leadProg = -9999;
       for (const r of this.racers) if (r.totalProgress > leadProg) leadProg = r.totalProgress;
       for (const r of this.racers) {
@@ -2242,7 +2267,7 @@ class TaichungGPGame {
       this.renderer.setScissorTest(false);
       this.renderer.setViewport(0, 0, w, h);
       const targetCar = this.racers[this.spectateIdx] || this.p1;
-      this._updateCamera(this.cameraP1, targetCar, dt, w / Math.max(1, h), 'chase');
+      this._updateCamera(this.cameraP1, targetCar, dt, w / Math.max(1, h), 'chase'); if (this.story && this.story.shot) this.story.camera(this.cameraP1, dt);
       this._updateCockpit(dt); this._updateLOD([this.cameraP1]);
       this._renderView(this.cameraP1);
     } else if (this.selectedMode === 'split' && this.p1 && this.p2) {
@@ -2263,7 +2288,7 @@ class TaichungGPGame {
       this.renderer.render(this.scene, this.cameraP2);
     } else {
       this.renderer.setScissorTest(false);
-      this._updateCamera(this.cameraP1, this.p1, dt, w / h);
+      this._updateCamera(this.cameraP1, this.p1, dt, w / h); if (this.story && this.story.shot) this.story.camera(this.cameraP1, dt);
       this._updateCockpit(dt); this._updateLOD([this.cameraP1]);
       this.renderer.setViewport(0, 0, w, h);
       this._renderView(this.cameraP1);

@@ -1,7 +1,7 @@
 // 故事模式「爺爺的疾風」：路線圖、漫畫、對話、比賽無線電、任務判定、星星與證物。
 // 文字內容都在 story_data.js；這裡只管流程：漫畫 → 賽前對話 → 比賽（任務＋無線電）→ 賽後對話 → 結算。
-import { CIRCUITS } from './config.js?v=pit14';
-import { CAST, STATIONS, WHY, CHAPTERS, EVIDENCE, ASK0, ASK_END, ENDING, END_STARS, NOT_YET, OPEN, CLOSING } from './story_data.js?v=pit14';
+import { CIRCUITS } from './config.js?v=pit15';
+import { CAST, STATIONS, WHY, CHAPTERS, EVIDENCE, ASK0, ASK_END, ENDING, END_STARS, NOT_YET, OPEN, CLOSING } from './story_data.js?v=pit15';
 
 const IMG = './images/story/', IV = 's2', SAVE = 'taichung_gp_story_v1', $ = (id) => document.getElementById(id);
 const FREE = ['selectedMode', 'selectedVehicleId', 'selectedLiveryIdx', 'selectedCircuitId', 'selectedLaps', 'selectedGrid', 'selectedDiff', 'selectedTireId', 'selectedAtmos'];
@@ -148,8 +148,8 @@ export class StoryMode {
     const G = this.G, T = G.track, L = T.totalLength, c = this.ch; let c1 = L * 0.2; for (let s = 60; s < L; s += 4) if (Math.abs(T.getFrameAtS(s).curvature) > 0.006) { c1 = s; break; }
     this.said = new Set(); this.gap = 0; this.hitSaid = false; this.hitAt = -99; this.c1 = c1; this.time = 0; this._live = 0;
     const who = c.rival === '爺爺' ? '爺爺 1988' : c.rival || c.mate || '林曉'; this.foe = G.racers.find((r) => r.name === who) || null;
-    this.m = { caught: false, caughtLap: 0, ahead: 0, walls: 0, wallAt: -9, drift: 0, d15: 0, d30: 0, minHp: 100, gap: 0, me: [], him: [], elim: 0, out: false, outPos: 0, lead: false };
-    const wear = Math.min(1, 3700 / (c.laps * L)); /* 按總里程換算，最後一圈還有抓地力 */ for (const r of G.racers) { r.wearK = wear; if (r.phantom) r.ghostT = Infinity; if (r === this.foe && c.head) this._ahead(r, c.head); }
+    this.m = { caught: false, caughtLap: 0, ahead: 0, walls: 0, wallAt: -9, drift: 0, dn: 0, dOn: 0, minHp: 100, gap: 0, me: [], him: [], elim: 0, out: false, outPos: 0, lead: false };
+    const wear = Math.min(1, 3700 / (c.laps * L)); /* 按總里程換算，最後一圈還有抓地力 */ for (const r of G.racers) { r.wearK = wear; if (r.phantom) r.ghostT = Infinity; if (r === this.foe && c.head) this._ahead(r, c.head); } if (G.p1) G.p1.driftEase = c.drift ? 1 : 0;
     const el = $('st-live'); el.className = 'st-live'; el.textContent = ''; this._drawLive();
   }
   _ahead(r, m) { const f = this.G.track.getFrameAtS(m); r.pos.copy(f.pos); r.yaw = Math.atan2(-f.tan.x, -f.tan.z); r.s = m; r.prevU = f.u; r.lateral = 0; r.totalProgress = m; r.syncMesh(); } // 讓對方先走一段
@@ -160,7 +160,7 @@ export class StoryMode {
   _mission_tick(dt) {
     const G = this.G, p = G.p1, m = this.m, goal = this.ch.goal; if (p.finished) return; m.minHp = Math.min(m.minHp, Math.round(p.wingHealth));
     if (goal === 'chase' && !m.caught) { m.ahead = this._dist() < -1.5 ? m.ahead + dt : 0; if (m.ahead > 0.8) { m.caught = true; m.caughtLap = p.lap; this.event(this.ch.caught, 'xia', 'h'); } }
-    if (goal === 'duel') { if (p.speed > 11 && Math.abs(Math.atan2(p.lateralSlip || 0, p.speed)) > 0.13) m.drift += dt; if (m.drift >= 15 && !m.d15) { m.d15 = 1; this.event(this.ch.drift15, 'xia', 'h'); } if (m.drift >= 30 && !m.d30) { m.d30 = 1; this.event(this.ch.drift30, 'xia', 'h'); } }
+    if (goal === 'duel') { const on = p.speed > 9 && Math.abs(Math.atan2(p.lateralSlip || 0, p.speed)) > 0.10; m.dOn = on ? 0.4 : Math.max(0, m.dOn - dt); if (on) m.drift += dt; if (m.dn < 2 && m.drift >= this.ch.drift[m.dn]) this.event(this.ch.driftSay[m.dn++], 'xia', 'h'); }
     if (goal === 'ghost' && this.foe) { // 用「經過同一個地方的時間」比，誰在前面都算得準
       const f = this.foe, t = G.raceTime, put = (h, r) => { const k = Math.floor(r.totalProgress / 10); if (k >= 0) for (let i = h.length; i <= k; i++) h[i] = t; }; put(m.me, p); put(m.him, f); const k = Math.min(m.me.length, m.him.length) - 1; if (k > 0) m.gap = m.me[k] - m.him[k];
     }
@@ -178,7 +178,7 @@ export class StoryMode {
     const m = this.m, p = this.G.p1, d = Math.round(this._dist()), far = (n) => (d > 0 ? `${n}在前 ${d} 公尺` : `領先${n} ${-d} 公尺`);
     switch (this.ch.goal) {
       case 'chase': return [m.caught ? '追上林曉了' : far('林曉'), `撞牆 ${m.walls}／2`, m.caught, m.walls > 2];
-      case 'duel': return [far('阿風'), `甩尾 ${m.drift.toFixed(1)} 秒`, d <= 0, false];
+      case 'duel': return [far('阿風'), `${m.dOn > 0 ? '甩尾中' : '甩尾'} ${m.drift.toFixed(1)}${m.dn < 2 ? ` / ${this.ch.drift[m.dn]}` : ''} 秒`, d <= 0 || m.dOn > 0, false];
       case 'body': return [`車體 ${Math.round(p.wingHealth)}%`, m.minHp < 50 ? '低於 50%，沒保住' : `下一條線 ${m.minHp >= 85 ? 85 : m.minHp >= 70 ? 70 : 50}%`, m.minHp >= 85, m.minHp < 50];
       case 'ghost': return [m.gap <= 0 ? `領先爺爺 ${(-m.gap).toFixed(1)} 秒` : `落後爺爺 ${m.gap.toFixed(1)} 秒`, '', m.gap <= 0, m.gap > 3];
       case 'team': { const t = m.pts || {}; return [`你們 ${t[0] || 0} 分`, `另外兩隊 ${t[1] || 0}、${t[2] || 0}`, m.lead, false]; }

@@ -1,9 +1,9 @@
 // TAICHUNG GP — Blender GLB Model Bank, Livery Rig, Arcade-Sim F1 Physics & AI
 import * as THREE from '../vendor/three.module.js';
-import { VEHICLES, TIRES } from './config.js?v=pit10';
-import { ImpactFX, initBody, resetBody, stepBody, collideWall, recover, SURFACES } from './impact.js?v=pit10';
-import { bakeTemplate, assemble, farGeometry, CarBody } from './carbake.js?v=pit10';
-import { paintify, tyreMaterial, addWheelOverlays, makeBoost } from './carlook.js?v=pit10';
+import { VEHICLES, TIRES } from './config.js?v=pit15';
+import { ImpactFX, initBody, resetBody, stepBody, collideWall, recover, SURFACES } from './impact.js?v=pit15';
+import { bakeTemplate, assemble, farGeometry, CarBody } from './carbake.js?v=pit15';
+import { paintify, tyreMaterial, addWheelOverlays, makeBoost } from './carlook.js?v=pit15';
 
 // ==================== PROCEDURAL AAA AUTOMOTIVE PBR MATERIAL LAB ====================
 // Generates high-resolution metallic micro-flake clearcoat normals, 2x2 diagonal twill carbon weave,
@@ -1216,13 +1216,16 @@ export class Racer {
       const drive = this.throttle * (1.50 - 1.22 * Math.min(1, vNow / 74)) * (this.ersActive ? 1.16 : 1) * (this.spec.accel / 35);
       const over = Math.hypot(drive, latUse * 0.96) / rearGrip - 1.02; let wantSpin = Math.max(0, Math.min(1, over * 1.9)) * (this.throttle > 0.15 ? 1 : 0);
       if (A.tcs && wantSpin > 0.02) { if (wantSpin > 0.12) this.tcsOn = 1; wantSpin = Math.min(wantSpin, 0.05); }
-      this.hand = input.hand && vNow > 4 ? Math.min(1, (this.hand || 0) + dt * 9) : Math.max(0, (this.hand || 0) - dt * 7); // 手煞車
+      // 甩尾輔助（故事第 3 站）：點一下手煞就算數，不必按住；之後只要按著方向和油門就會繼續滑
+      const ez = this.driftEase || 0; if (ez) { if (input.hand) { this._hbT = 0.42; this._dzT = 1.5; } else { this._hbT = Math.max(0, (this._hbT || 0) - dt); this._dzT = Math.max(0, (this._dzT || 0) - dt); } }
+      const handOn = input.hand || (ez && this._hbT > 0 && Math.abs(input.steer || 0) > 0.2);
+      this.hand = handOn && vNow > 4 ? Math.min(1, (this.hand || 0) + dt * 9) : Math.max(0, (this.hand || 0) - dt * 7); // 手煞車
       this.spin += (wantSpin - this.spin) * Math.min(1, dt * (wantSpin > this.spin ? 7 : 9));
       // 煞車需求超過前輪抓地力就鎖死
       const lockAt = (0.60 + 0.42 * downforce) * (0.70 + 0.30 * wearGrip) * (1 - 0.20 * Math.min(1, Math.abs(this.steerAngle))); let wantLock = vNow > 6 && this.brake > lockAt ? Math.min(1, (this.brake - lockAt) * 3.2) : 0;
       if (A.abs && wantLock > 0) { this.absOn = 1; wantLock = 0; }
       this.lockF += (wantLock - this.lockF) * Math.min(1, dt * (wantLock > this.lockF ? 8 : 11));
-      if (this.lockF > 0.4) { this.flatSpot = Math.min(1, this.flatSpot + this.lockF * dt * 0.22); this.tireLife = Math.max(5, this.tireLife - this.lockF * dt * 5.5); }
+      if (this.lockF > 0.4) { this.flatSpot = Math.min(1, this.flatSpot + this.lockF * dt * 0.22); this.tireLife = Math.max(5, this.tireLife - this.lockF * dt * 5.5 * (this.wearK ?? 1)); }
     } else { this.spin = this.lockF = this.hand = 0; this.wt = 0; }
 
     // Nonlinear high-speed aerodynamic drag wall (noticeable pushback past 260 km/h unless in DRS/Slipstream!)
@@ -1340,7 +1343,7 @@ export class Racer {
       const brakeWear = (this.brake > 0.25 && absSpd > 18) ? this.brake * 0.68 : 0;
       const kerbWear = this.onKerb ? 0.35 : 0;
       const wearPerSec = (baseFriction + cornerWear + brakeWear + kerbWear) * this.tire.wearRate * (aiD ? (aiD.wearMul || 1.0) : 1.0);
-      this.tireLife = Math.max(5, this.tireLife - wearPerSec * dt);
+      this.tireLife = Math.max(5, this.tireLife - wearPerSec * dt * (this.wearK ?? 1));
 
       if (this.isPlayer && !this.tireWarned && this.tireLife < 32) {
         this.tireWarned = true;
@@ -1456,9 +1459,14 @@ export class Racer {
     // 7. Authentic 7/8-Speed Sequential F1 Gearbox, Real Upshift Cut & Rapid Downshift Auto-Blips!
     const gearMax = [0, 92, 136, 178, 218, 256, 294, 334, 390];
     const kmh = Math.max(0, this.speed * 3.6);
-    let g = 1;
-    while (g < 8 && kmh > gearMax[g]) g++;
-    if (g === this.prevGear - 1 && kmh > gearMax[g] - 7) g = this.prevGear; // 降檔留 7 km/h 緩衝，速度卡在換檔點時不會來回跳檔
+    // 換檔節奏：這台車的加速太快，一檔一檔升會每 0.4 秒換一次，聽起來很急。
+    // 所以每檔至少待一段時間，換檔時看半秒後的車速，需要就直接跳檔。
+    const want = (v) => { let q = 1; while (q < 8 && v > gearMax[q]) q++; return q; };
+    this._gT = (this._gT ?? 9) + dt; this._gA = (this._gA || 0) + (((kmh - (this._gV ?? kmh)) / Math.max(1e-3, dt)) - (this._gA || 0)) * Math.min(1, dt * 5); this._gV = kmh;
+    let g = this.prevGear > 0 ? this.prevGear : 1;
+    if (kmh < 8) g = 1;
+    else if (kmh > gearMax[g] * 0.99 && this._gT > (this._gDn ? 0.75 : 0.85)) { g = Math.min(8, Math.max(g + 1, Math.min(g + 3, want(kmh + Math.max(0, Math.min(75, this._gA * 0.75)))))); this._gT = 0; this._gDn = false; }
+    else if (g > 1 && kmh < gearMax[g - 1] - 16 && this._gT > (this._gDn ? 0.42 : 0.60)) { g = Math.max(1, g - 3, Math.min(g - 1, want(Math.max(20, kmh + Math.min(0, Math.max(-60, this._gA * 0.32)) + 8)))); this._gT = 0; this._gDn = true; }
     this.gear = this.speed < -0.5 ? 0 : g; // 0 = R
     if (this.gear !== this.prevGear && this.gear > 0 && this.prevGear > 0) {
       const shiftedUp = this.gear > this.prevGear;
@@ -1466,7 +1474,7 @@ export class Racer {
         this.exhaustPop = shiftedUp ? 1.0 : 0.72; // Dramatic titanium upshift / downshift exhaust flame pop!
       }
       if (!shiftedUp) {
-        this.shiftBlip = 0.28; // Sharp visual + audio rev-match downshift blip spike!
+        this.shiftBlip = 0.03; // Sharp visual + audio rev-match downshift blip spike!
       }
       if (this.isPlayer && this.playerIndex === 1 && audio) {
         audio.playShift(shiftedUp, this.rpmRatio);
@@ -1485,9 +1493,8 @@ export class Racer {
     this.rainBlinkPhase += dt * 16.0;
 
     const gUse = Math.max(1, this.gear);
-    const gMin = gUse === 1 ? 0 : gearMax[gUse - 1] * 0.74;
-    const gSpan = Math.max(28, gearMax[gUse] - gMin);
-    const baseRatio = Math.max(0.14, Math.min(1.03, (kmh - gMin) / gSpan));
+    // 真實齒比：同一檔內轉速和車速成正比，升檔只掉一到三成（高速檔最少），不會每次都掉回低轉
+    const mx = this.spec.maxRpm, id = this.spec.idleRpm, baseRatio = Math.max(0.14, Math.min(1.0, (kmh / gearMax[gUse] * mx - id) / (mx - id)));
     this.rpmRatio = Math.min(1.04, baseRatio + (this.shiftBlip || 0));
     this.rpm = Math.round(this.spec.idleRpm + this.rpmRatio * (this.spec.maxRpm - this.spec.idleRpm));
 
@@ -1506,16 +1513,19 @@ export class Racer {
     if (this.spin > 0.06 && v > 3) kick += this.spin * (0.10 + 0.90 * cornering) * 17;                       // 給油過多
     if (lift > 0.30) kick += (lift - 0.30) * (this.brake > 0.2 ? 11 : 8.5) * (A.esc ? 0.35 : 1);              // 重心前移，車尾變輕
     if (A.esc) kick *= 0.30;
-    const hb = this.hand || 0; if (hb > 0.05) { kick += hb * Math.abs(this.steerAngle) * Math.min(1, v / 14) * (Math.abs(beta) < 0.75 ? 13 : 0); this.speed -= Math.sign(this.speed) * Math.min(v, hb * 4.5 * dt); }
+    const ez = this.driftEase || 0, si = Math.abs(input.steer || 0), glide = ez && si > 0.3 && this.throttle > 0.3 && this._dzT > 0 && Math.abs(beta) < 0.30; // 輔助：按著方向和油門時，穩定控制先不急著把車拉直
+    if (glide && Math.sign(input.steer) === dir) kick += si * cornering * 3.2 * ez;
+    if (ez && Math.abs(beta) > 0.34) this.yawVel *= Math.exp(-dt * 6); // 不會轉過頭
+    const hb = this.hand || 0; if (hb > 0.05) { kick += hb * Math.abs(this.steerAngle) * Math.min(1, v / 14) * (Math.abs(beta) < 0.75 ? 13 : 0); this.speed -= Math.sign(this.speed) * Math.min(v, hb * (ez ? 2.4 : 4.5) * dt); }
     this.yawVel += dir * kick * dt;
     const s = Math.min(1.4, Math.abs(beta) / 0.30);
     this.slide += ((v > 6 ? s : 0) - this.slide) * Math.min(1, dt * (s > this.slide ? 14 : 3.2));
     // 反打方向盤可以把車救回來；穩定控制會自動幫忙
     if (Math.abs(beta) > 0.05) {
       const counter = Math.sign(input.steer || 0) === -Math.sign(beta) ? Math.abs(input.steer) : 0;
-      this.yawVel += -Math.sign(beta) * Math.min(0.6, Math.abs(beta)) * (counter * 7.5 + (A.esc && hb < 0.05 ? 6.0 : 0)) * dt;
-      this.yawVel *= Math.exp(-dt * (counter * 2.6 + (A.esc && hb < 0.05 ? 3.0 : 0.4)));
-      if (A.esc && hb < 0.05 && Math.abs(beta) > 0.12) this.lateralSlip *= Math.exp(-dt * 3.2);
+      this.yawVel += -Math.sign(beta) * Math.min(0.6, Math.abs(beta)) * (counter * 7.5 + (A.esc && hb < 0.05 ? (glide ? 1.0 : 6.0) : 0)) * dt;
+      this.yawVel *= Math.exp(-dt * (counter * 2.6 + (A.esc && hb < 0.05 && !glide ? 3.0 : 0.4)));
+      if (A.esc && hb < 0.05 && !glide && Math.abs(beta) > 0.12) this.lateralSlip *= Math.exp(-dt * 3.2);
     }
     if (Math.abs(beta) > 0.16 && v > 14) { this.driftT += dt; this.driftDeg = Math.abs(beta) * 57.3; } else this.driftT = Math.max(0, this.driftT - dt * 3);
   }
