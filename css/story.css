@@ -114,3 +114,8 @@ svg.st { width: 24px; height: 24px; flex: none; } svg.st path { fill: var(--pape
 @media (max-height: 520px) and (orientation: landscape) { .cm-p .let { font-size: clamp(11px, min(1.62vw, 4.6vh), 18px); line-height: 1.55; } }
 /* 手機：任務小卡也改成半透明，不搶畫面 */
 .touch-on #hud:not(.split-active) .st-live.show { width: max-content; max-width: none; border: 0; border-left: 3px solid var(--yellow); background: linear-gradient(90deg, rgba(16, 20, 22, 0.58), rgba(16, 20, 22, 0.22)); color: #fff; padding: 2px 10px 3px 8px; white-space: nowrap; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); } .touch-on #hud:not(.split-active) .st-live :is(b, span) { color: inherit; } .touch-on #hud:not(.split-active) .st-live.good { border-left-color: #35c98a; } .touch-on #hud:not(.split-active) .st-live.bad { border-left-color: #ff5a52; }
+
+/* 從頭開始：平常只是一行小字，按下會再確認一次 */
+.st-top h2:has(+ .st-reset) { margin-right: 0; } .st-reset { margin-right: auto; font-weight: 600; } .st-reset[hidden] { display: block; visibility: hidden; }
+.st-res[data-kind="reset"] .res-in { width: min(560px, 100%); } .st-res[data-kind="reset"] h3 { font-size: 30px; } .rs-a { font-size: 18px; font-weight: 700; line-height: 1.6; margin-top: 12px; } .rs-b { font-size: 16px; line-height: 1.6; margin-top: 8px; }
+@media (max-height: 520px) and (orientation: landscape), (max-width: 600px) { .st-res[data-kind="reset"] h3 { font-size: 23px; } .rs-a { font-size: 16px; line-height: 1.5; margin-top: 6px; } .rs-b { font-size: 15px; line-height: 1.5; margin-top: 4px; } }

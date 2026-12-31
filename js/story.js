@@ -1,7 +1,7 @@
 // 故事模式「爺爺的疾風」：路線圖、漫畫、對話、比賽無線電、任務判定、星星與證物。
 // 文字內容都在 story_data.js；這裡只管流程：漫畫 → 賽前對話 → 比賽（任務＋無線電）→ 賽後對話 → 結算。
-import { CIRCUITS } from './config.js?v=pit15';
-import { CAST, STATIONS, WHY, CHAPTERS, EVIDENCE, ASK0, ASK_END, ENDING, END_STARS, NOT_YET, OPEN, CLOSING } from './story_data.js?v=pit15';
+import { CIRCUITS } from './config.js?v=pit16';
+import { CAST, STATIONS, WHY, CHAPTERS, EVIDENCE, ASK0, ASK_END, ENDING, END_STARS, NOT_YET, OPEN, CLOSING } from './story_data.js?v=pit16';
 
 const IMG = './images/story/', IV = 's2', SAVE = 'taichung_gp_story_v1', $ = (id) => document.getElementById(id);
 const FREE = ['selectedMode', 'selectedVehicleId', 'selectedLiveryIdx', 'selectedCircuitId', 'selectedLaps', 'selectedGrid', 'selectedDiff', 'selectedTireId', 'selectedAtmos'];
@@ -25,18 +25,18 @@ export class StoryMode {
 
   _build() {
     const el = $('story'); el.innerHTML = `
-      <header class="st-top"><button class="st-back" id="st-back">回首頁</button><h2>爺爺的疾風</h2>
+      <header class="st-top"><button class="st-back" id="st-back">回首頁</button><h2>爺爺的疾風</h2><button class="st-back st-reset" id="st-reset">從頭開始</button>
         <nav class="st-tabs"><button data-tab="map">路線圖</button><button data-tab="ev">證物板</button></nav><div class="st-total" id="st-total"></div></header>
       <div class="st-map"><div class="st-chart" id="st-chart"></div><aside class="st-card" id="st-card"></aside></div>
       <div class="st-ev" id="st-ev"></div>
       <div class="cm" id="cm"><div class="cm-page" id="cm-page"></div><button class="cm-next" id="cm-next" aria-label="下一格"></button><button class="cm-skip" id="cm-skip">跳過漫畫</button><div class="cm-hint" id="cm-hint"></div></div>`;
-    $('st-back').onclick = () => this.exit();
+    $('st-back').onclick = () => this.exit(); $('st-reset').onclick = () => this._askReset();
     el.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { this.tab = b.dataset.tab; this.render(); }; });
     $('cm-next').onclick = () => this._comicNext(); $('cm-skip').onclick = () => this._comicEnd();
     $('talk-next').onclick = () => this._talkNext(); $('talk-skip').onclick = () => this._talkEnd();
     window.addEventListener('keydown', (e) => {
       const talk = $('talk').classList.contains('show'), comic = $('cm').classList.contains('show'), panel = $('st-res').classList.contains('show'); if (!talk && !comic && !panel) return;
-      if (e.code === 'Tab') return; e.stopPropagation(); if (e.repeat) { e.preventDefault(); return; }
+      if (e.code === 'Tab') return; e.stopPropagation(); if (e.repeat) { e.preventDefault(); return; } if (panel && !talk && e.code === 'Escape' && $('st-res').dataset.kind === 'reset') { $('st-res').querySelector('.st-go').click(); return; }
       if (panel && !talk) { if ((e.code === 'Space' || e.code === 'Enter') && !$('st-res').contains(document.activeElement)) { e.preventDefault(); if (performance.now() - this._panelAt > 900) $('st-res').querySelector('.st-go').click(); } return; } e.preventDefault();
       if (e.code === 'Escape') { if (talk) this._talkEnd(); else this._comicEnd(); } else if (['Space', 'Enter', 'ArrowRight', 'KeyD', 'NumpadEnter'].includes(e.code)) { if (talk) this._talkNext(); else this._comicNext(); }
     }, true);
@@ -47,6 +47,19 @@ export class StoryMode {
   refreshCover() {
     const c = this.current(), s = STATIONS[Math.min(c, 8) - 1], e = $('s-story-next'), g = $('s-story-go'); if (!e) return;
     e.textContent = c > 8 ? (this.data.end ? `完結，★ ${this.total()}／24` : `還差一個信封，★ ${this.total()}／24`) : `第 ${s.n} 站　${s.name}`; g.textContent = c > 1 ? '繼續' : '開始';
+  }
+
+  // 清掉故事進度重來；最快圈速和自由玩的設定不動
+  played() { return !!this.data.seen || !!this.data.ev.length || Object.keys(this.data.ch).length > 0; }
+  _askReset() {
+    const c = this.current(), t = this.total(), at = c > 8 ? '八站都跑完' : `跑到第 ${c} 站`;
+    this._panel(`<h3>要從第 1 站重新開始嗎？</h3><p class="rs-a">你目前${at}，有 ${t} 顆星。星星、證物和解鎖的塗裝會全部清掉，清掉就找不回來。</p><p class="rs-b">最快圈速和自由玩的設定都會留著。只想重玩某一站的話，在路線圖點那一站就好。</p><div class="res-b"><button class="st-alt" id="rs-yes">清掉，從頭開始</button><button class="st-go" id="rs-no">先不要</button></div>`, 'reset');
+    $('rs-no').onclick = () => $('st-res').classList.remove('show'); $('rs-yes').onclick = () => this.reset();
+  }
+  reset() {
+    this.data = { ch: {}, ev: [] }; this._save(); this._tk = null; this.n = 0; this.res = null; this.ch = CHAPTERS[1]; this.tab = 'map'; this.sel = 1;
+    for (const o of [this.free, this.G]) if (o && ((this.G.vehicleSpec(o.selectedVehicleId).liveries[o.selectedLiveryIdx] || {}).story)) o.selectedLiveryIdx = 0; // 塗裝又鎖回去了
+    $('st-res').classList.remove('show'); this.refreshCover(); this.render();
   }
 
   // ---------- 進出 ----------
@@ -65,7 +78,7 @@ export class StoryMode {
   // ---------- 路線圖與證物板 ----------
   render() {
     const el = $('story'); el.dataset.tab = this.tab; el.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === this.tab));
-    $('st-total').innerHTML = `${star(1)}<b>${this.total()}</b><span>／24</span>`; if (this.tab === 'map') { this._map(); this._card(); } else this._evidence();
+    $('st-reset').hidden = !this.played(); $('st-total').innerHTML = `${star(1)}<b>${this.total()}</b><span>／24</span>`; if (this.tab === 'map') { this._map(); this._card(); } else this._evidence();
   }
   _map() {
     const pts = STATIONS.map((s) => XY(s.at)), cur = Math.min(this.current(), 8), d = COAST.map((c, i) => `${i ? 'L' : 'M'}${XY(c).map((v) => v.toFixed(1)).join(' ')}`).join('') + 'Z';

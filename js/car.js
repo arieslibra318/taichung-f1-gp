@@ -1,9 +1,9 @@
 // TAICHUNG GP — Blender GLB Model Bank, Livery Rig, Arcade-Sim F1 Physics & AI
 import * as THREE from '../vendor/three.module.js';
-import { VEHICLES, TIRES } from './config.js?v=pit15';
-import { ImpactFX, initBody, resetBody, stepBody, collideWall, recover, SURFACES } from './impact.js?v=pit15';
-import { bakeTemplate, assemble, farGeometry, CarBody } from './carbake.js?v=pit15';
-import { paintify, tyreMaterial, addWheelOverlays, makeBoost } from './carlook.js?v=pit15';
+import { VEHICLES, TIRES } from './config.js?v=pit16';
+import { ImpactFX, initBody, resetBody, stepBody, collideWall, recover, SURFACES } from './impact.js?v=pit16';
+import { bakeTemplate, assemble, farGeometry, CarBody } from './carbake.js?v=pit16';
+import { paintify, tyreMaterial, addWheelOverlays, makeBoost } from './carlook.js?v=pit16';
 
 // ==================== PROCEDURAL AAA AUTOMOTIVE PBR MATERIAL LAB ====================
 // Generates high-resolution metallic micro-flake clearcoat normals, 2x2 diagonal twill carbon weave,

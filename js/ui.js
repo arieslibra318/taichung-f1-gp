@@ -1,6 +1,6 @@
 // TAICHUNG GP — 介面：車庫三步驟、比賽畫面、觸控、設定
-import { VEHICLES, TIRES, CAM_MODES, DIFFICULTIES, CIRCUITS, RELAY_ORDER } from './config.js?v=pit15';
-import { ASSISTS } from './car.js?v=pit15';
+import { VEHICLES, TIRES, CAM_MODES, DIFFICULTIES, CIRCUITS, RELAY_ORDER } from './config.js?v=pit16';
+import { ASSISTS } from './car.js?v=pit16';
 
 const $ = (id) => document.getElementById(id);
 const memo = new Map();

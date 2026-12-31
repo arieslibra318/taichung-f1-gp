@@ -1,6 +1,6 @@
 // TAICHUNG GP — 車輛外觀細節：車漆髒污與刮痕、輪胎胎壁字、輪圈動態模糊、可動駕駛艙
 import * as THREE from '../vendor/three.module.js';
-import { U } from './realism.js?v=pit15';
+import { U } from './realism.js?v=pit16';
 
 // ==================== 車漆 ====================
 // 邊緣加深（清漆厚度感）；下半部會累積胎屑與灰塵；耐久越低刮痕越多。wear.value = (髒污, 刮痕, 亂數)
