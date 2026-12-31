@@ -1,7 +1,7 @@
 // 故事模式「爺爺的疾風」：路線圖、漫畫、對話、比賽無線電、任務判定、星星與證物。
 // 文字內容都在 story_data.js；這裡只管流程：漫畫 → 賽前對話 → 比賽（任務＋無線電）→ 賽後對話 → 結算。
-import { CIRCUITS } from './config.js?v=pit18';
-import { CAST, STATIONS, WHY, CHAPTERS, EVIDENCE, ASK0, ASK_END, ENDING, END_STARS, NOT_YET, OPEN, CLOSING } from './story_data.js?v=pit18';
+import { CIRCUITS } from './config.js?v=pit19';
+import { CAST, STATIONS, WHY, CHAPTERS, EVIDENCE, ASK0, ASK_END, ENDING, END_STARS, NOT_YET, OPEN, CLOSING } from './story_data.js?v=pit19';
 
 const IMG = './images/story/', IV = 's2', SAVE = 'taichung_gp_story_v1', $ = (id) => document.getElementById(id);
 const FREE = ['selectedMode', 'selectedVehicleId', 'selectedLiveryIdx', 'selectedCircuitId', 'selectedLaps', 'selectedGrid', 'selectedDiff', 'selectedTireId', 'selectedAtmos'];

@@ -2,17 +2,17 @@
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=pit18';
-import { TaichungCircuit } from './track.js?v=pit18';
-import { ModelBank, RaceVFX, Racer } from './car.js?v=pit18';
-import { Cockpit } from './carlook.js?v=pit18';
-import { GameUI, setText } from './ui.js?v=pit18';
-import { StoryMode } from './story.js?v=pit18';
-import { RaceAudio } from './audio.js?v=pit18';
-import { WORLD_ATMOS, skyEnvironment, U } from './realism.js?v=pit18';
-import { RoadMirror, MIRROR } from './mirror.js?v=pit18';
-import { PostFX } from './postfx.js?v=pit18';
-import { collideCars, loadMasses, resetBody } from './impact.js?v=pit18';
+import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=pit19';
+import { TaichungCircuit } from './track.js?v=pit19';
+import { ModelBank, RaceVFX, Racer } from './car.js?v=pit19';
+import { Cockpit } from './carlook.js?v=pit19';
+import { GameUI, setText } from './ui.js?v=pit19';
+import { StoryMode } from './story.js?v=pit19';
+import { RaceAudio } from './audio.js?v=pit19';
+import { WORLD_ATMOS, skyEnvironment, U } from './realism.js?v=pit19';
+import { RoadMirror, MIRROR } from './mirror.js?v=pit19';
+import { PostFX } from './postfx.js?v=pit19';
+import { collideCars, loadMasses, resetBody } from './impact.js?v=pit19';
 
 const PB_KEY = 'taichung_gp_pb_v1';
 const RELAY_PB_KEY = 'taichung_gp_relay_pb_v2';
@@ -641,7 +641,7 @@ class TaichungGPGame {
   // 手機載 720p，電腦載 1080p
   clipUrl(name) {
     const big = Math.max(screen.width, screen.height) * (window.devicePixelRatio || 1) >= 1900 && !matchMedia('(pointer: coarse)').matches;
-    return `./video/taichung_gp_${name}${big ? '' : '_720'}.mp4?v=pit18`;
+    return `./video/taichung_gp_${name}${big ? '' : '_720'}.mp4?v=pit19`;
   }
 
   // 影片視窗：競速片和故事片頭兩支，播完直接給下一步
@@ -649,7 +649,7 @@ class TaichungGPGame {
     const $ = (id) => document.getElementById(id), vid = $('promo-video'), modal = $('modal-promo'), race = clip === 'race';
     modal.classList.add('show'); $('v-end').classList.remove('show');
     modal.querySelectorAll('[data-clip]').forEach((b) => { b.classList.toggle('active', b.dataset.clip === clip); b.onclick = () => { if (b.dataset.clip !== clip) this.openPromoModal(b.dataset.clip); }; });
-    vid.poster = race ? './images/promo_poster.jpg?v=pit18' : './images/film_story.jpg?v=pit18'; $('v-end').style.backgroundImage = `url(${vid.poster})`;
+    vid.poster = race ? './images/promo_poster.jpg?v=pit19' : './images/film_story.jpg?v=pit19'; $('v-end').style.backgroundImage = `url(${vid.poster})`;
     const url = this.clipUrl(race ? 'race' : 'story_opening'); if (vid.getAttribute('src') !== url) vid.src = url; else if (vid.currentTime > 0) vid.currentTime = 0;
     const play = () => { $('v-end').classList.remove('show'); vid.play().catch(() => {}); };
     vid.onplay = () => $('v-end').classList.remove('show');
