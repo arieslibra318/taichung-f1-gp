@@ -2,17 +2,17 @@
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=pit16';
-import { TaichungCircuit } from './track.js?v=pit16';
-import { ModelBank, RaceVFX, Racer } from './car.js?v=pit16';
-import { Cockpit } from './carlook.js?v=pit16';
-import { GameUI, setText } from './ui.js?v=pit16';
-import { StoryMode } from './story.js?v=pit16';
-import { RaceAudio } from './audio.js?v=pit16';
-import { WORLD_ATMOS, skyEnvironment, U } from './realism.js?v=pit16';
-import { RoadMirror, MIRROR } from './mirror.js?v=pit16';
-import { PostFX } from './postfx.js?v=pit16';
-import { collideCars, loadMasses, resetBody } from './impact.js?v=pit16';
+import { VEHICLES, TIRES, AI_ROSTER, CAM_MODES, ATMOSPHERES, DIFFICULTIES, CIRCUITS, RELAY_ORDER, RELAY_POINTS } from './config.js?v=pit17';
+import { TaichungCircuit } from './track.js?v=pit17';
+import { ModelBank, RaceVFX, Racer } from './car.js?v=pit17';
+import { Cockpit } from './carlook.js?v=pit17';
+import { GameUI, setText } from './ui.js?v=pit17';
+import { StoryMode } from './story.js?v=pit17';
+import { RaceAudio } from './audio.js?v=pit17';
+import { WORLD_ATMOS, skyEnvironment, U } from './realism.js?v=pit17';
+import { RoadMirror, MIRROR } from './mirror.js?v=pit17';
+import { PostFX } from './postfx.js?v=pit17';
+import { collideCars, loadMasses, resetBody } from './impact.js?v=pit17';
 
 const PB_KEY = 'taichung_gp_pb_v1';
 const RELAY_PB_KEY = 'taichung_gp_relay_pb_v2';
