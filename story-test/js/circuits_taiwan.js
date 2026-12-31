@@ -3,7 +3,7 @@
 // Hualien-Taitung: 太魯閣峽谷 × 清水斷崖 (taroko_cliff) & 池上伯朗 × 三仙台跨海道 (taitung_coast)
 // Southern: 高雄亞灣 × 過港隧道海港賽 (kaohsiung_bay)
 import * as THREE from '../../vendor/three.module.js';
-import { mistMaterial, mountainMesh, dressMountain, groundMaterial, waterMaterial, addTetrapods } from './realism.js?v=pit11';
+import { mistMaterial, mountainMesh, dressMountain, groundMaterial, waterMaterial, addTetrapods } from './realism.js?v=pit14';
 
 function makeMarbleTexture() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 256;
@@ -402,16 +402,16 @@ export const EXTRA_CIRCUITS = {
       { id: 'tz',   name: '陶朱隱園',     x:  280, z:  -55, color: '#4ade80' },
     ],
     corners: [
-      { sFrac: 0.21, dir: 'R', name: '忠孝東路 × 松仁路口', action: '重煞右轉松仁路' },
-      { sFrac: 0.37, dir: 'R', name: '松仁路 × 信義路五段', action: '右轉直面台北 101' },
-      { sFrac: 0.56, dir: 'R', name: '台北 101 世貿廣場彎', action: '重煞右轉松智路' },
-      { sFrac: 0.66, dir: 'L', name: '信義香堤大道 S 彎', action: '高速左切市府廣場' },
-      { sFrac: 0.76, dir: 'R', name: '仁愛路 × 國父紀念館彎', action: '全油門出彎衝向大巨蛋' },
-      { sFrac: 0.91, dir: 'R', name: '光復南路 × 忠孝東路', action: '右轉進入大巨蛋主直道' },
+      { dir: 'R', name: '忠孝東路 × 松仁路口', action: '重煞右轉松仁路' },
+      { dir: 'R', name: '松仁路 × 信義路五段', action: '右轉直面台北 101' },
+      { dir: 'R', name: '台北 101 世貿廣場彎', action: '重煞右轉，馬上接左彎' },
+      { dir: 'L', name: '信義香堤大道 S 彎', action: '左彎，方向要快點換過來' },
+      { dir: 'R', name: '仁愛路 × 國父紀念館彎', action: '右彎，準備接最後一彎' },
+      { dir: 'R', name: '光復南路 × 忠孝東路', action: '右轉進入大巨蛋主直道' },
     ],
     drsZones: [
       { start: 0.015, end: 0.195, name: 'DRS 1 · 忠孝東路五段（大巨蛋 → 松仁路）' },
-      { start: 0.40,  end: 0.54,  name: 'DRS 2 · 信義路五段（直面台北 101）' },
+      { start: 0.505, end: 0.655, name: 'DRS 2 · 信義路五段（直面台北 101）' },
     ],
     sectorNames: [
       'S1 忠孝東路五段 · 台北大巨蛋',
@@ -420,9 +420,9 @@ export const EXTRA_CIRCUITS = {
     ],
     roadGantries: [
       { u: 0.165, zh: '忠孝東路五段 · DRS 1', en: 'ZHONGXIAO E. RD SEC. 5 · XINYI', bg: '#0b4f8c' },
-      { u: 0.28,  zh: '松仁路 · 信義計畫區', en: 'SONGREN RD · XINYI DISTRICT', bg: '#0a6e3d' },
-      { u: 0.45,  zh: '信義路五段 · 台北 101', en: 'XINYI RD SEC. 5 · TAIPEI 101', bg: '#0a6e3d' },
-      { u: 0.78,  zh: '仁愛路四段 · 國父紀念館', en: 'RENAI RD · SUN YAT-SEN HALL', bg: '#0b4f8c' },
+      { u: 0.30,  zh: '松仁路 · 信義計畫區', en: 'SONGREN RD · XINYI DISTRICT', bg: '#0a6e3d' },
+      { u: 0.515, zh: '信義路五段 · 台北 101', en: 'XINYI RD SEC. 5 · TAIPEI 101', bg: '#0a6e3d' },
+      { u: 0.792, zh: '仁愛路四段 · 國父紀念館', en: 'RENAI RD · SUN YAT-SEN HALL', bg: '#0b4f8c' },
     ],
     buildScenery(circuit) {
       const g = circuit.group;
@@ -538,13 +538,13 @@ export const EXTRA_CIRCUITS = {
       { id: 'pinglin', name: '坪林穿山隧道',   x: -365, z:  -65, color: '#4ade80' },
     ],
     corners: [
-      { sFrac: 0.21, dir: 'R', name: '北海岸濱海口 → 九份山壁', action: '重煞右轉上山道' },
-      { sFrac: 0.34, dir: 'R', name: '北宜第一髮夾彎', action: '重煞右切進九彎' },
-      { sFrac: 0.44, dir: 'L', name: '九彎十八拐 · 連續 S 彎 1', action: '左切防推頭！' },
-      { sFrac: 0.55, dir: 'R', name: '九彎十八拐 · 髮夾彎 2', action: '重煞右轉下切' },
-      { sFrac: 0.67, dir: 'L', name: '九彎十八拐 · 連續 S 彎 3', action: '左切進入坪林隧道' },
-      { sFrac: 0.80, dir: 'R', name: '坪林穿山隧道高速回切', action: '穿越山洞俯衝海岸線' },
-      { sFrac: 0.92, dir: 'R', name: '台 2 線海濱出口彎', action: '全油門衝向基隆嶼直道' },
+      { dir: 'R', name: '北海岸濱海口 → 九份山壁', action: '重煞右轉上山道' },
+      { dir: 'R', name: '北宜第一髮夾彎', action: '重煞右切進九彎' },
+      { dir: 'L', name: '九彎十八拐 · 連續 S 彎 1', action: '左切防推頭！' },
+      { dir: 'R', name: '九彎十八拐 · 髮夾彎 2', action: '重煞右轉下切' },
+      { dir: 'L', name: '九彎十八拐 · 連續 S 彎 3', action: '左髮夾，出彎馬上接右彎' },
+      { dir: 'R', name: '坪林穿山隧道高速回切', action: '右髮夾，出彎就進隧道' },
+      { dir: 'R', name: '台 2 線海濱出口彎', action: '全油門衝向基隆嶼直道' },
     ],
     drsZones: [
       { start: 0.015, end: 0.195, name: 'DRS 1 · 北海岸濱海高速道（遠眺基隆嶼）' },
@@ -661,12 +661,13 @@ export const EXTRA_CIRCUITS = {
       { id: 'bridge',  name: '太魯閣紅色鋼拱橋', x: -245, z:  185, color: '#ef4444' },
     ],
     corners: [
-      { sFrac: 0.20, dir: 'R', name: '蘇花清水斷崖海濱明隧道', action: '貼崖右彎直視太平洋' },
-      { sFrac: 0.36, dir: 'R', name: '太魯閣牌樓 → 峽谷入口', action: '穿過牌樓重煞入峽谷' },
-      { sFrac: 0.49, dir: 'L', name: '長春祠瀑布曲道', action: '左彎掠過長春飛瀑' },
-      { sFrac: 0.58, dir: 'R', name: '九曲洞大理石隧道彎', action: '大理石山洞內高速右切' },
-      { sFrac: 0.72, dir: 'R', name: '慈母紅色鋼拱橋出谷彎', action: '衝過紅拱橋全油門' },
-      { sFrac: 0.90, dir: 'R', name: '崇德海岸出口彎', action: '衝出峽谷進入太平洋 DRS' },
+      { dir: 'R', name: '蘇花清水斷崖海濱明隧道', action: '貼崖右彎直視太平洋' },
+      { dir: 'R', name: '太魯閣牌樓 → 峽谷入口', action: '過牌樓後重煞右彎' },
+      { dir: 'L', name: '九曲洞大理石隧道彎', action: '山洞裡左彎' },
+      { dir: 'R', name: '長春祠瀑布曲道', action: '出隧道接右彎' },
+      { dir: 'R', name: '慈母紅色鋼拱橋出谷彎', action: '長右彎，過橋再補油' },
+      { dir: 'R', name: '錦文大橋緩右彎', action: '輕帶方向就好' },
+      { dir: 'R', name: '崇德海岸出口彎', action: '衝出峽谷進入太平洋 DRS' },
     ],
     drsZones: [
       { start: 0.015, end: 0.19, name: 'DRS 1 · 崇德海濱直道（太平洋雙色海景）' },
@@ -821,14 +822,14 @@ export const EXTRA_CIRCUITS = {
       { id: 'tunnel',   name: '玉長海岸山脈隧道', x: -378, z:  -35, color: '#ffd016' },
     ],
     corners: [
-      { sFrac: 0.22, dir: 'R', name: '池上伯朗大道終點彎', action: '極速重煞右轉縱谷南段' },
-      { sFrac: 0.38, dir: 'R', name: '海岸山脈切出太平洋彎', action: '右轉進入台 11 線東海岸' },
-      { sFrac: 0.64, dir: 'R', name: '三仙台跨海大橋海角彎', action: '眺望八拱紅橋切入玉長隧道' },
-      { sFrac: 0.89, dir: 'R', name: '玉長隧道出口 → 伯朗大道', action: '衝出山洞全油門殺入稻田' },
+      { dir: 'R', name: '池上伯朗大道終點彎', action: '極速重煞右轉縱谷南段' },
+      { dir: 'R', name: '海岸山脈切出太平洋彎', action: '右轉進入台 11 線東海岸' },
+      { dir: 'R', name: '三仙台跨海大橋海角彎', action: '眺望八拱紅橋切入玉長隧道' },
+      { dir: 'R', name: '玉長隧道出口 → 伯朗大道', action: '出隧道右彎，回到稻田直道' },
     ],
     drsZones: [
       { start: 0.015, end: 0.205, name: 'DRS 1 · 池上伯朗大道（金黃稻田無電桿極速道）' },
-      { start: 0.42,  end: 0.60,  name: 'DRS 2 · 台 11 線三仙台太平洋海岸直道' },
+      { start: 0.495, end: 0.70,  name: 'DRS 2 · 台 11 線三仙台太平洋海岸直道' },
     ],
     sectorNames: [
       'S1 池上伯朗大道 · 金城武樹稻田',
@@ -837,7 +838,7 @@ export const EXTRA_CIRCUITS = {
     ],
     roadGantries: [
       { u: 0.165, zh: '池上伯朗大道 · 金城武樹', en: 'MR. BROWN BLVD · CHISHANG', bg: '#0a6e3d' },
-      { u: 0.46,  zh: '台 11 線東海岸 · 三仙台', en: 'EAST COAST HWY · SANXIANTAI', bg: '#0b5394' },
+      { u: 0.50,  zh: '台 11 線東海岸 · 三仙台', en: 'EAST COAST HWY · SANXIANTAI', bg: '#0b5394' },
       { u: 0.72,  zh: '台 30 線 · 前方玉長海岸山脈隧道', en: 'YUCHANG MOUNTAIN TUNNEL AHEAD', bg: '#0a6e3d' },
     ],
     buildScenery(circuit) {
@@ -992,15 +993,14 @@ export const EXTRA_CIRCUITS = {
       { id: 'tunnel',  name: '高雄過港海底隧道', x:   45, z:  228, color: '#00e5ff' },
     ],
     corners: [
-      { sFrac: 0.21, dir: 'R', name: '亞洲新灣區 × 85 大樓海濱彎', action: '重煞右轉繞行 85 大樓' },
-      { sFrac: 0.37, dir: 'R', name: '前鎮貨櫃碼頭 → 過港隧道口', action: '重煞右切潛入過港海底隧道' },
-      { sFrac: 0.62, dir: 'R', name: '旗津出隧道海風回頭彎', action: '衝出海底隧道右切愛河灣' },
-      { sFrac: 0.78, dir: 'R', name: '駁二特區 × 高流中心高速彎', action: '全油門掠過高流蜂巢光牆' },
-      { sFrac: 0.91, dir: 'R', name: '大港橋港濱終點直道彎', action: '全速衝刺亞洲新灣區 DRS' },
+      { dir: 'R', name: '亞洲新灣區 × 85 大樓海濱彎', action: '重煞右轉繞行 85 大樓' },
+      { dir: 'R', name: '前鎮貨櫃碼頭 → 過港隧道口', action: '重煞右彎，彎中就進隧道' },
+      { dir: 'R', name: '旗津海風回頭彎', action: '出隧道後右彎，切向愛河灣' },
+      { dir: 'R', name: '大港橋港濱終點直道彎', action: '全速衝刺亞洲新灣區 DRS' },
     ],
     drsZones: [
       { start: 0.015, end: 0.195, name: 'DRS 1 · 亞洲新灣區海景直道（大港橋 → 85 大樓）' },
-      { start: 0.46,  end: 0.58,  name: 'DRS 2 · 高雄過港海底隧道極速管段' },
+      { start: 0.49,  end: 0.62,  name: 'DRS 2 · 高雄過港海底隧道極速管段' },
     ],
     sectorNames: [
       'S1 亞洲新灣區 · 大港橋／高流中心',
@@ -1010,7 +1010,7 @@ export const EXTRA_CIRCUITS = {
     roadGantries: [
       { u: 0.165, zh: '高雄亞洲新灣區 · 85 大樓', en: 'ASIA NEW BAY AREA · 85 SKY TOWER', bg: '#0b4f8c' },
       { u: 0.40,  zh: '高雄港務 · 前方過港海底隧道', en: 'KAOHSIUNG CROSS-HARBOR TUNNEL', bg: '#0e7490' },
-      { u: 0.78,  zh: '愛河灣 · 高雄流行音樂中心', en: 'LOVE RIVER BAY · MUSIC CENTER', bg: '#0b4f8c' },
+      { u: 0.83,  zh: '愛河灣 · 高雄流行音樂中心', en: 'LOVE RIVER BAY · MUSIC CENTER', bg: '#0b4f8c' },
     ],
     buildScenery(circuit) {
       const g = circuit.group;
@@ -1208,16 +1208,16 @@ export const EXTRA_CIRCUITS = {
       { id: 'west9',   name: '下山魔鬼 5 連髮夾', x: -135, z:   55, color: '#ef4444' },
     ],
     corners: [
-      { sFrac: 0.168, dir: 'R', name: '第 1 拐 · 礁溪上山起點髮夾',   action: '重煞右切開始陡坡爬升！' },
-      { sFrac: 0.251, dir: 'L', name: '第 2 拐 · 蘭陽山壁 180° 左髮夾', action: '大角度左髮夾防內側刮牆' },
-      { sFrac: 0.329, dir: 'R', name: '第 3 拐 · 絕壁太平洋右髮夾',   action: '重煞右轉 · 海拔 +36m' },
-      { sFrac: 0.410, dir: 'L', name: '第 4 拐 · 雲海之巔左髮夾',     action: '穿過雲海層陡升攻頂！' },
-      { sFrac: 0.463, dir: 'R', name: '第 5 拐 · 石牌縣界山頂彎',     action: '衝上 +60m 最高點觀景稜線！' },
-      { sFrac: 0.609, dir: 'R', name: '第 6 拐 · 魔鬼下坡首發髮夾',   action: '下坡重力加速 · 提早重煞右切！' },
-      { sFrac: 0.684, dir: 'L', name: '第 7 拐 · 頭城斷崖左髮夾',     action: '俯衝左切 · 嚴防高速推頭！' },
-      { sFrac: 0.775, dir: 'R', name: '第 8 拐 · 九彎雙疊右髮夾',     action: '180° 陡降右髮夾！' },
-      { sFrac: 0.849, dir: 'L', name: '第 9 拐 · 坪林峽谷最終髮夾',   action: '最後左髮夾切入穿山隧道！' },
-      { sFrac: 0.955, dir: 'R', name: '礁溪平原終點回頭彎',           action: '衝出山洞全油門殺向終點！' },
+      { dir: 'R', name: '第 1 拐 · 礁溪上山起點髮夾',   action: '重煞右切開始陡坡爬升！' },
+      { dir: 'L', name: '第 2 拐 · 蘭陽山壁 180° 左髮夾', action: '大角度左髮夾防內側刮牆' },
+      { dir: 'R', name: '第 3 拐 · 絕壁太平洋右髮夾',   action: '重煞右轉 · 海拔 +36m' },
+      { dir: 'L', name: '第 4 拐 · 雲海之巔左髮夾',     action: '穿過雲海層陡升攻頂！' },
+      { dir: 'R', name: '第 5 拐 · 石牌縣界山頂彎',     action: '衝上 +60m 最高點觀景稜線！' },
+      { dir: 'R', name: '第 6 拐 · 魔鬼下坡首發髮夾',   action: '下坡重力加速 · 提早重煞右切！' },
+      { dir: 'L', name: '第 7 拐 · 頭城斷崖左髮夾',     action: '俯衝左切 · 嚴防高速推頭！' },
+      { dir: 'R', name: '第 8 拐 · 九彎雙疊右髮夾',     action: '180° 陡降右髮夾！' },
+      { dir: 'L', name: '第 9 拐 · 坪林峽谷最終髮夾',   action: '最後左髮夾切入穿山隧道！' },
+      { dir: 'R', name: '礁溪平原終點回頭彎',           action: '衝出山洞全油門殺向終點！' },
     ],
     drsZones: [
       { start: 0.015, end: 0.150, name: 'DRS 1 · 礁溪蘭陽主直道（起跑線 → 第 1 拐）' },
@@ -1405,11 +1405,12 @@ export const EXTRA_CIRCUITS = {
       { id: 'rainbow',   name: '西瀛虹橋花火',   x: -428, z:  -65, color: '#ff6b4a' },
     ],
     corners: [
-      { sFrac: 0.250, dir: 'R', name: '白沙通梁彎 → 澎湖跨海大橋',   action: '高速右切衝進跨海拱門！' },
-      { sFrac: 0.432, dir: 'R', name: '西嶼橋頭出橋彎',               action: '下橋重煞右轉進入西嶼島' },
-      { sFrac: 0.584, dir: 'L', name: '大菓葉柱狀玄武岩 S 彎',       action: '貼崖左切玄武岩海景彎！' },
-      { sFrac: 0.758, dir: 'R', name: '漁翁島白色燈塔海角彎',         action: '繞過純白燈塔衝上西瀛虹橋' },
-      { sFrac: 0.944, dir: 'R', name: '中屯風車海濱終點彎',           action: '全油門出彎殺回通梁 DRS 直道！' },
+      { dir: 'R', name: '白沙通梁彎 → 澎湖跨海大橋',   action: '高速右切衝進跨海拱門！' },
+      { dir: 'R', name: '西嶼橋頭出橋彎',               action: '下橋重煞右轉進入西嶼島' },
+      { dir: 'R', name: '大菓葉海岸緩右彎', action: '先右後左，別太早切' },
+      { dir: 'L', name: '大菓葉柱狀玄武岩 S 彎',       action: '貼崖左切玄武岩海景彎！' },
+      { dir: 'R', name: '漁翁島白色燈塔海角彎',         action: '繞過純白燈塔衝上西瀛虹橋' },
+      { dir: 'R', name: '中屯風車海濱終點彎',           action: '全油門出彎殺回通梁 DRS 直道！' },
     ],
     drsZones: [
       { start: 0.015, end: 0.215, name: 'DRS 1 · 白沙通梁海堤大道（中屯風車 → 跨海大橋）' },
@@ -1423,7 +1424,7 @@ export const EXTRA_CIRCUITS = {
     roadGantries: [
       { u: 0.195, zh: '縣道 203 · 前方澎湖跨海大橋', en: 'PENGHU GREAT BRIDGE AHEAD · BAISHA → XIYU', bg: '#057a70' },
       { u: 0.525, zh: '西嶼大菓葉 · 柱狀玄武岩海岸', en: 'DAGUOYE COLUMNAR BASALT CLIFFS', bg: '#0b4f8c' },
-      { u: 0.790, zh: '西瀛虹橋 · 右眺雙心石滬海灣', en: 'XIYING RAINBOW BRIDGE · TWIN HEARTS WEIR', bg: '#0b4f8c' },
+      { u: 0.805, zh: '西瀛虹橋 · 右眺雙心石滬海灣', en: 'XIYING RAINBOW BRIDGE · TWIN HEARTS WEIR', bg: '#0b4f8c' },
     ],
     buildScenery(circuit) {
       const g = circuit.group;

@@ -1,11 +1,11 @@
 // TAICHUNG GP — High-Fidelity Real Taichung 7th Redevelopment Zone Circuit
 // Real Compass: North = -Z (臺灣大道三段), South = +Z (市政路), West = -X (朝富路/秋紅谷), East = +X (文心路/中捷綠線)
 import * as THREE from '../../vendor/three.module.js';
-import { EXTRA_CIRCUITS } from './circuits_taiwan.js?v=pit11';
+import { EXTRA_CIRCUITS } from './circuits_taiwan.js?v=pit14';
 import {
   createSky, setSkyAtmos, WORLD_ATMOS, U, rng, roadMaterial, groundMaterial, barrierMaterial, tyreStackGeometry, facadeMaterial,
   plant, plantGrass, facadeBox, addShophouses, addFlags, addFarRanges, instanced, concreteTex,
-} from './realism.js?v=pit11';
+} from './realism.js?v=pit14';
 
 export class TaichungCircuit {
   constructor(scene, gltfLoader, circuitId = 'taichung') {
@@ -77,12 +77,12 @@ export class TaichungCircuit {
         { id: 'council',  name: '臺中市議會',     x:  295, z:  122, color: '#c084fc' },
       ];
       this.corners = [
-        { sFrac: 0.21, dir: 'R', name: '臺灣大道 × 文心路口 (中捷市政府站)', action: '重煞右轉文心路' },
-        { sFrac: 0.37, dir: 'R', name: '文心路 × 市政路口 (臺中市議會)', action: '右轉進入 60 米市政路' },
-        { sFrac: 0.55, dir: 'R', name: '市政路 × 惠來路二段 (夏綠地綠園道)', action: '右轉直攻國家歌劇院' },
-        { sFrac: 0.68, dir: 'L', name: '臺中國家歌劇院曲牆廣場', action: '繞行歌劇院水舞彎' },
-        { sFrac: 0.80, dir: 'R', name: '朝富路 × 秋紅谷生態公園', action: '湖畔高速右彎' },
-        { sFrac: 0.92, dir: 'R', name: '朝富路 × 臺灣大道三段', action: '全油門衝線 DRS 1' },
+        { dir: 'R', name: '臺灣大道 × 文心路口 (中捷市政府站)', action: '重煞右轉文心路' },
+        { dir: 'R', name: '文心路 × 市政路口 (臺中市議會)', action: '右轉進入 60 米市政路' },
+        { dir: 'R', name: '市政路 × 惠來路二段 (夏綠地綠園道)', action: '右轉直攻國家歌劇院' },
+        { dir: 'L', name: '臺中國家歌劇院曲牆廣場', action: '繞行歌劇院水舞彎' },
+        { dir: 'R', name: '朝富路 × 秋紅谷生態公園', action: '湖畔高速右彎' },
+        { dir: 'R', name: '朝富路 × 臺灣大道三段', action: '全油門衝線 DRS 1' },
       ];
       this.drsZones = [
         { start: 0.015, end: 0.195, name: 'DRS 1 · 臺灣大道三段（新光遠百 → 市政府）' },
@@ -103,6 +103,7 @@ export class TaichungCircuit {
 
     this._buildSkyDome();
     this._buildRealTaichungSpline(extra);
+    this.corners = this._locateCorners(this.corners);
     this._computeMinimapBounds();
     this._buildGroundAndBoulevards();
     U.uLampV.value = (14 / this.sampleCount) * (this.totalLength / 18);
@@ -463,17 +464,32 @@ export class TaichungCircuit {
     return 2;
   }
 
-  getUpcomingCorner(u) {
-    let best = null, bestDelta = 1;
-    for (const c of this.corners) {
-      let d = c.sFrac - u;
-      if (d < 0) d += 1;
-      if (d > 0.004 && d < 0.085 && d < bestDelta) {
-        bestDelta = d;
-        best = { ...c, distM: Math.round(d * this.totalLength) };
-      }
+  // 彎道的位置與左右一律由賽道實際曲率算出；circuits 裡的清單只提供「依序」的名稱。
+  // 路標、距離牌、畫面上方的轉彎提示都用這一份，所以不會再和路形對不上。
+  _locateCorners(named) {
+    const N = this.sampleCount, L = this.totalLength, ds = L / N, w = Math.max(1, Math.round(8 / ds)), K = [];
+    for (let i = 0; i < N; i++) { let a = 0; for (let j = -w; j <= w; j++) a += this.samples[(i + j + N) % N].curvature; K.push(a / (2 * w + 1)); }
+    let segs = [], cur = null;
+    for (let i = 0; i < N; i++) {
+      const d = Math.abs(K[i]) > 0.0022 ? Math.sign(K[i]) : 0; if (!d) { cur = null; continue; }
+      if (!cur || cur.d !== d) { cur = { d, a: i, b: i, turn: 0, k: 0, p: i }; segs.push(cur); }
+      cur.b = i; cur.turn += Math.abs(K[i]) * ds; if (Math.abs(K[i]) > cur.k) { cur.k = Math.abs(K[i]); cur.p = i; }
     }
-    return best;
+    segs = segs.reduce((o, c) => { const q = o[o.length - 1]; if (q && q.d === c.d && (c.a - q.b) * ds < 40) { q.b = c.b; q.turn += c.turn; if (c.k > q.k) { q.k = c.k; q.p = c.p; } } else o.push(c); return o; }, []).filter((c) => c.turn > 0.31);
+    const dirs = segs.map((c) => (c.d > 0 ? 'R' : 'L')), match = named.length === segs.length && named.every((c, i) => c.dir === dirs[i]);
+    if (!match) console.warn(`[track] ${this.circuitId} 的彎道名稱與實際路形不符`, dirs.join(''), named.map((c) => c.dir).join(''));
+    return segs.map((c, i) => ({ dir: dirs[i], name: match ? named[i].name : `第 ${i + 1} 彎`, action: match ? named[i].action : (dirs[i] === 'R' ? '右彎' : '左彎'), entry: c.a / N, apex: c.p / N, exit: c.b / N, sFrac: c.p / N, deg: Math.round(c.turn * 57.3) }));
+  }
+
+  getUpcomingCorner(u) {
+    const L = this.totalLength, range = Math.max(280, L * 0.085); let best = null, bestM = range, here = null;
+    for (const c of this.corners) {
+      if (u >= c.entry && u <= c.apex) return { ...c, distM: 0 };
+      if (u > c.apex && u <= c.exit) here = c;
+      const d = (((c.entry - u) % 1) + 1) % 1 * L; if (d < bestM) { bestM = d; best = c; }
+    }
+    if (here && (!best || bestM > 90)) return { ...here, distM: 0 }; // 還在彎裡，下一個彎也還遠，就維持目前這個方向
+    return best ? { ...best, distM: Math.round(bestM) } : null;
   }
 
   _makeSignTexture(titleZh, titleEn, bgColor = '#0a6e3d', subTag = '臺中七期 · TAICHUNG GP', withArrows = false) {
@@ -1093,7 +1109,7 @@ export class TaichungCircuit {
       leg.position.set(sx, 3.7, 0);
       exitGroup.add(leg);
     }
-    const exitSignTex = this._makeSignTexture('PIT EXIT ↗', 'MERGE TO MAIN CIRCUIT', '#0b5394', '全油門匯入賽道');
+    const exitSignTex = this._makeSignTexture('↖ PIT EXIT', 'MERGE TO MAIN CIRCUIT', '#0b5394', '向左匯入賽道');
     const exitSign = new THREE.Mesh(new THREE.PlaneGeometry(gantryHalfSpan * 2.0, 1.8), new THREE.MeshBasicMaterial({ map: exitSignTex, side: THREE.DoubleSide }));
     exitSign.position.set(0, 6.8, 0);
     exitGroup.add(exitSign);
@@ -1216,12 +1232,12 @@ export class TaichungCircuit {
       }
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
     };
-    const chevR = new THREE.MeshBasicMaterial({ map: makeChevTex('R'), side: THREE.DoubleSide });
-    const chevL = new THREE.MeshBasicMaterial({ map: makeChevTex('L'), side: THREE.DoubleSide });
+    const chevR = new THREE.MeshBasicMaterial({ map: makeChevTex('R') });
+    const chevL = new THREE.MeshBasicMaterial({ map: makeChevTex('L') });
     const postMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.65, roughness: 0.35 });
     const bGeo = new THREE.PlaneGeometry(1.9, 1.2);
     const bPostGeo = new THREE.CylinderGeometry(0.06, 0.08, 2.35, 6);
-    const cGeo = new THREE.PlaneGeometry(4.6, 1.15);
+    const cGeo = new THREE.PlaneGeometry(6.4, 1.6);
 
     // Helper: ensure a candidate world point never intrudes near ANY non-adjacent track segment (e.g. tight 9-bends switchbacks!)
     const isClearOfOtherTrack = (pt, selfU) => {
@@ -1241,13 +1257,17 @@ export class TaichungCircuit {
     const inPitOpening = (u, side) =>
       side === 1 && u >= this.pitLane.entryStart - 0.012 && u <= this.pitLane.exitEnd + 0.012;
 
+    const inCorner = (u) => this.corners.some((c) => u > c.entry - 0.001 && u < c.exit + 6 / this.totalLength);
+    const chevBack = new THREE.MeshStandardMaterial({ color: 0x3d444b, metalness: 0.4, roughness: 0.6 });
+    const inst = { R: [], L: [], B: [] };
     for (const corner of this.corners) {
-      const apexS = corner.sFrac * this.totalLength;
+      const entryS = corner.entry * this.totalLength, exitS = corner.exit * this.totalLength;
       const outerSide = corner.dir === 'R' ? -1 : 1; // Outer wall approaching corner
 
       // 1. FIA 150m / 100m / 50m Braking Distance Boards — placed STRICTLY OUTSIDE the ±10.95m barrier & catch-fence!
       for (const dist of [150, 100, 50]) {
-        const f = this.getFrameAtS(apexS - dist);
+        const f = this.getFrameAtS(entryS - dist);
+        if (inCorner(f.u)) continue; // 還在上一個彎裡就不放，免得以為是在講這個彎
         // Never jut perpendicular boards into tunnels/galleries or across the right-side Pit Lane opening!
         if (this.isInTunnel(f.u, 0.009) || inPitOpening(f.u, outerSide)) continue;
         // Center at ±12.45m with 1.9m width -> inner edge at ±11.50m (> 0.55m outside the ±10.95m barrier wall!)
@@ -1267,9 +1287,10 @@ export class TaichungCircuit {
         this.group.add(boardGrp);
       }
 
-      // 2. Modular Flush Wall-Parallel Curving Corner Chevron Panels (4 panels hugging the outer barrier — 0.00m road intrusion!)
-      for (const offM of [-24, -10, 4, 18]) {
-        const fa = this.getFrameAtS(apexS + offM);
+      // 2. 箭頭牌：沿整個彎的外側護欄，從入彎排到出彎前
+      const span = Math.max(24, exitS - entryS - 6), panels = Math.max(3, Math.min(10, Math.round(span / 11)));
+      for (let k = 0; k < panels; k++) {
+        const fa = this.getFrameAtS(entryS + 2 + (span * k) / panels);
         if (inPitOpening(fa.u, outerSide)) continue;
         const inTun = this.isInTunnel(fa.u, 0.006);
         // Inside tunnels/galleries: flush right along the outer concrete barrier face (±10.86m, clear of cars & gallery pillars!)
@@ -1279,14 +1300,18 @@ export class TaichungCircuit {
         if (!inTun && !isClearOfOtherTrack(pa, fa.u)) continue;
 
         const chev = new THREE.Mesh(cGeo, corner.dir === 'R' ? chevR : chevL);
-        chev.position.set(pa.x, fa.pos.y + (inTun ? 1.72 : 1.78), pa.z);
+        chev.position.set(pa.x, fa.pos.y + (inTun ? 1.95 : 2.05), pa.z);
         chev.rotation.order = 'YXZ';
         const yaw = Math.atan2(-fa.tan.x, -fa.tan.z);
         // Align panel TANGENT to outer wall so front face points inward toward the road & arrows flow forward into the turn!
         chev.rotation.y = yaw + (outerSide === -1 ? Math.PI / 2 : -Math.PI / 2);
         chev.rotation.z = outerSide === -1 ? (fa.pitch || 0) : -(fa.pitch || 0);
-        this.group.add(chev);
+        const chevB = new THREE.Mesh(cGeo, chevBack); chevB.position.copy(chev.position).addScaledVector(fa.right, outerSide * 0.03); chevB.rotation.copy(chev.rotation); chevB.rotation.y += Math.PI; chevB.rotation.z = -chev.rotation.z; // 背面素面：從隔壁路段看過來不會看到反向箭頭
+        chev.updateMatrix(); chevB.updateMatrix(); (corner.dir === 'R' ? inst.R : inst.L).push(chev.matrix.clone()); inst.B.push(chevB.matrix.clone());
       }
+    }
+    for (const [k, mat] of [['R', chevR], ['L', chevL], ['B', chevBack]]) if (inst[k].length) { // 全部箭頭牌只用三次繪製
+      const im = new THREE.InstancedMesh(cGeo, mat, inst[k].length); inst[k].forEach((m, i) => im.setMatrixAt(i, m)); im.computeBoundingSphere(); this.group.add(im);
     }
   }
 
@@ -1629,7 +1654,7 @@ export class TaichungCircuit {
       { u: 0.25, zh: '文心路二段 · 台中捷運綠線', en: 'WENXIN RD SEC. 2  ·  MRT GREEN LINE', bg: '#0a6e3d' },
       { u: 0.43, zh: '市政路 60米林蔭道 · DRS 2', en: 'SHIZHENG RD  ·  NATIONAL THEATER', bg: '#0a6e3d' },
       { u: 0.60, zh: '惠來路二段 · 臺中國家歌劇院', en: 'NATIONAL TAICHUNG THEATER', bg: '#0b5394' },
-      { u: 0.84, zh: '朝富路 · 秋紅谷生態公園', en: 'CHAOFU RD  ·  MAPLE GARDEN', bg: '#0a6e3d' },
+      { u: 0.85, zh: '朝富路 · 秋紅谷生態公園', en: 'CHAOFU RD  ·  MAPLE GARDEN', bg: '#0a6e3d' },
     ];
     for (const rg of roadGantries) {
       const f = this.getFrameAtS(rg.u * this.totalLength);

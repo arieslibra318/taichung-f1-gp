@@ -1,7 +1,7 @@
 // TAICHUNG GP — 碰撞模組
 // 單位一律 m、kg、s。車身是 2D 剛體（前進、側滑、自轉），再疊一組懸吊彈簧做俯仰、側傾、彈跳。
 import * as THREE from '../../vendor/three.module.js';
-import { SmokeFX } from './smoke.js?v=pit11';
+import { SmokeFX } from './smoke.js?v=pit14';
 
 // 材質值採 SimReady 的欄位（staticFriction / dynamicFriction / restitution），數值為模擬起始值，非量測
 export const SURFACES = {

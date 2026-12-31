@@ -303,6 +303,15 @@ export const VEHICLES = [
       { name: '抹茶綠', color: '#5f7f4a', badge: '#e9e4d2' },
       { name: '水色', color: '#6fa7c4', badge: '#c8321c' },
       { name: '山吹黃', color: '#e5a50f', badge: '#23262b' },
+      // 故事模式獎勵：完成第 n 站後才會出現在車庫
+      { name: '信義霓虹', color: '#d63a7a', badge: '#e9e4d2', story: 1 },
+      { name: '北海岸灰', color: '#74878f', badge: '#f0b51c', story: 2 },
+      { name: '山道深綠', color: '#1d5038', badge: '#f0b51c', story: 3 },
+      { name: '燕子口銀', color: '#a9b2b6', badge: '#c8321c', story: 4 },
+      { name: '太平洋藍', color: '#1a5a9e', badge: '#e9e4d2', story: 5 },
+      { name: '港都橘', color: '#e8661f', badge: '#23262b', story: 6 },
+      { name: '玄武岩黑', color: '#1c1f22', badge: '#e5a50f', story: 7 },
+      { name: '終點紅', color: '#a81420', badge: '#e5a50f', story: 8 },
     ],
   },
   {

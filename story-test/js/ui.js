@@ -1,6 +1,6 @@
 // TAICHUNG GP — 介面：車庫三步驟、比賽畫面、觸控、設定
-import { VEHICLES, TIRES, CAM_MODES, DIFFICULTIES, CIRCUITS, RELAY_ORDER } from './config.js?v=pit11';
-import { ASSISTS } from './car.js?v=pit11';
+import { VEHICLES, TIRES, CAM_MODES, DIFFICULTIES, CIRCUITS, RELAY_ORDER } from './config.js?v=pit14';
+import { ASSISTS } from './car.js?v=pit14';
 
 const $ = (id) => document.getElementById(id);
 const memo = new Map();
@@ -62,7 +62,7 @@ export class GameUI {
     setText('car-name', spec.name); setText('car-sub', spec.subtitle); setText('car-desc', spec.desc);
     for (const [k, id] of [['speed', 'speed'], ['accel', 'accel'], ['handling', 'hand'], ['aero', 'aero']]) { $(`stat-${id}`).style.width = `${spec.stats[k]}%`; setText(`stat-${id}-v`, spec.stats[k]); }
     const w = $('livery-swatches'); w.innerHTML = '';
-    spec.liveries.forEach((l, i) => { const b = document.createElement('button'); b.className = `swatch ${i === liveryIdx ? 'active' : ''}`; b.title = l.name; b.setAttribute('aria-label', l.name); b.style.background = l.glow ? `linear-gradient(135deg, ${l.color} 55%, ${l.glow} 55%)` : l.color; b.onclick = () => this.G._showGarageVehicle(spec.id, i, this.G.selectedTireId); w.appendChild(b); });
+    spec.liveries.forEach((l, i) => { if (l.story && !(this.G.story && this.G.story.paintOpen(l.story))) return; const b = document.createElement('button'); b.className = `swatch ${i === liveryIdx ? 'active' : ''}`; b.title = l.name; b.setAttribute('aria-label', l.name); b.style.background = l.glow ? `linear-gradient(135deg, ${l.color} 55%, ${l.glow} 55%)` : l.color; b.onclick = () => this.G._showGarageVehicle(spec.id, i, this.G.selectedTireId); w.appendChild(b); });
     setText('livery-name', (spec.liveries[liveryIdx] || spec.liveries[0]).name);
     $('btn-toggle-doors').classList.toggle('hidden', !spec.hasDoors); $('btn-toggle-doors').classList.remove('active'); $('btn-toggle-drs').classList.remove('active'); this.summary();
   }
@@ -172,8 +172,8 @@ export class GameUI {
     this._trend(delta, dt);
     for (let i = 0; i < 3; i++) { const s = p.sectorTimes[i]; setCls(`sec-${i + 1}`, `sec ${s ? (s.isBest ? 'purple' : 'green') : ''}`); setText(`sec-${i + 1}`, s ? s.time.toFixed(1) : `S${i + 1}`); }
     // 儀表
-    setText('dash-speed', Math.max(0, Math.round(p.speed * 3.6))); setText('dash-gear', p.gear === 0 ? 'R' : p.gear); setCls('dash-gear', p.rpmRatio > 0.93 ? 'gear shift' : 'gear');
-    const lit = Math.round(p.rpmRatio * 16); if (lit !== this._lit) { this._lit = lit; this.revs.forEach((e, i) => { e.className = i < lit ? (i > 13 ? 'on max' : (i > 10 ? 'on hi' : 'on')) : ''; }); }
+    setText('dash-speed', Math.max(0, Math.round(p.speed * 3.6))); setText('dash-gear', p.gear === 0 ? 'R' : p.gear); setCls('dash-gear', p.rpmRatio > 0.965 ? 'gear shift' : 'gear');
+    const lit = Math.round(Math.max(0, (p.rpmRatio - 0.5) / 0.5) * 16); if (lit !== this._lit) { this._lit = lit; this.revs.forEach((e, i) => { e.className = i < lit ? (i > 13 ? 'on max' : (i > 10 ? 'on hi' : 'on')) : ''; }); }
     for (const [k, v] of [['abs', p.absOn], ['tcs', p.tcsOn], ['esc', ASSISTS.esc && p.slide > 0.35 ? 1 : 0]]) $(`lamp-${k}`).classList.toggle('on', v > 0.2);
     setCss('in-steer', 'transform', `translateX(${Math.round(-p.steerAngle * 108)}px)`); setCss('in-gas', 'transform', `scaleX(${p.throttle.toFixed(2)})`); setCss('in-brk', 'transform', `scaleX(${p.brake.toFixed(2)})`);
     setCls('flag-drs', `flag ${pitLim ? 'pit' : (p.drsOpen ? 'open' : (p.drsAvailable ? 'avail' : ''))}`); setText('flag-drs', pitLim ? '限速 140' : (p.drsOpen ? 'DRS 開' : 'DRS')); { const L = this.latch, sc = G.simCtrl; if (L.drs && (!p.drsAvailable || p.brake > 0.1)) L.drs = sc.drs = false; if (L.ers && (p.ersEnergy < 2.6 || p.brake > 0.1)) L.ers = sc.ers = false; } $('t-drs').classList.toggle('avail', !!p.drsAvailable && !p.drsOpen); $('t-drs').classList.toggle('open', !!p.drsOpen); $('t-ers').classList.toggle('on', !!p.ersActive);

@@ -1,9 +1,9 @@
 // TAICHUNG GP — Blender GLB Model Bank, Livery Rig, Arcade-Sim F1 Physics & AI
 import * as THREE from '../../vendor/three.module.js';
-import { VEHICLES, TIRES } from './config.js?v=pit11';
-import { ImpactFX, initBody, resetBody, stepBody, collideWall, recover, SURFACES } from './impact.js?v=pit11';
-import { bakeTemplate, assemble, farGeometry, CarBody } from './carbake.js?v=pit11';
-import { paintify, tyreMaterial, addWheelOverlays, makeBoost } from './carlook.js?v=pit11';
+import { VEHICLES, TIRES } from './config.js?v=pit14';
+import { ImpactFX, initBody, resetBody, stepBody, collideWall, recover, SURFACES } from './impact.js?v=pit14';
+import { bakeTemplate, assemble, farGeometry, CarBody } from './carbake.js?v=pit14';
+import { paintify, tyreMaterial, addWheelOverlays, makeBoost } from './carlook.js?v=pit14';
 
 // ==================== PROCEDURAL AAA AUTOMOTIVE PBR MATERIAL LAB ====================
 // Generates high-resolution metallic micro-flake clearcoat normals, 2x2 diagonal twill carbon weave,
@@ -1222,7 +1222,7 @@ export class Racer {
       const lockAt = (0.60 + 0.42 * downforce) * (0.70 + 0.30 * wearGrip) * (1 - 0.20 * Math.min(1, Math.abs(this.steerAngle))); let wantLock = vNow > 6 && this.brake > lockAt ? Math.min(1, (this.brake - lockAt) * 3.2) : 0;
       if (A.abs && wantLock > 0) { this.absOn = 1; wantLock = 0; }
       this.lockF += (wantLock - this.lockF) * Math.min(1, dt * (wantLock > this.lockF ? 8 : 11));
-      if (this.lockF > 0.4) { this.flatSpot = Math.min(1, this.flatSpot + this.lockF * dt * 0.22); this.tireLife = Math.max(5, this.tireLife - this.lockF * dt * 5.5); }
+      if (this.lockF > 0.4) { this.flatSpot = Math.min(1, this.flatSpot + this.lockF * dt * 0.22); this.tireLife = Math.max(5, this.tireLife - this.lockF * dt * 5.5 * (this.wearK ?? 1)); }
     } else { this.spin = this.lockF = this.hand = 0; this.wt = 0; }
 
     // Nonlinear high-speed aerodynamic drag wall (noticeable pushback past 260 km/h unless in DRS/Slipstream!)
@@ -1340,7 +1340,7 @@ export class Racer {
       const brakeWear = (this.brake > 0.25 && absSpd > 18) ? this.brake * 0.68 : 0;
       const kerbWear = this.onKerb ? 0.35 : 0;
       const wearPerSec = (baseFriction + cornerWear + brakeWear + kerbWear) * this.tire.wearRate * (aiD ? (aiD.wearMul || 1.0) : 1.0);
-      this.tireLife = Math.max(5, this.tireLife - wearPerSec * dt);
+      this.tireLife = Math.max(5, this.tireLife - wearPerSec * dt * (this.wearK ?? 1));
 
       if (this.isPlayer && !this.tireWarned && this.tireLife < 32) {
         this.tireWarned = true;
@@ -1466,7 +1466,7 @@ export class Racer {
         this.exhaustPop = shiftedUp ? 1.0 : 0.72; // Dramatic titanium upshift / downshift exhaust flame pop!
       }
       if (!shiftedUp) {
-        this.shiftBlip = 0.28; // Sharp visual + audio rev-match downshift blip spike!
+        this.shiftBlip = 0.07; // Sharp visual + audio rev-match downshift blip spike!
       }
       if (this.isPlayer && this.playerIndex === 1 && audio) {
         audio.playShift(shiftedUp, this.rpmRatio);
@@ -1485,9 +1485,8 @@ export class Racer {
     this.rainBlinkPhase += dt * 16.0;
 
     const gUse = Math.max(1, this.gear);
-    const gMin = gUse === 1 ? 0 : gearMax[gUse - 1] * 0.74;
-    const gSpan = Math.max(28, gearMax[gUse] - gMin);
-    const baseRatio = Math.max(0.14, Math.min(1.03, (kmh - gMin) / gSpan));
+    // 真實齒比：同一檔內轉速和車速成正比，升檔只掉一到三成（高速檔最少），不會每次都掉回低轉
+    const mx = this.spec.maxRpm, id = this.spec.idleRpm, baseRatio = Math.max(0.14, Math.min(1.03, (kmh / gearMax[gUse] * mx - id) / (mx - id)));
     this.rpmRatio = Math.min(1.04, baseRatio + (this.shiftBlip || 0));
     this.rpm = Math.round(this.spec.idleRpm + this.rpmRatio * (this.spec.maxRpm - this.spec.idleRpm));
 
