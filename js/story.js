@@ -1,7 +1,7 @@
 // 故事模式「爺爺的疾風」：路線圖、漫畫、對話、比賽無線電、任務判定、星星與證物。
 // 文字內容都在 story_data.js；這裡只管流程：漫畫 → 賽前對話 → 比賽（任務＋無線電）→ 賽後對話 → 結算。
-import { CIRCUITS } from './config.js?v=pit17';
-import { CAST, STATIONS, WHY, CHAPTERS, EVIDENCE, ASK0, ASK_END, ENDING, END_STARS, NOT_YET, OPEN, CLOSING } from './story_data.js?v=pit17';
+import { CIRCUITS } from './config.js?v=pit18';
+import { CAST, STATIONS, WHY, CHAPTERS, EVIDENCE, ASK0, ASK_END, ENDING, END_STARS, NOT_YET, OPEN, CLOSING } from './story_data.js?v=pit18';
 
 const IMG = './images/story/', IV = 's2', SAVE = 'taichung_gp_story_v1', $ = (id) => document.getElementById(id);
 const FREE = ['selectedMode', 'selectedVehicleId', 'selectedLiveryIdx', 'selectedCircuitId', 'selectedLaps', 'selectedGrid', 'selectedDiff', 'selectedTireId', 'selectedAtmos'];
@@ -29,12 +29,15 @@ export class StoryMode {
         <nav class="st-tabs"><button data-tab="map">路線圖</button><button data-tab="ev">證物板</button></nav><div class="st-total" id="st-total"></div></header>
       <div class="st-map"><div class="st-chart" id="st-chart"></div><aside class="st-card" id="st-card"></aside></div>
       <div class="st-ev" id="st-ev"></div>
-      <div class="cm" id="cm"><div class="cm-page" id="cm-page"></div><button class="cm-next" id="cm-next" aria-label="下一格"></button><button class="cm-skip" id="cm-skip">跳過漫畫</button><div class="cm-hint" id="cm-hint"></div></div>`;
+      <div class="cm" id="cm"><div class="cm-page" id="cm-page"></div><button class="cm-next" id="cm-next" aria-label="下一格"></button><button class="cm-skip" id="cm-skip">跳過漫畫</button><div class="cm-hint" id="cm-hint"></div></div>
+      <div class="st-film" id="st-film"><video id="st-film-v" playsinline preload="none"></video><button class="st-film-play" id="st-film-play" hidden>播放片頭</button><button class="cm-skip" id="st-film-skip">跳過片頭</button></div>`;
     $('st-back').onclick = () => this.exit(); $('st-reset').onclick = () => this._askReset();
     el.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { this.tab = b.dataset.tab; this.render(); }; });
     $('cm-next').onclick = () => this._comicNext(); $('cm-skip').onclick = () => this._comicEnd();
+    $('st-film-skip').onclick = () => this._filmEnd(false);
     $('talk-next').onclick = () => this._talkNext(); $('talk-skip').onclick = () => this._talkEnd();
     window.addEventListener('keydown', (e) => {
+      if ($('st-film').classList.contains('show')) { if (e.code === 'Tab') return; e.stopPropagation(); if (['Escape', 'Space', 'Enter'].includes(e.code) && document.activeElement !== $('st-film-play')) { e.preventDefault(); if (e.code === 'Escape') this._filmEnd(false); } return; }
       const talk = $('talk').classList.contains('show'), comic = $('cm').classList.contains('show'), panel = $('st-res').classList.contains('show'); if (!talk && !comic && !panel) return;
       if (e.code === 'Tab') return; e.stopPropagation(); if (e.repeat) { e.preventDefault(); return; } if (panel && !talk && e.code === 'Escape' && $('st-res').dataset.kind === 'reset') { $('st-res').querySelector('.st-go').click(); return; }
       if (panel && !talk) { if ((e.code === 'Space' || e.code === 'Enter') && !$('st-res').contains(document.activeElement)) { e.preventDefault(); if (performance.now() - this._panelAt > 900) $('st-res').querySelector('.st-go').click(); } return; } e.preventDefault();
@@ -59,19 +62,32 @@ export class StoryMode {
   reset() {
     this.data = { ch: {}, ev: [] }; this._save(); this._tk = null; this.n = 0; this.res = null; this.ch = CHAPTERS[1]; this.tab = 'map'; this.sel = 1;
     for (const o of [this.free, this.G]) if (o && ((this.G.vehicleSpec(o.selectedVehicleId).liveries[o.selectedLiveryIdx] || {}).story)) o.selectedLiveryIdx = 0; // 塗裝又鎖回去了
-    $('st-res').classList.remove('show'); this.refreshCover(); this.render();
+    $('st-res').classList.remove('show'); this.refreshCover(); this.render(); this._film();
   }
 
   // ---------- 進出 ----------
   open() {
     if (!this.free) { this.free = {}; for (const k of FREE) this.free[k] = this.G[k]; }
     this.active = true; this.ch = this.ch || CHAPTERS[1]; this.sel = Math.min(this.current(), 8); this.G.showScreen('story'); this.render();
+    if (!this.data.film) this._film();
   }
+  // 片頭：第一次進故事模式先播；完整看完，第 1 站就不再重播同樣內容的漫畫
+  _film() {
+    const v = $('st-film-v'), url = this.G.clipUrl('story_opening'); $('st-film').classList.add('show'); $('st-film-play').hidden = true;
+    if (v.getAttribute('src') !== url) v.src = url; v.muted = !this.G.audio.flags.engine && !this.G.audio.flags.sfx; if (v.currentTime > 0) v.currentTime = 0;
+    v.onended = () => this._filmEnd(true); v.onerror = () => this._filmEnd(false);
+    const go = () => v.play().then(() => { $('st-film-play').hidden = true; }).catch(() => { if ($('st-film').classList.contains('show')) $('st-film-play').hidden = false; }); $('st-film-play').onclick = go; go();
+  }
+  _filmEnd(full) {
+    const v = $('st-film-v'); if (!$('st-film').classList.contains('show')) return; v.onended = v.onerror = null; v.pause(); $('st-film').classList.remove('show');
+    if (full) this.filmSeen(); else { this.data.film = this.data.film || 1; this._save(); } if (this.G.screen === 'story') this.render();
+  }
+  filmSeen() { this.data.film = 2; this.data.seen = 1; this._save(); }
   _restore() {
     const f = this.free, G = this.G; if (!f) return; this.free = null; const c = f.selectedCircuitId; for (const k of FREE) if (k !== 'selectedCircuitId') G[k] = f[k];
     if (G.selectedCircuitId !== c) G.selectCircuit(c); G.applyAtmosphere(f.selectedAtmos); if (this._line !== undefined) { G.track.setRacingLineVisible(this._line); this._line = undefined; }
   }
-  exit(to = 'splash') { this._clear(); this.active = false; this._restore(); this.refreshCover(); this.G.showScreen(to); }
+  exit(to = 'splash') { this._clear(); $('st-film-v').pause(); $('st-film').classList.remove('show'); this.active = false; this._restore(); this.refreshCover(); this.G.showScreen(to); }
   _clear() { this.hold = false; this.shot = null; this.queue = null; clearTimeout(this._t); for (const id of ['talk', 'cm', 'st-res', 'st-load']) $(id).classList.remove('show'); document.documentElement.classList.remove('story-talk'); $('st-live').className = 'st-live'; }
   backToMap() { this._clear(); $('story').classList.remove('over'); this.sel = Math.min(this.current(), 8); this.G.showScreen('story'); this.render(); }
 
@@ -96,8 +112,9 @@ export class StoryMode {
     const got = d.got || [0, 1, 2].map((i) => (d.stars || 0) > i), letter = end && !this.data.end, can = this.total() >= END_STARS;
     $('st-card').innerHTML = `<p class="st-no">第 ${n} 站</p><h3>${s.name}</h3><p class="st-sub">${ct.name}</p><p class="st-why">${letter ? (can ? '信封還沒拆。林曉在等你。' : `信封還沒拆。湊滿 ${END_STARS} 顆星，還差 ${END_STARS - this.total()} 顆。`) : open ? WHY[n] : '先完成前一站，才知道為什麼要去那裡。'}</p>
       ${open ? `<ul class="st-goals">${c.stars.map((g, i) => `<li class="${got[i] ? 'on' : ''}">${star(got[i])}<span>${g.t}</span></li>`).join('')}</ul><p class="st-car">開 KAZE 1600 疾風，${c.laps} 圈，${SKY[c.atmos]}</p>` : ''}
-      ${letter && can ? '<button class="st-go" id="st-end">拆開信封</button><button class="st-alt" id="st-go">再跑一次</button>' : open ? `<button class="st-go" id="st-go">${done ? '再跑一次' : n === 1 ? '開始故事' : '前往這一站'}</button>${end && this.data.end ? '<button class="st-alt" id="st-end">重看結局</button>' : done ? '<button class="st-alt" id="st-comic">重看漫畫</button>' : ''}` : ''}`;
-    if (!open) return; $('st-go').onclick = () => { this.G.audio.ensure(); this.begin(n, !done); };
+      ${letter && can ? '<button class="st-go" id="st-end">拆開信封</button><button class="st-alt" id="st-go">再跑一次</button>' : open ? `<button class="st-go" id="st-go">${done ? '再跑一次' : n === 1 ? '開始故事' : '前往這一站'}</button>${end && this.data.end ? '<button class="st-alt" id="st-end">重看結局</button>' : n === 1 && this.data.film ? '<button class="st-alt" id="st-film-go">重看片頭</button>' : done ? '<button class="st-alt" id="st-comic">重看漫畫</button>' : ''}` : ''}`;
+    if (!open) return; $('st-go').onclick = () => { this.G.audio.ensure(); this.begin(n, !done && !(n === 1 && this.data.film === 2)); };
+    if ($('st-film-go')) $('st-film-go').onclick = () => this._film();
     if ($('st-comic')) $('st-comic').onclick = () => { this.n = n; this._comic({ ...c, pre: `ch${n}` }, () => {}, '回路線圖'); };
     if ($('st-end')) $('st-end').onclick = () => { this.n = 8; const back = () => { this.data.end = 1; this._gain(['page8']); this._save(); this.render(); this._talk(CLOSING, () => document.documentElement.classList.remove('story-talk')); }; this._comic(ENDING, back, ENDING.go); };
   }
